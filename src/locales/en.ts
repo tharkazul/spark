@@ -1952,6 +1952,8 @@ export const en = {
     recoveryHighAdvice: "Swap today for something easy, or take the day off.",
     recoveryRestDayGood: "Rest day today. Enjoy it, you're recovering well.",
     recoveryRestDayLow: "Good timing for a rest day. Make sleep a priority tonight.",
+    stravaCardTitle: "Show your training on Strava",
+    stravaCardBody: "Connect Strava and rooka adds the planned workout and your rooka score to each Strava activity, so your followers see what you trained and why.",
     recoveryWhySleepDebt: "You're {short} short on sleep over the last 7 nights.",
     recoveryWhyHrvDrop: "Your HRV this week is {pct}% below your normal.",
     recoveryWhyHrvSwings: "Your HRV has been swinging more than usual this week.",

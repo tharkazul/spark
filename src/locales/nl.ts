@@ -1954,6 +1954,8 @@ export const nl: TranslationKeys = {
     recoveryHighAdvice: "Kies vandaag iets lichts, of neem een rustdag.",
     recoveryRestDayGood: "Rustdag vandaag. Geniet ervan, je herstelt goed.",
     recoveryRestDayLow: "Mooi moment voor een rustdag. Zorg vannacht voor goede slaap.",
+    stravaCardTitle: "Laat je training zien op Strava",
+    stravaCardBody: "Koppel Strava en rooka zet de geplande training en je rooka-score bij elke Strava-activiteit, zodat je volgers zien wat je trainde en waarom.",
     recoveryWhySleepDebt: "Je komt de afgelopen 7 nachten {short} slaap tekort.",
     recoveryWhyHrvDrop: "Je HRV ligt deze week {pct}% onder je normale niveau.",
     recoveryWhyHrvSwings: "Je HRV schommelt deze week meer dan normaal.",

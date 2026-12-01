@@ -56,6 +56,7 @@ import { HomeAskCoachCard } from '../../components/home/HomeAskCoachCard';
 const SHOW_HOME_ASK_COACH = false;
 import { HomeRecoveryCard } from '../../components/home/HomeRecoveryCard';
 import { HomeTodayCard } from '../../components/home/HomeTodayCard';
+import { HomeStravaCard } from '../../components/home/HomeStravaCard';
 import { HomeWeekHero } from '../../components/home/HomeWeekHero';
 import { weatherService, DayWeather, WeatherAttribution as WeatherAttributionInfo } from '../../services/weatherService';
 import { WeatherAttribution } from '../../components/ui/WeatherAttribution';
@@ -880,6 +881,8 @@ export default function PlanningHomeScreen() {
               onAskAdjust={handleAskAdjust}
               isRestDay={!todayAgenda?.workouts.some((w) => String(w.type).toUpperCase() !== 'REST')}
             />
+
+            <HomeStravaCard activityCount={activities.length} />
 
             {weatherForecast[todayYYYYMMDD] ? <WeatherAttribution attribution={weatherAttribution} /> : null}
           </KeyboardAwareScrollView>

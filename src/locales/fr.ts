@@ -1954,6 +1954,8 @@ export const fr: TranslationKeys = {
     recoveryHighAdvice: "Remplacez la séance du jour par quelque chose de léger, ou prenez un jour de repos.",
     recoveryRestDayGood: "Jour de repos aujourd'hui. Profitez-en, vous récupérez bien.",
     recoveryRestDayLow: "Bon moment pour un jour de repos. Misez sur une bonne nuit de sommeil ce soir.",
+    stravaCardTitle: "Montrez votre entraînement sur Strava",
+    stravaCardBody: "Connectez Strava et rooka ajoute la séance prévue et votre score rooka à chaque activité Strava, pour que vos abonnés voient ce que vous avez fait et pourquoi.",
     recoveryWhySleepDebt: "Il vous manque {short} de sommeil sur les 7 dernières nuits.",
     recoveryWhyHrvDrop: "Votre VFC cette semaine est {pct} % sous votre normale.",
     recoveryWhyHrvSwings: "Votre VFC varie plus que d'habitude cette semaine.",
