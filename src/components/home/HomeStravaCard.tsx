@@ -75,15 +75,16 @@ export function HomeStravaCard({ activityCount }: HomeStravaCardProps) {
           Haptics.selectionAsync();
           handleConnectStrava();
         }}
-        className="mt-3 self-start px-4 py-2 rounded-xl flex-row items-center gap-1.5"
+        // Same shape as the recovery card's "Ask your coach to adjust today" button.
+        className="mt-3 py-2.5 rounded-button flex-row items-center justify-center gap-1.5"
         style={{ backgroundColor: STRAVA_ORANGE }}
       >
         {stravaLoading ? (
           <ActivityIndicator size="small" color="#FFFFFF" />
         ) : (
           <>
-            <Ionicons name="link-outline" size={14} color="#FFFFFF" />
-            <Text className="text-white font-bold text-xs">{t('onboarding.connectStrava')}</Text>
+            <Ionicons name="link-outline" size={16} color="#FFFFFF" />
+            <Text className="text-sm font-bold text-white">{t('onboarding.connectStrava')}</Text>
           </>
         )}
       </Pressable>
