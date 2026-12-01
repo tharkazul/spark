@@ -1,0 +1,8 @@
+# rooka.io: everyone, including AI search and training crawlers, may read the public site.
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /uploads/
+
+Sitemap: https://rooka.io/sitemap.xml

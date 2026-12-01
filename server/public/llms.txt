@@ -1,0 +1,27 @@
+# rooka
+
+> rooka is an AI training coach app for runners, cyclists, triathletes and hybrid athletes (Hyrox, strength plus endurance). It plans a season around a goal race, fits each week to the time the athlete actually has, and adjusts the plan when life gets in the way: travel, illness, a niggle or a busy week. Free on iPhone and Android, with an optional rooka+ subscription.
+
+## What it does
+
+- Coach chat: athletes talk to their coach in plain language to change the plan, add their own sessions, or ask why a workout matters.
+- Season plan and weekly schedule built around a goal race and fixed commitments like a club run.
+- Adapt: one tap rebuilds the coming days after a bad night, travel or illness.
+- Fitness, fatigue and form charts, plus a muscle workload map and cycle tracking.
+- Sports: running, cycling, swimming and strength training, and any mix of them.
+- Devices: Apple Watch and Apple Health, Garmin, Suunto, Strava and TrainerDay. Structured workouts can be sent to Apple Watch, Garmin and Suunto.
+- Languages: English, Dutch, German, Spanish, French and Portuguese.
+
+## Pricing
+
+- Free: coach chat with a daily limit, season plan, Adapt, charts and all device syncs.
+- rooka+: €6.99 a month or €69.99 a year, with a 14-day free trial. Adds five times the daily coach chat, daily fueling plans, custom workout editing, the leaderboard and Strava credit controls. Billed through the App Store or Google Play.
+
+## Links
+
+- [Website](https://rooka.io/): features, pricing and FAQ
+- [App Store](https://apps.apple.com/app/id6805854962): iPhone app
+- [Google Play](https://play.google.com/store/apps/details?id=io.rooka.app): Android app
+- [Support](https://rooka.io/support.html): setup help and contact
+- [Privacy policy](https://rooka.io/privacy.html): the coach runs on Google Gemini through Google's paid API; requests are not used for training and data is not sold
+- [Terms of service](https://rooka.io/terms.html)
