@@ -36,3 +36,4 @@ server/routes/secure_uploads/
 
 # large video files
 *.mp4
+server/exports/
