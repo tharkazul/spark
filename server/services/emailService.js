@@ -228,7 +228,63 @@ async function sendFeedbackEmail({ feedbackId, athlete, message, imagePaths, met
   });
 }
 
+// A ready-to-forward reply for the athlete, in their language.
+const DATA_EXPORT_REPLY = {
+  en: (n) => `Hi ${n},\n\nYou asked for a copy of your data in the app. Attached is a zip with everything rooka stores about you (profile, workouts, plan, coach chat, health data and the photos you uploaded), in JSON so you can use it elsewhere too. README.txt explains each part.\n\nFor security, passwords and the access keys of connected services are not included.\n\nIf you'd like anything corrected or deleted, or have any questions, just reply to this email.\n\nBest,\nRutger, rooka`,
+  nl: (n) => `Hoi ${n},\n\nJe vroeg in de app om een kopie van je gegevens. In de bijlage zit een zip met alles wat rooka over je bewaart (profiel, trainingen, schema, coachchat, gezondheidsdata en de foto's die je uploadde), in JSON zodat je het ook elders kunt gebruiken. README.txt legt uit wat waar staat.\n\nWachtwoorden en toegangssleutels van gekoppelde diensten zitten er om veiligheidsredenen niet in.\n\nWil je iets laten aanpassen of verwijderen, of heb je een vraag? Antwoord gewoon op deze mail.\n\nGroet,\nRutger, rooka`,
+  de: (n) => `Hallo ${n},\n\nDu hast in der App eine Kopie deiner Daten angefordert. Im Anhang ist ein Zip mit allem, was rooka über dich speichert (Profil, Trainings, Plan, Coach-Chat, Gesundheitsdaten und die Fotos, die du hochgeladen hast), als JSON, damit du es auch anderswo nutzen kannst. README.txt erklärt die einzelnen Teile.\n\nPasswörter und Zugangsschlüssel verbundener Dienste sind aus Sicherheitsgründen nicht enthalten.\n\nWenn wir etwas korrigieren oder löschen sollen oder du Fragen hast, antworte einfach auf diese E-Mail.\n\nViele Grüße\nRutger, rooka`,
+  es: (n) => `Hola ${n},\n\nPediste una copia de tus datos desde la app. Te adjunto un zip con todo lo que rooka guarda sobre ti (perfil, entrenamientos, plan, chat con el coach, datos de salud y las fotos que subiste), en formato JSON para que también puedas usarlo en otros servicios. El archivo README.txt explica qué hay en cada parte.\n\nPor seguridad no incluimos contraseñas ni claves de acceso de los servicios conectados.\n\nSi quieres que corrijamos o borremos algo, o tienes cualquier pregunta, responde a este correo.\n\nUn saludo,\nRutger, rooka`,
+  fr: (n) => `Bonjour ${n},\n\nTu as demandé une copie de tes données dans l'app. Tu trouveras en pièce jointe un zip avec tout ce que rooka conserve sur toi (profil, séances, programme, chat avec le coach, données de santé et les photos que tu as envoyées), en JSON pour pouvoir aussi l'utiliser ailleurs. Le fichier README.txt explique chaque partie.\n\nPour des raisons de sécurité, les mots de passe et les clés d'accès des services connectés ne sont pas inclus.\n\nSi tu veux qu'on corrige ou supprime quelque chose, ou si tu as une question, réponds simplement à cet e-mail.\n\nÀ bientôt,\nRutger, rooka`,
+  pt: (n) => `Olá ${n},\n\nPediste uma cópia dos teus dados na app. Em anexo vai um zip com tudo o que o rooka guarda sobre ti (perfil, treinos, plano, chat com o coach, dados de saúde e as fotos que enviaste), em JSON para também o poderes usar noutros serviços. O ficheiro README.txt explica cada parte.\n\nPor segurança, não incluímos palavras-passe nem chaves de acesso dos serviços ligados.\n\nSe quiseres que corrijamos ou apaguemos alguma coisa, ou tiveres alguma dúvida, responde a este email.\n\nUm abraço,\nRutger, rooka`,
+};
+
+/** Above this the zip isn't attached (Gmail's limit is 25 MB including encoding overhead). */
+const DATA_EXPORT_ATTACH_LIMIT = 18 * 1024 * 1024;
+
+/**
+ * An athlete tapped "Export data": tells rutger@rooka.io, with the export zip attached and a
+ * reply to forward from privacy@rooka.io to the athlete's own address. Throws on failure.
+ */
+async function sendDataRequestEmail({ athlete, zipPath, sizeBytes, counts, photos }) {
+  const transporter = getTransporter();
+  const from = process.env.EMAIL_FROM || `rooka System <${process.env.SMTP_USER}>`;
+  const name = athlete.username || `user ${athlete.id}`;
+  const firstName = String(athlete.username || "").trim().split(/\s+/)[0] || "";
+  const lang = String(athlete.language || "en").slice(0, 2);
+  const attach = zipPath && sizeBytes <= DATA_EXPORT_ATTACH_LIMIT;
+  const deadline = new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString().slice(0, 10);
+  const sizeMb = ((sizeBytes || 0) / 1024 / 1024).toFixed(1);
+
+  const text = [
+    `${name} (id ${athlete.id}) asked for a copy of their data in the app (GDPR). Answer by ${deadline}.`,
+    "",
+    `Send it to the address on their account, and only that one: ${athlete.email || "NO EMAIL ON FILE: ask them in the chat first"}`,
+    `Language: ${athlete.language || "en"}`,
+    zipPath
+      ? `Export: ${Object.entries(counts || {}).map(([k, v]) => `${k} ${v}`).join(", ")}; ${photos || 0} photos; ${sizeMb} MB.`
+      : "The export failed: run node scripts/export-user-data.js --user " + athlete.id + " on the server.",
+    attach
+      ? "The zip is attached. Forward it with the reply below, then delete it from your mailbox and downloads."
+      : zipPath
+        ? `Too big to attach (${sizeMb} MB). Fetch it from the server: ${zipPath} and share it through Google Drive with only their address.`
+        : "",
+    "",
+    "---- Reply to forward ----",
+    "",
+    (DATA_EXPORT_REPLY[lang] || DATA_EXPORT_REPLY.en)(firstName),
+  ].join("\n");
+
+  return transporter.sendMail({
+    from,
+    to: "rutger@rooka.io",
+    subject: `[rooka Data request] ${name} (id ${athlete.id}), answer by ${deadline}`,
+    text,
+    attachments: attach ? [{ filename: require("path").basename(zipPath), path: zipPath }] : [],
+  });
+}
+
 module.exports = {
+  sendDataRequestEmail,
   getTransporter,
   verifyEmailConnection,
   sendPasswordResetEmail,

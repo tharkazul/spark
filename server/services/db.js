@@ -103,6 +103,8 @@ db.serialize(() => {
     `ALTER TABLE users ADD COLUMN data_request_clicks INTEGER DEFAULT 0`,
     (err) => {},
   );
+  // When the athlete last asked for their data (GDPR: answer within a month).
+  db.run(`ALTER TABLE users ADD COLUMN data_requested_at TEXT`, (err) => {});
   db.run(
     `ALTER TABLE users ADD COLUMN last_token_reset_date TEXT`,
     (err) => {},

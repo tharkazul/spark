@@ -88,6 +88,7 @@ router.get("/api/admin/usage", authenticateToken, (req, res) => {
             u.last_token_reset_date,
             u.rooka_plus_clicks,
             u.data_request_clicks,
+            u.data_requested_at,
             CASE WHEN u.strava_refresh_token IS NOT NULL AND u.strava_refresh_token != '' THEN 1 ELSE 0 END as strava_connected,
             CASE WHEN EXISTS (SELECT 1 FROM garmin_tokens WHERE user_id = u.id) THEN 1 ELSE 0 END as garmin_connected,
             CASE WHEN EXISTS (SELECT 1 FROM suunto_tokens WHERE user_id = u.id) THEN 1 ELSE 0 END as suunto_connected,

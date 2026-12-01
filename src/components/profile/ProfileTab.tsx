@@ -229,9 +229,13 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
     setExporting(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     try {
-      await userApi.requestAccountData();
+      // A GDPR request: the export is emailed to the account's address (server/routes/settings.js).
+      const res = await userApi.requestAccountData();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert(t('accountMsgs.dataExportTitle'), t('accountMsgs.dataExportBody'));
+      Alert.alert(
+        t('accountMsgs.dataExportTitle'),
+        res?.email ? t('accountMsgs.dataExportBody', { email: res.email }) : t('accountMsgs.dataExportBodyNoEmail'),
+      );
     } catch (err: any) {
       console.error('Export data error:', err);
     } finally {

@@ -167,7 +167,7 @@ export const userApi = {
   trackRookaPlusClick: () =>
     apiClient<{ success: boolean }>('/api/track-rooka-plus-click', { method: 'POST' }),
   requestAccountData: () =>
-    apiClient<{ success: boolean; message: string }>('/api/request-account-data', { method: 'POST' }),
+    apiClient<{ success: boolean; message: string; email?: string | null }>('/api/request-account-data', { method: 'POST' }),
   deleteAccount: () =>
     apiClient<{ success: boolean; message: string }>('/api/user/account', { method: 'DELETE' }),
 };

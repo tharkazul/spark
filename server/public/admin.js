@@ -293,7 +293,9 @@ function renderTable(users) {
         const clicksDisplay = clicks > 0 ? `<span class="text-green-600 font-bold">${clicks} <svg class="w-4 h-4 inline" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg></span>` : '<span class="text-gray-400">0</span>';
 
         const dataReq = u.data_request_clicks || 0;
-        const dataReqDisplay = dataReq > 0 ? `<span class="text-blue-600 font-bold flex items-center gap-1">${dataReq} <svg class="w-4 h-4 inline" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg></span>` : '<span class="text-gray-400">0</span>';
+        // When they last asked (GDPR: answer within a month); requests from before 1 Dec 2026 have no date.
+        const dataReqDate = u.data_requested_at ? new Date(u.data_requested_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
+        const dataReqDisplay = dataReq > 0 ? `<span class="text-blue-600 font-bold flex items-center gap-1" title="${esc(u.data_requested_at || 'date unknown')}">${dataReq}${dataReqDate ? ` <span class="font-normal text-xs text-gray-500">${esc(dataReqDate)}</span>` : ''} <svg class="w-4 h-4 inline" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg></span>` : '<span class="text-gray-400">0</span>';
 
         tr.innerHTML = `
             <td class="p-4 text-gray-500 tabular-nums">${esc(u.id)}</td>

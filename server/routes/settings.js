@@ -583,15 +583,48 @@ router.post('/api/track-spark-plus-click', authenticateToken, (req, res) => {
     );
 });
 
+/**
+ * "Export data" in the app: a GDPR request for a copy of the athlete's data. Records when, then
+ * builds the export and emails it to rutger@rooka.io to forward to the athlete. A repeat tap
+ * within a day doesn't email again. The app tells the athlete which address it will go to.
+ */
+const DATA_REQUEST_REPEAT_MS = 24 * 3600 * 1000;
 router.post('/api/request-account-data', authenticateToken, (req, res) => {
-    db.run(
-        `UPDATE users SET data_request_clicks = COALESCE(data_request_clicks, 0) + 1 WHERE id = ?`,
-        [req.user.id],
-        function(err) {
-            if (err) return res.status(500).json({ error: 'Database error' });
-            res.json({ success: true, message: 'Account data request recorded.' });
-        }
-    );
+    const userId = req.user.id;
+    db.get(`SELECT id, username, email, language, data_requested_at FROM users WHERE id = ?`, [userId], (getErr, athlete) => {
+        if (getErr || !athlete) return res.status(500).json({ error: 'Database error' });
+        const last = athlete.data_requested_at ? Date.parse(athlete.data_requested_at) : NaN;
+        const isRepeat = !isNaN(last) && Date.now() - last < DATA_REQUEST_REPEAT_MS;
+        db.run(
+            `UPDATE users SET data_request_clicks = COALESCE(data_request_clicks, 0) + 1${isRepeat ? '' : ', data_requested_at = ?'} WHERE id = ?`,
+            isRepeat ? [userId] : [new Date().toISOString(), userId],
+            function(err) {
+                if (err) return res.status(500).json({ error: 'Database error' });
+                res.json({ success: true, email: athlete.email || null, message: 'Account data request recorded.' });
+                if (isRepeat) return;
+
+                (async () => {
+                    const { exportUserData } = require('../services/dataExport');
+                    const { sendDataRequestEmail } = require('../services/emailService');
+                    let result = null;
+                    try {
+                        result = await exportUserData(userId);
+                    } catch (e) {
+                        console.error(`[DataRequest] Export for user ${userId} failed:`, e.message);
+                    }
+                    try {
+                        await sendDataRequestEmail({ athlete, ...(result || {}) });
+                        console.log(`[DataRequest] User ${userId} asked for their data; export emailed to rutger@rooka.io.`);
+                        // Sent: the copy on the server isn't needed any more (attached ones only).
+                        if (result && result.sizeBytes <= 18 * 1024 * 1024) require('fs').rm(result.zipPath, { force: true }, () => {});
+                    } catch (e) {
+                        console.error(`[DataRequest] User ${userId} asked for their data, but the email failed (${e.message}).` +
+                            (result ? ` The export is on the server: ${result.zipPath}` : ''));
+                    }
+                })();
+            }
+        );
+    });
 });
 
 router.delete('/api/user/account', authenticateToken, (req, res) => {
