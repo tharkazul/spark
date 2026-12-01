@@ -1357,6 +1357,9 @@ async function processActivityCoachAnalysis(internalUserId, activityData, option
               rawSport,
               name: activityData.name,
             });
+            // A race day is reviewed against the race goal and plan, not as a training session.
+            const raceReview = require("./raceReview");
+            const race = clubSport ? null : await raceReview.raceOnDate(internalUserId, activityDate).catch(() => null);
             // Fetch user context & coach tone
             db.get(
               "SELECT coach_name, coach_tone, coach_context, subscription_tier, role, language FROM users WHERE id = ?",
@@ -1409,7 +1412,10 @@ async function processActivityCoachAnalysis(internalUserId, activityData, option
                   `- End with one concrete takeaway for next time.\n` +
                   `- Only claim what the data shows. No generic praise, no guesses about things the data can't tell you.\n`;
 
-                if (clubSport) {
+                if (race) {
+                  prompt += raceReview.racePrompt(race, { distanceKm, movingTimeMin, tone }) +
+                    (plan ? `The planned race-day session was: "${plan.description}".\n` : "");
+                } else if (clubSport) {
                   // The game sets the intensity. Judging a match on pacing discipline made the
                   // coach tell testers they went too hard in tennis and football (26 Nov 2026).
                   prompt += (plan
@@ -1474,9 +1480,10 @@ async function processActivityCoachAnalysis(internalUserId, activityData, option
                   const aiReply = await generateWithFallback(prompt, systemPrompt, null, null, null, "personal", false, { language: userLanguage });
 
                   // Insert into chat_history
+                  // A race review is marked, so the next-day debrief doesn't ask "how did it go?" again.
                   db.run(
-                    `INSERT INTO chat_history (user_id, role, content, mood) VALUES (?, 'coach', ?, 'hype')`,
-                    [internalUserId, aiReply],
+                    `INSERT INTO chat_history (user_id, role, content, mood, payload_json) VALUES (?, 'coach', ?, 'hype', ?)`,
+                    [internalUserId, aiReply, race ? raceReview.raceReviewMarker(activityDate) : null],
                     (insertErr) => {
                       if (insertErr) {
                         console.error("Error inserting coach activity analysis:", insertErr);

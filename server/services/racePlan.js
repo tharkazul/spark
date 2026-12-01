@@ -205,6 +205,15 @@ async function runDailyRaceMomentsJob() {
   );
   for (const r of races) {
     try {
+      // The race-day review already talked the race through with the athlete (raceReview.js).
+      const reviewed = await dbGet(`SELECT 1 FROM chat_history WHERE user_id = ? AND role = 'coach' AND payload_json = ?`, [
+        r.user_id,
+        require("./raceReview").raceReviewMarker(yesterday),
+      ]);
+      if (reviewed) {
+        await claimMoment(r.user_id, yesterday, "debrief");
+        continue;
+      }
       if (await claimMoment(r.user_id, yesterday, "debrief")) {
         const lang = i18n.normalizeLang(r.language);
         await postCoachMessage(r.user_id, r, i18n.t(lang, "season.debrief", { race: r.name }), i18n.t(lang, "season.debriefPushTitle"));
