@@ -1,4 +1,5 @@
 import { WorkoutStep } from '../types/dashboard';
+import { REP_SECONDS, SET_SETUP_SECONDS } from './format';
 
 type T = (key: string, params?: any) => string;
 
@@ -15,6 +16,39 @@ function stepSeconds(step: WorkoutStep): number | null {
   if (step.condition_type === 'time_sec') return v;
   if (step.condition_type === 'time' || !step.condition_type) return v > 180 && v % 30 === 0 ? v : v * 60;
   return null;
+}
+
+/** Seconds per km (or per 100 m for a swim) from a pace target such as "4:24" or "4:24/km". */
+function paceSeconds(step: WorkoutStep): number | null {
+  if (step.target_type !== 'pace.exact' || !step.target_value) return null;
+  const m = String(step.target_value).match(/(\d{1,2}):(\d{2})/);
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+}
+
+/**
+ * How long a step takes, in seconds, whatever unit it is written in. Distance
+ * steps use their pace target when they have one, otherwise the same default
+ * paces as calculateWorkoutDurationMinutes (run 5:00/km, ride 2:00/km, swim
+ * 1:48/100 m), so the workout bar is drawn in time, like the watch shows it.
+ */
+export function estimateStepSeconds(step: WorkoutStep, sport?: string): number {
+  const kind = String(sport || '').toUpperCase();
+  const v = Number(step.condition_value) || 0;
+  if (v <= 0) return 0;
+  switch (step.condition_type) {
+    case 'reps':
+      return v * REP_SECONDS + SET_SETUP_SECONDS;
+    case 'distance':
+    case 'distance_km': {
+      const metres = step.condition_type === 'distance_km' ? v * 1000 : v;
+      const pace = paceSeconds(step);
+      if (kind === 'SWIM') return (metres / 100) * (pace ?? 108);
+      if (kind === 'BIKE' || kind === 'RIDE') return (metres / 1000) * 120;
+      return (metres / 1000) * (pace ?? 300);
+    }
+    default:
+      return stepSeconds(step) ?? 0;
+  }
 }
 
 /** 45 -> 45″, 90 -> 90″ (as athletes say a short rest), 150 -> 2′30″, 480 -> 8′, 5400 -> 1h30. */

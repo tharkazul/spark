@@ -26,6 +26,8 @@ import { GarminAttribution, garminActivityLabel } from '../ui/GarminAttribution'
 import { usePagerLock } from '../../context/PagerLockContext';
 import { FitnessMetricsInfoModal } from './FitnessMetricsInfoModal';
 import { calculateFitnessTargetRange } from '../../utils/pmcUtils';
+import { sportColor } from '@/constants/theme';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 
 export type Timeframe = '6W' | '3M' | '1Y';
 
@@ -40,27 +42,24 @@ const TIMEFRAME_DAYS: Record<Timeframe, number> = {
   '1Y': 365,
 };
 
-const SPORT_COLORS: Record<string, string> = {
-  RUN: '#F97316',
-  BIKE: '#0EA5E9',
-  SWIM: '#14B8A6',
-  STRENGTH: '#F59E0B',
-  OTHER: '#8B5CF6',
-};
-
-const SPORT_LABELS: Record<string, string> = {
-  RUN: 'Run',
-  BIKE: 'Bike',
-  SWIM: 'Swim',
-  STRENGTH: 'Strength',
-  OTHER: 'Other',
-};
+// Stacking order, bottom to top, and the legend's order left to right.
+const SPORT_ORDER = ['SWIM', 'BIKE', 'RUN', 'STRENGTH', 'OTHER'] as const;
 
 export const FitnessTrendsChart: React.FC<FitnessTrendsChartProps> = ({
   history = [],
   activities = [],
 }) => {
   const { t, language } = useLanguage();
+  const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
+  // The app's own sport colours, so a ride is green here like everywhere else.
+  // This chart used its own set (bike blue, run and strength two oranges).
+  const sportColors: Record<string, string> = {
+    SWIM: sportColor('SWIM', scheme),
+    BIKE: sportColor('BIKE', scheme),
+    RUN: sportColor('RUN', scheme),
+    STRENGTH: sportColor('STRENGTH', scheme),
+    OTHER: scheme === 'dark' ? '#94A3B8' : '#64748B',
+  };
   const { width: windowWidth } = useWindowDimensions();
 
   // "2026-10-05" -> "Mon 5 Oct" in the athlete's language
@@ -220,13 +219,8 @@ export const FitnessTrendsChart: React.FC<FitnessTrendsChartProps> = ({
       sun.setDate(sun.getDate() + 6);
       sun.setHours(23, 59, 59, 999);
 
-      const sportHours: Record<string, number> = {
-        RUN: 0,
-        BIKE: 0,
-        SWIM: 0,
-        STRENGTH: 0,
-        OTHER: 0,
-      };
+      // Insertion order is the stacking order (bars stack with flex-col-reverse).
+      const sportHours: Record<string, number> = Object.fromEntries(SPORT_ORDER.map((k) => [k, 0]));
 
       activities.forEach((act) => {
         const rawDate = act.start_date || (act as any).date;
@@ -503,12 +497,10 @@ export const FitnessTrendsChart: React.FC<FitnessTrendsChartProps> = ({
 
         {/* Clean Title-Case Legend Row */}
         <View className="flex-row items-center gap-x-3.5 gap-y-1 flex-wrap mb-2">
-          {Object.entries(SPORT_COLORS).map(([sport, color]) => (
+          {SPORT_ORDER.map((sport) => (
             <View key={sport} className="flex-row items-center gap-1.5">
-              <View style={{ backgroundColor: color }} className="w-2 h-2 rounded-full" />
-              <Text className="text-[11px] font-medium text-theme-muted">
-                {SPORT_LABELS[sport] || sport}
-              </Text>
+              <View style={{ backgroundColor: sportColors[sport] }} className="w-2 h-2 rounded-full" />
+              <Text className="text-[11px] font-medium text-theme-muted">{t(`sports.${sport.toLowerCase()}`)}</Text>
             </View>
           ))}
         </View>
@@ -542,7 +534,7 @@ export const FitnessTrendsChart: React.FC<FitnessTrendsChartProps> = ({
                         key={sportKey}
                         style={{
                           height: `${segmentPct}%`,
-                          backgroundColor: SPORT_COLORS[sportKey] || '#8E8E93',
+                          backgroundColor: sportColors[sportKey] || sportColors.OTHER,
                         }}
                         className="w-full"
                       />
@@ -550,6 +542,25 @@ export const FitnessTrendsChart: React.FC<FitnessTrendsChartProps> = ({
                   })}
                 </View>
               </View>
+            );
+          })}
+        </View>
+
+        {/* The Monday of each bar's week; the current week, still in progress,
+            in bold. ("This week" didn't fit under a bar.) With more than six
+            weeks every other label is shown so they don't collide. */}
+        <View className="flex-row px-1">
+          {weeklySportData.map((week, wIdx) => {
+            const isLast = wIdx === weeklySportData.length - 1;
+            const show = weeklySportData.length <= 6 || (weeklySportData.length - 1 - wIdx) % 2 === 0;
+            return (
+              <Text
+                key={wIdx}
+                numberOfLines={1}
+                className={`flex-1 mx-1 text-center text-[10px] ${isLast ? 'font-semibold text-theme-text' : 'text-theme-muted'}`}
+              >
+                {show ? week.weekLabel : ''}
+              </Text>
             );
           })}
         </View>

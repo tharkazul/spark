@@ -50,12 +50,19 @@ export const SonarSleepCard: React.FC<SonarSleepCardProps> = ({ biometrics }) =>
   const hours = Math.floor(totalMin / 60);
   const mins = totalMin % 60;
 
+  // The night as one bar: each stage's share of the time in bed. These used to
+  // be four bars, each against its own maximum (deep 120, light 280, awake 60
+  // min), so 1h 50m awake and 5h 28m light both filled their bar and read as
+  // equal. Order: the two columns of the legend read Deep, Light / REM, Awake.
   const stages = [
-    { label: t('progress.deepSleep'), minutes: deepMin, color: '#6366F1', max: 120 },
-    { label: t('progress.remSleep'), minutes: remMin, color: '#A855F7', max: 140 },
-    { label: t('progress.lightCoreSleep'), minutes: coreMin, color: '#38BDF8', max: 280 },
-    { label: t('progress.timeAwake'), minutes: awakeMin, color: '#F59E0B', max: 60 },
+    { label: t('progress.deepSleep'), minutes: deepMin, color: '#6366F1' },
+    { label: t('progress.lightCoreSleep'), minutes: coreMin, color: '#38BDF8' },
+    { label: t('progress.remSleep'), minutes: remMin, color: '#A855F7' },
+    { label: t('progress.timeAwake'), minutes: awakeMin, color: '#F59E0B' },
   ];
+  const inBedMin = totalMin + awakeMin;
+  // Some sources only report the total; then there's nothing to split.
+  const hasStages = deepMin + coreMin + remMin > 0;
 
   return (
     <Card className="bg-theme-card p-4 border border-theme-border">
@@ -121,34 +128,39 @@ export const SonarSleepCard: React.FC<SonarSleepCardProps> = ({ biometrics }) =>
           </View>
         </View>
 
-        {/* Right Stage Breakdown */}
-        <View className="flex-1 gap-y-2">
-          {stages.map((stage) => {
-            const barPct = stage.max > 0 ? Math.min(100, Math.round((stage.minutes / stage.max) * 100)) : 0;
-            return (
-              <View key={stage.label}>
-                <View className="flex-row justify-between items-center mb-0.5">
-                  <Text className="text-[11px] text-theme-muted font-medium">
-                    {stage.label}
-                  </Text>
-                  <Text className="text-xs font-bold font-rajdhani text-theme-text tabular-nums">
+        {/* Right: the night as one stacked bar, then each stage */}
+        {hasStages && (
+          <View className="flex-1">
+            <View className="flex-row justify-between items-baseline">
+              <Text className="text-xs text-theme-muted">{t('progress.inBed')}</Text>
+              <Text className="text-sm font-bold font-rajdhani text-theme-text tabular-nums">{formatDuration(inBedMin)}</Text>
+            </View>
+            <View className="flex-row h-2.5 rounded-full overflow-hidden mt-1.5" style={{ gap: 2 }}>
+              {stages
+                .filter((stage) => stage.minutes > 0)
+                .map((stage) => (
+                  <View key={stage.label} style={{ flex: stage.minutes, backgroundColor: stage.color }} />
+                ))}
+            </View>
+            <View className="flex-row flex-wrap mt-3" style={{ rowGap: 8 }}>
+              {stages.map((stage) => (
+                <View key={stage.label} className="w-1/2 pr-2">
+                  <View className="flex-row items-center gap-1.5">
+                    <View className="w-2 h-2 rounded-full" style={{ backgroundColor: stage.color }} />
+                    <Text className="text-[11px] text-theme-muted font-medium flex-shrink" numberOfLines={1}>
+                      {stage.label}
+                    </Text>
+                  </View>
+                  <Text
+                    className={`text-[15px] font-bold font-rajdhani tabular-nums ml-3.5 ${stage.minutes > 0 ? 'text-theme-text' : 'text-theme-muted'}`}
+                  >
                     {formatDuration(stage.minutes)}
                   </Text>
                 </View>
-                {/* Micro Bar */}
-                <View className="h-1.5 w-full bg-theme-border/60 rounded-full overflow-hidden">
-                  <View
-                    className="h-full rounded-full"
-                    style={{
-                      width: `${barPct}%`,
-                      backgroundColor: stage.color,
-                    }}
-                  />
-                </View>
-              </View>
-            );
-          })}
-        </View>
+              ))}
+            </View>
+          </View>
+        )}
       </View>
     </Card>
   );

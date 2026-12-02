@@ -624,6 +624,7 @@ export const nl: TranslationKeys = {
     remSleep: 'REM',
     lightCoreSleep: 'Lichte / Kernslaap',
     timeAwake: 'Tijd Wakker',
+    inBed: "In bed",
     asleep: 'Slapend',
     goal8h: '{pct}% van 8u doel',
     fromAppleHealth: 'Van Apple Health',

@@ -624,6 +624,7 @@ export const es: TranslationKeys = {
     remSleep: 'REM',
     lightCoreSleep: 'Ligero / Esencial',
     timeAwake: 'Tiempo despierto',
+    inBed: "En la cama",
     asleep: 'Dormido',
     goal8h: '{pct}% del objetivo de 8h',
     fromAppleHealth: 'De Apple Health',

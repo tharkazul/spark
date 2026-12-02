@@ -173,7 +173,7 @@ export function HomeTodayCard({
 
               {workout.steps && workout.steps.length > 0 && (
                 <View className="mt-2.5">
-                  <WorkoutStructureBar steps={workout.steps} />
+                  <WorkoutStructureBar steps={workout.steps} sport={workout.type} />
                 </View>
               )}
             </View>

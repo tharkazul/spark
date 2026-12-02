@@ -622,6 +622,7 @@ export const en = {
     remSleep: 'REM',
     lightCoreSleep: 'Light / Core',
     timeAwake: 'Time Awake',
+    inBed: "In bed",
     asleep: 'Asleep',
     goal8h: '{pct}% of 8h goal',
     fromAppleHealth: 'From Apple Health',

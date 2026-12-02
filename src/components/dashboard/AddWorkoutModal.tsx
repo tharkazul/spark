@@ -421,7 +421,7 @@ export function AddWorkoutModal({
                 {shownDuration} min
               </Text>
             </View>
-            <WorkoutStructureBar steps={steps} className="my-0" />
+            <WorkoutStructureBar steps={steps} sport={selectedSport} className="my-0" />
           </Reanimated.View>
         )}
 
