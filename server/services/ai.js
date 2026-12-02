@@ -195,6 +195,10 @@ async function generateWithFallback(
         if (isJson) {
           genConfig.responseMimeType = "application/json";
         }
+        // options.thinkingLevel: "MINIMAL" | "LOW" | "MEDIUM" | "HIGH"; unset leaves the model's default.
+        if (options && options.thinkingLevel) {
+          genConfig.thinkingConfig = { thinkingLevel: String(options.thinkingLevel).toUpperCase() };
+        }
         const request = chatHistory
           ? ai.chats.create({ model: config.model, config: genConfig, history: chatHistory }).sendMessage({ message: content })
           : ai.models.generateContent({ model: config.model, contents: content, config: genConfig });

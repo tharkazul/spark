@@ -3342,15 +3342,21 @@ function resetDailyNutritionForAllUsers() {
  */
 const FIRST_DAY_TOKEN_LIMIT = 50000;
 
-/** True on the day the athlete signed up. Needs rooka_start_date (set at signup) or created_at. */
-function isFirstDay(user) {
+/** The Amsterdam day the athlete signed up, or null. Needs rooka_start_date (set at signup) or created_at. */
+function signupDay(user) {
   const raw = user && (user.rooka_start_date || user.created_at);
-  if (!raw) return false;
+  if (!raw) return null;
   let str = String(raw).trim();
-  if (str.length <= 10) return str === getAMSDateString();
+  if (str.length <= 10) return str;
   str = str.replace(" ", "T");
   const when = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(str) ? str : `${str}Z`);
-  return !isNaN(when) && getAMSDateString(when) === getAMSDateString();
+  return isNaN(when) ? null : getAMSDateString(when);
+}
+
+/** True on the day the athlete signed up. */
+function isFirstDay(user) {
+  const day = signupDay(user);
+  return day !== null && day === getAMSDateString();
 }
 
 function getEffectiveTokenLimit(user) {
@@ -3533,6 +3539,7 @@ module.exports = {
   completeQuest,
   getEffectiveTokenLimit,
   isFirstDay,
+  signupDay,
   FIRST_DAY_TOKEN_LIMIT,
   generateAthleteWeeklyDescription,
   generateWeeklyAthleteDescriptionsJob,
@@ -3608,7 +3615,7 @@ async function writeMorningMessageForUser(userId, { force = false } = {}) {
   // 2. Load user details
   const user = await new Promise((resolve) => {
     db.get(
-      `SELECT u.id, u.coach_tone, u.coach_name, u.coach_context, u.athlete_context, u.gender, u.training_availability, u.language, u.long_term_memory 
+      `SELECT u.id, u.coach_tone, u.coach_name, u.coach_context, u.athlete_context, u.gender, u.training_availability, u.language, u.long_term_memory, u.rooka_start_date, u.created_at
        FROM users u 
        WHERE u.id = ? AND u.deleted_at IS NULL AND u.onboarding_completed = 1`,
       [userId],
@@ -3807,14 +3814,30 @@ async function writeMorningMessageForUser(userId, { force = false } = {}) {
   };
   const targetLanguageName = langMap[userLanguage] || (userLanguage.startsWith("nl") ? "Dutch (Nederlands)" : "English");
 
+  const todayConstraints = await require("./athleteConstraints")
+    .getConstraintsForRange(userId, todayStr, todayStr)
+    .catch(() => []);
+
+  // Only on days where the coach has something to say (morningSchedule.morningMessageReason).
+  // Skipped days end here, before the AI call; the job looks again every 5 minutes until 13:00,
+  // so a watch that syncs a bad night later in the morning still gets a message out.
+  const reason = require("./morningSchedule").morningMessageReason({
+    today: todayStr,
+    signupDay: signupDay(user),
+    workouts,
+    raceToday: Boolean(raceToday),
+    raceYesterday: Boolean(raceYesterday),
+    daysUntilRace,
+    biometrics: recentBiometrics,
+    constraintsToday: todayConstraints.length,
+  });
+  if (!reason && !force) return { skipped: true, reason: "Nothing special today: no morning message" };
+
   let prompt = `It is morning (${todayStr}). You are the athlete's coach. Write a short, proactive, energetic morning message. `;
   if (user.long_term_memory) {
     prompt += `\nATHLETE LIFE CONTEXT & LONG-TERM MEMORY:\n${user.long_term_memory}\n`;
     prompt += `CRITICAL TRAVEL & LIFE EVENT DIRECTIVE: If the athlete is currently traveling, on vacation/holiday, or away, align your morning greeting with that exact reality. Do NOT urge them to go to a gym, ride an indoor bike / do FTP sessions, or follow rigid track intervals unless their context explicitly supports it. Cheer their flexible aerobic running or vacation rest! `;
   }
-  const todayConstraints = await require("./athleteConstraints")
-    .getConstraintsForRange(userId, todayStr, todayStr)
-    .catch(() => []);
   if (todayConstraints.length > 0) {
     prompt += `\nCONSTRAINTS THAT APPLY TODAY (agreed with the athlete, these are facts):\n${require("./athleteConstraints").formatConstraintsForPrompt(todayConstraints, todayStr)}\nYour message MUST fit these constraints: never suggest a sport, intensity or duration they rule out, and treat any recurring session that conflicts with them as cancelled today. `;
   }
@@ -3874,7 +3897,7 @@ async function writeMorningMessageForUser(userId, { force = false } = {}) {
   await new Promise((resolve, reject) => {
     db.run(
       `INSERT INTO chat_history (user_id, role, content, mood, payload_json) VALUES (?, 'coach', ?, 'hype', ?)`,
-      [user.id, aiReply, JSON.stringify({ type: 'morning_message' })],
+      [user.id, aiReply, JSON.stringify({ type: 'morning_message', reason: reason || 'forced' })],
       (err) => {
         if (err) return reject(err);
         sendSSEEvent(user.id, "unread_message", {

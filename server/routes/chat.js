@@ -215,6 +215,7 @@ router.post("/api/chat/transcribe", authenticateToken, requireAiConsent, async (
 
 router.post("/api/chat", authenticateToken, requireAiConsent, async (req, res) => {
   const { message, imagesBase64 } = req.body;
+  const timing = { start: Date.now() }; // [ChatTiming] log line: where the reply time goes
   db.run(`UPDATE users SET chat_count = chat_count + 1 WHERE id = ?`, [
     req.user.id,
   ]);
@@ -940,6 +941,11 @@ ${nigglesText}${resolvedNigglesText}
 GAMIFICATION:
 Current activity streak: ${gamification.streak} days. Bonus rooka points earned: ${gamification.bonusPoints}. Latest title/badge: "${gamification.latestTitle}".`;
 
+                                      // Thinking level for chat. CHAT_THINKING_LEVEL_ADMIN tries a level on admin
+                                      // accounts only, so it can be judged in the real app before athletes get it.
+                                      const chatThinkingLevel =
+                                        (isAdminTier && process.env.CHAT_THINKING_LEVEL_ADMIN) || process.env.CHAT_THINKING_LEVEL || null;
+                                      timing.aiStart = Date.now();
                                       let aiReply = await generateWithFallback(
                                         message,
                                         systemPrompt,
@@ -951,11 +957,13 @@ Current activity streak: ${gamification.streak} days. Bonus rooka points earned:
                                         {
                                           language: userLanguage,
                                           cachedSystemPrefix: cachedPromptPrefix,
+                                          ...(chatThinkingLevel ? { thinkingLevel: chatThinkingLevel } : {}),
                                           // Reading photos of a training plan and turning them into workouts can take
                                           // longer than the 90s default: a 3-photo message timed out unanswered (26 Nov 2026).
                                           ...(base64DataArray && base64DataArray.length ? { timeoutMs: 180000 } : {}),
                                         },
                                       );
+                                      timing.aiEnd = Date.now();
                                       let planUpdated = false;
                                       const pendingImageTasks = [];
                                       let questCelebrationPrompt = null;
@@ -1704,6 +1712,15 @@ Current activity streak: ${gamification.streak} days. Bonus rooka points earned:
                                                   },
                                             ),
                                           ),
+                                        );
+
+                                        const secs = (a, b) => (a && b ? ((b - a) / 1000).toFixed(1) : "?");
+                                        const doneAt = Date.now();
+                                        console.log(
+                                          `[ChatTiming] user ${req.user.id}: context ${secs(timing.start, timing.aiStart)}s, ` +
+                                            `ai ${secs(timing.aiStart, timing.aiEnd)}s (thinking ${chatThinkingLevel || "default"}), ` +
+                                            `after ${secs(timing.aiEnd, doneAt)}s, total ${secs(timing.start, doneAt)}s` +
+                                            `${base64DataArray.length ? `, ${base64DataArray.length} photo(s)` : ""}${planUpdated ? ", plan changed" : ""}`,
                                         );
 
                                         // 1. Send the instant response to the client immediately if socket is open
