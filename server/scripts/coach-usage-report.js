@@ -12,6 +12,7 @@
  * Usage (from server/):
  *   node scripts/coach-usage-report.js              # last 30 days
  *   node scripts/coach-usage-report.js --days 14
+ *   node scripts/coach-usage-report.js --include-admin   # also your own admin account
  *
  * Stuck signals:
  *   unanswered     a message with no coach reply before the athlete's next message or within
@@ -33,6 +34,8 @@ const PT = require("../locales/serverMessages.pt");
 
 const args = process.argv.slice(2);
 const DAYS = Number(args[args.indexOf("--days") + 1]) || 30;
+// Admin accounts (you, testing) are left out unless asked for: they'd skew what athletes do.
+const INCLUDE_ADMIN = args.includes("--include-admin");
 
 const UNANSWERED_MS = 5 * 60 * 1000;
 const RETRY_MS = 10 * 60 * 1000;
@@ -80,10 +83,11 @@ function payloadType(json) {
   await new Promise((r) => setTimeout(r, 300)); // let db.js finish opening
   const since = new Date(Date.now() - DAYS * 86400000).toISOString().slice(0, 19).replace("T", " ");
 
+  const adminFilter = INCLUDE_ADMIN ? "" : ` AND COALESCE(subscription_tier, '') != 'admin' AND COALESCE(role, '') != 'admin'`;
   const users = await all(
     `SELECT id, subscription_tier, language FROM users
-      WHERE deleted_at IS NULL AND COALESCE(usage_stats_enabled, 1) = 1 AND COALESCE(is_test_account, 0) = 0`,
-  ).catch(() => all(`SELECT id, subscription_tier, language FROM users WHERE deleted_at IS NULL AND COALESCE(usage_stats_enabled, 1) = 1`));
+      WHERE deleted_at IS NULL AND COALESCE(usage_stats_enabled, 1) = 1 AND COALESCE(is_test_account, 0) = 0${adminFilter}`,
+  ).catch(() => all(`SELECT id, subscription_tier, language FROM users WHERE deleted_at IS NULL AND COALESCE(usage_stats_enabled, 1) = 1${adminFilter}`));
   const userIds = new Set(users.map((u) => u.id));
   const byId = new Map(users.map((u) => [u.id, u]));
 
@@ -166,7 +170,8 @@ function payloadType(json) {
         }
         if (m.type === "created_workout") u.planChanges++;
         const prevUser = [...msgs.slice(0, i)].reverse().find((x) => x.role === "user");
-        const isReply = prevUser && m.t - prevUser.t <= REPLY_WINDOW_MS && !msgs.slice(0, i).some((x) => x.role === "coach" && x.t > prevUser.t);
+        // Replies often come as two bubbles, or a reply plus a workout card: all of them are replies.
+        const isReply = prevUser && m.t - prevUser.t <= REPLY_WINDOW_MS;
         if (isReply) {
           lastCoachReplyT = m.t;
         } else if (!isLimit) {
@@ -191,7 +196,7 @@ function payloadType(json) {
   const chatting = [...perUser.entries()].filter(([, u]) => u.msgs > 0);
   const line = (label, value, note = "") => console.log(`  ${label.padEnd(40)} ${String(value).padStart(8)}  ${note}`);
 
-  console.log(`\nCoach chat usage, last ${DAYS} days (${users.length} athletes with usage statistics on)\n`);
+  console.log(`\nCoach chat usage, last ${DAYS} days (${users.length} athletes with usage statistics on${INCLUDE_ADMIN ? ", admins included" : ", admins left out"})\n`);
   console.log("Volume");
   line("Athletes who messaged the coach", chatting.length, pct(chatting.length, users.length) + " of athletes");
   line("Messages sent", totals.msgs);
