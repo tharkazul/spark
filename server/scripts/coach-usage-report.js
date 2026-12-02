@@ -110,6 +110,7 @@ function payloadType(json) {
     limitHits: 0, keptTrying: 0, planChanges: 0, proactive: 0, answeredProactive: 0, leftHanging: 0,
   };
   const proactiveByType = {};
+  const proactiveList = []; // { uid, t, kind } for the push-open section
 
   const grouped = new Map();
   for (const r of rows) {
@@ -179,6 +180,7 @@ function payloadType(json) {
           const kind = m.type || "coach note (workout review, check-in)";
           proactiveByType[kind] = proactiveByType[kind] || { sent: 0, answered: 0 };
           proactiveByType[kind].sent++;
+          proactiveList.push({ uid, t: m.t, kind });
           const answer = msgs.slice(i + 1).find((x) => x.role === "user");
           if (answer && answer.t - m.t <= 2 * 3600 * 1000) {
             totals.answeredProactive++;
@@ -222,6 +224,67 @@ function payloadType(json) {
   for (const [kind, v] of Object.entries(proactiveByType).sort((a, b) => b[1].sent - a[1].sent)) {
     line(kind, v.sent, `answered ${pct(v.answered, v.sent)}`);
   }
+
+  // Push opens. Morning messages and workout reviews both go out as push type "coach", so the
+  // app can't tell them apart when it logs push_opened. Instead each open is matched to the
+  // latest message rooka sent that athlete on its own in the OPEN_MATCH_MS before it. Counted
+  // only for athletes with a push device now, and only from their first analytics event on
+  // (older app versions send no events).
+  const OPEN_MATCH_MS = 12 * 3600 * 1000;
+  const events = await all(
+    `SELECT user_id, name, props_json, created_at FROM app_events
+      WHERE name IN ('push_opened', 'app_opened') AND created_at >= ? ORDER BY user_id, created_at`,
+    [since],
+  ).catch(() => []);
+  const firstEvent = new Map(
+    (await all(`SELECT user_id, MIN(created_at) AS first FROM app_events WHERE user_id IS NOT NULL GROUP BY user_id`).catch(() => []))
+      .map((r) => [r.user_id, ts(r.first)]),
+  );
+  const withPush = new Set((await all(`SELECT DISTINCT user_id FROM push_tokens`).catch(() => [])).map((r) => r.user_id));
+  const evByUser = new Map();
+  for (const e of events) {
+    if (!userIds.has(e.user_id)) continue;
+    if (!evByUser.has(e.user_id)) evByUser.set(e.user_id, []);
+    let type = null;
+    try { type = JSON.parse(e.props_json || "{}").type || null; } catch (_) {}
+    evByUser.get(e.user_id).push({ name: e.name, type, t: ts(e.created_at) });
+  }
+  const pushStats = {};
+  let unmatchedOpens = 0;
+  const tracked = proactiveList.filter((p) => withPush.has(p.uid) && firstEvent.has(p.uid) && p.t >= firstEvent.get(p.uid));
+  for (const p of tracked) {
+    pushStats[p.kind] = pushStats[p.kind] || { sent: 0, tapped: 0, appOpened: 0, athletes: new Set() };
+    pushStats[p.kind].sent++;
+    pushStats[p.kind].athletes.add(p.uid);
+  }
+  for (const [uid, evs] of evByUser) {
+    const mine = tracked.filter((p) => p.uid === uid);
+    const tapped = new Set();
+    const opened = new Set();
+    for (const e of evs) {
+      const before = mine.filter((p) => p.t <= e.t && e.t - p.t <= OPEN_MATCH_MS);
+      const latest = before[before.length - 1];
+      if (e.name === "push_opened" && (e.type === "coach" || e.type === "plan")) {
+        if (latest) tapped.add(latest);
+        else unmatchedOpens++;
+      }
+      // Any app open after a message counts as "opened the app" for every message still waiting.
+      for (const p of before) opened.add(p);
+    }
+    for (const p of tapped) pushStats[p.kind].tapped++;
+    for (const p of opened) pushStats[p.kind].appOpened++;
+  }
+
+  console.log(`\nPush opens (athletes with a push device and an app that sends usage statistics)`);
+  console.log("  tapped = opened the app by tapping the push; app opened = opened the app any way within 12h");
+  console.log(`  ${"".padEnd(40)} ${"sent".padStart(8)}  ${"athletes".padStart(8)}  ${"tapped".padStart(8)}  ${"app opened".padStart(10)}`);
+  for (const [kind, v] of Object.entries(pushStats).sort((a, b) => b[1].sent - a[1].sent)) {
+    console.log(
+      `  ${kind.padEnd(40)} ${String(v.sent).padStart(8)}  ${String(v.athletes.size).padStart(8)}  ${pct(v.tapped, v.sent).padStart(8)}  ${pct(v.appOpened, v.sent).padStart(10)}`,
+    );
+  }
+  if (!tracked.length) console.log("  no data yet");
+  if (unmatchedOpens) line("Coach push taps with no message to match", unmatchedOpens, "replies that arrived later, plan pushes");
 
   console.log("\nWhen athletes message the coach (Amsterdam time)");
   const max = Math.max(1, ...hours);
