@@ -248,6 +248,7 @@ module.exports = {
   morningMessageDue,
   morningMessageReason,
   isKeySession,
+  plannedMinutes,
   sendDueMorningMessages,
   amsterdamParts,
   morningStartUtc,

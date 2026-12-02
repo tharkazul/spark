@@ -1058,6 +1058,14 @@ Current activity streak: ${gamification.streak} days. Bonus rooka points earned:
                                                 })
                                                 .map((r) => r.id);
                                               const replaceableClause = `((source IS NULL OR source != 'user')${replacedUserIds.length > 0 ? ` OR id IN (${replacedUserIds.join(",")})` : ""})`;
+                                              // The days as they were, for the plan_changes summary (services/planChanges.js).
+                                              const rowsBefore = await new Promise((resolveRows) =>
+                                                db.all(
+                                                  `SELECT date, sport, steps_json, target_rooka FROM micro_plan WHERE user_id = ? AND date IN (${affectedDates.map(() => "?").join(",")}) AND ${replaceableClause}`,
+                                                  [req.user.id, ...affectedDates],
+                                                  (rowsErr, rows) => resolveRows(rowsErr || !rows ? [] : rows),
+                                                ),
+                                              );
 
                                               await new Promise((resolvePlan) => {
                                                 const placeholders = affectedDates
@@ -1125,6 +1133,9 @@ Current activity streak: ${gamification.streak} days. Bonus rooka points earned:
                                                   });
                                                 });
                                               });
+                                              await require("../services/planChanges")
+                                                .record(req.user.id, "chat", getAMSDateString(), rowsBefore, planData)
+                                                .catch(() => {});
                                             }
                                             planUpdated = true;
                                           } else if (

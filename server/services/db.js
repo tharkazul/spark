@@ -279,6 +279,17 @@ db.serialize(() => {
   // Expo push tickets waiting for their receipt (pushNotificationService.processPushReceipts).
   // Usage analytics (services/usageAnalytics.js). app_events is the raw log, deleted after
   // 90 days; the other tables are the summaries the admin charts read, kept for good.
+  // What the coach changed in the plan from the chat, as before/after summaries (planChanges.js).
+  db.run(`CREATE TABLE IF NOT EXISTS plan_changes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        source TEXT NOT NULL,
+        change_day TEXT NOT NULL,
+        before_json TEXT NOT NULL,
+        after_json TEXT NOT NULL,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    )`);
+  db.run(`CREATE INDEX IF NOT EXISTS idx_plan_changes_user ON plan_changes(user_id, created_at)`);
   db.run(`CREATE TABLE IF NOT EXISTS app_events (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         user_id INTEGER,

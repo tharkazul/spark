@@ -111,6 +111,7 @@ function payloadType(json) {
   };
   const proactiveByType = {};
   const proactiveList = []; // { uid, t, kind } for the push-open section
+  const chatPlanChanges = []; // { day, days: [{ date, sport }] } from the coach's created_workout messages
 
   const grouped = new Map();
   for (const r of rows) {
@@ -169,7 +170,14 @@ function payloadType(json) {
           u.limitHits++;
           limitDay = amsDay(m.t);
         }
-        if (m.type === "created_workout") u.planChanges++;
+        if (m.type === "created_workout") {
+          u.planChanges++;
+          // Only dates and sports of the coach's new plan, never its text.
+          try {
+            const days = (JSON.parse(m.payload_json).workouts || []).map((w) => ({ date: String(w.date || "").slice(0, 10), sport: String(w.sport || "") }));
+            if (days.length) chatPlanChanges.push({ day: amsDay(m.t), days });
+          } catch (_) {}
+        }
         const prevUser = [...msgs.slice(0, i)].reverse().find((x) => x.role === "user");
         // Replies often come as two bubbles, or a reply plus a workout card: all of them are replies.
         const isReply = prevUser && m.t - prevUser.t <= REPLY_WINDOW_MS;
@@ -285,6 +293,41 @@ function payloadType(json) {
   }
   if (!tracked.length) console.log("  no data yet");
   if (unmatchedOpens) line("Coach push taps with no message to match", unmatchedOpens, "replies that arrived later, plan pushes");
+
+  // What the chat changes in the plan. The coach's new plan per change is in its chat message;
+  // what the day looked like before is only kept since 2 Dec 2026 (plan_changes, planChanges.js).
+  const dayDiff = (a, b) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86400000);
+  const whenLabel = (lead) => (lead <= 0 ? "today" : lead === 1 ? "tomorrow" : lead <= 6 ? "later this week" : "a week or more ahead");
+  const tally = (obj, key) => (obj[key] = (obj[key] || 0) + 1);
+  const when = {};
+  const size = {};
+  let toRest = 0;
+  for (const c of chatPlanChanges) {
+    const dates = [...new Set(c.days.map((d) => d.date))].sort();
+    tally(when, whenLabel(dayDiff(c.day, dates[0])));
+    tally(size, dates.length === 1 ? "1 day" : dates.length <= 3 ? "2-3 days" : "4 or more days");
+    if (c.days.some((d) => /^(rest|recovery)$/i.test(d.sport.trim()))) toRest++;
+  }
+  console.log(`\nPlan changes from the chat (${chatPlanChanges.length})`);
+  const show = (obj) => Object.entries(obj).sort((a, b) => b[1] - a[1]).forEach(([k, v]) => line(`  ${k}`, v, pct(v, chatPlanChanges.length)));
+  console.log("  First changed day:");
+  show(when);
+  console.log("  Days changed at once:");
+  show(size);
+  line("  Includes a day turned into rest", toRest, pct(toRest, chatPlanChanges.length));
+
+  const { classify } = require("../services/planChanges");
+  const recorded = (await all(`SELECT user_id, change_day, before_json, after_json FROM plan_changes WHERE created_at >= ?`, [since]).catch(() => []))
+    .filter((r) => userIds.has(r.user_id));
+  console.log(`\n  What was changed (recorded since 2 Dec 2026: ${recorded.length} changes; one change can do several things)`);
+  const kinds = {};
+  for (const r of recorded) {
+    try {
+      classify(r.change_day, JSON.parse(r.before_json), JSON.parse(r.after_json)).kinds.forEach((k) => tally(kinds, k));
+    } catch (_) {}
+  }
+  Object.entries(kinds).sort((a, b) => b[1] - a[1]).forEach(([k, v]) => line(`  ${k}`, v, pct(v, recorded.length)));
+  if (!recorded.length) console.log("    none yet");
 
   console.log("\nWhen athletes message the coach (Amsterdam time)");
   const max = Math.max(1, ...hours);
