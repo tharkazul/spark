@@ -16,25 +16,19 @@ import { formatNumber } from '../../utils/format';
 export interface LevelProgressProps {
   totalRooka?: number;
   level?: number;
-  levelTitle?: string;
   className?: string;
   showCard?: boolean;
 }
 
 /**
- * Standardized LevelProgress Component (Ticket R2-12 / R2-07):
- * - Formula:
- *     xpThisLevel = xp_total - level_start_xp
- *     xpNeeded = next_level_xp - level_start_xp
- *     progress = xpThisLevel / xpNeeded
- * - 10pt (h-2.5) animated progress bar with theme.tint fill.
- * - Math row: "{xpThisLevel} / {xpNeeded} XP"
- * - Subtitle: "{next_level_xp - xp_total} XP to Level {level + 1}"
+ * The rooka level: the level once, a bar, and the XP to the next one.
+ *
+ * It used to say the level three times (a "ROOKA LEVEL" label, "Level 11" and
+ * a large "11") and the XP twice ("444 / 1,168 XP" and "724 XP to Level 12").
  */
 export function LevelProgress({
   totalRooka = 0,
   level: overrideLevel,
-  levelTitle,
   className = '',
 }: LevelProgressProps) {
   const { t } = useLanguage();
@@ -64,49 +58,20 @@ export function LevelProgress({
 
   return (
     <View className={`w-full ${className}`}>
-      {/* Header Row: Icon + Title + Level Number */}
-      <View className="flex-row items-center justify-between mb-3">
-        <View className="flex-row items-center gap-x-3">
-          <View className="w-10 h-10 rounded-full bg-theme-accent-soft items-center justify-center border border-theme-accent/20">
-            <RookaMark size={20} color={theme.tint} />
-          </View>
-          <View>
-            <Text className="text-[11px] font-semibold text-theme-muted uppercase tracking-wider">
-              {levelTitle || t('uiExtra.athleteLevel')}
-            </Text>
-            <Text className="text-base font-extrabold text-theme-text font-rajdhani">
-              {t('uiExtra.level', { level: displayLevel })}
-            </Text>
-          </View>
+      <View className="flex-row items-center gap-x-3">
+        <View className="w-10 h-10 rounded-full bg-theme-accent-soft items-center justify-center border border-theme-accent/20">
+          <RookaMark size={20} color={theme.tint} />
         </View>
-
-        <Text className="text-4xl font-rajdhani font-bold text-theme-accent tabular-nums">
-          {displayLevel}
+        <Text className="flex-1 text-xl font-extrabold text-theme-text">
+          {t('uiExtra.level', { level: displayLevel })}
         </Text>
-      </View>
-
-      {/* 10pt (h-2.5) Progress Bar */}
-      <View className="w-full h-2.5 bg-theme-inset rounded-full overflow-hidden my-1.5 border border-theme-border/40">
-        <Animated.View
-          style={[animatedStyle, { backgroundColor: theme.tint }]}
-          className="h-full rounded-full"
-        />
-      </View>
-
-      {/* Math & Caption Row */}
-      <View className="flex-row justify-between items-center mt-1">
-        <Text
-          style={{ fontVariant: ['tabular-nums'] }}
-          className="text-xs text-theme-muted font-medium font-rajdhani"
-        >
-          {formatNumber(levelInfo.xpThisLevel)} / {formatNumber(levelInfo.xpNeeded)} XP
-        </Text>
-        <Text
-          style={{ fontVariant: ['tabular-nums'] }}
-          className="text-xs font-bold text-theme-accent-text font-mono"
-        >
+        <Text style={{ fontVariant: ['tabular-nums'] }} className="text-[13px] font-semibold text-theme-muted">
           {t('uiExtra.xpToLevel', { xp: formatNumber(levelInfo.xpRemaining), level: displayLevel + 1 })}
         </Text>
+      </View>
+
+      <View className="w-full h-2 bg-theme-inset rounded-full overflow-hidden mt-3.5">
+        <Animated.View style={[animatedStyle, { backgroundColor: theme.tint }]} className="h-full rounded-full" />
       </View>
     </View>
   );

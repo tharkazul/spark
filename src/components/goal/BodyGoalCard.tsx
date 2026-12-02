@@ -17,7 +17,11 @@ const STATUS_COLOR: Record<GoalStatusKind, string> = {
 
 const signed = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(2)}`;
 
-/** Body-weight goal: where you are, the trend so far and the trend needed. */
+/**
+ * Body-weight goal: where you are against where you're going, how it's going
+ * in a word, and the trend. It used to name the goal three times (its name,
+ * "Working towards 95 kg", and "106.7 → 95 kg"); the numbers alone say it.
+ */
 export function BodyGoalCard({
   status,
   onEdit,
@@ -28,46 +32,44 @@ export function BodyGoalCard({
   const { t } = useLanguage();
   const theme = useTheme();
   const color = STATUS_COLOR[status.status];
-  const headline =
-    status.currentKg === null
-      ? t('goal.bodyNoData')
-      : t(`goal.weight_${status.status}`, { target: status.targetKg });
+  // "building" means there isn't a trend to judge yet, so it gets no word.
+  const statusWord = status.currentKg !== null && status.status !== 'building' ? t(`goal.weightStatus_${status.status}`) : '';
+  const rates =
+    status.ratePerWeek !== null && status.ratePerWeek !== undefined && status.neededPerWeek !== null && status.neededPerWeek !== undefined
+      ? t('goal.bodyRates', { rate: signed(status.ratePerWeek), needed: signed(status.neededPerWeek) })
+      : '';
 
   return (
     <Card>
-      <View className="flex-row items-center justify-between mb-2">
-        <Text className="text-xs font-bold uppercase tracking-wider text-theme-muted">{status.goalName}</Text>
+      <View className="flex-row items-center gap-2.5">
+        <Ionicons name="scale-outline" size={20} color={color} />
+        {status.currentKg !== null ? (
+          <Text className="flex-1">
+            <Text className="text-3xl font-bold text-theme-text font-rajdhani tabular-nums">{status.currentKg}</Text>
+            <Text className="text-base font-semibold text-theme-muted"> → {status.targetKg} kg</Text>
+          </Text>
+        ) : (
+          <Text className="flex-1 text-base font-bold text-theme-text">{t('goal.bodyNoData')}</Text>
+        )}
         {onEdit && (
           <TouchableOpacity
             onPress={onEdit}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            className="p-1.5 rounded-full bg-theme-inset border border-theme-border/50"
+            className="w-9 h-9 rounded-full items-center justify-center border border-theme-border"
             activeOpacity={0.7}
             accessibilityLabel={t('goals.editGoals', 'Edit Goals')}
           >
-            <Ionicons name="pencil" size={12} color={theme.textSecondary} />
+            <Ionicons name="pencil" size={14} color={theme.textSecondary} />
           </TouchableOpacity>
         )}
       </View>
-      <View className="flex-row items-center gap-2">
-        <Ionicons name="scale-outline" size={18} color={color} />
-        <Text className="text-base font-bold text-theme-text flex-1">{headline}</Text>
-      </View>
-      {status.currentKg !== null && (
-        <View className="flex-row items-baseline gap-1.5 mt-2">
-          <Text className="text-2xl font-bold text-theme-text font-rajdhani tabular-nums">
-            {status.currentKg}
-          </Text>
-          <Text className="text-sm font-semibold text-theme-muted">
-            → {status.targetKg} kg
-          </Text>
-        </View>
-      )}
-      {status.ratePerWeek !== null && status.ratePerWeek !== undefined && status.neededPerWeek !== null && status.neededPerWeek !== undefined && (
-        <Text className="text-xs text-theme-muted mt-1">
-          {t('goal.bodyRates', { rate: signed(status.ratePerWeek), needed: signed(status.neededPerWeek) })}
+      {statusWord || rates ? (
+        <Text className="text-xs text-theme-muted mt-1.5">
+          {statusWord ? <Text className="font-bold" style={{ color }}>{statusWord}</Text> : null}
+          {statusWord && rates ? ' · ' : ''}
+          {rates}
         </Text>
-      )}
+      ) : null}
       {status.status === 'ambitious' && <Text className="text-xs text-theme-muted mt-1">{t('goal.bodyAmbitiousNote')}</Text>}
       {status.trend.length >= 2 && status.goalDate ? (
         <WeightPathChart points={status.trend} targetKg={status.targetKg} goalDate={status.goalDate} color={color} />

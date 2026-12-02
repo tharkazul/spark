@@ -8,7 +8,6 @@ import { usePhysique } from '../../context/PhysiqueStore';
 import { usePlan } from '../../context/PlanStore';
 import { NutritionProtocol } from '../../types/physique';
 import { NutritionProtocolCard } from '../dashboard/NutritionProtocolCard';
-import { Card } from '../ui/Card';
 
 import { useRouter } from 'expo-router';
 import { useUser } from '../../context/UserStore';
@@ -38,8 +37,8 @@ function resolveFuelingItems(
           detail: item.detail,
           iconName: 'time-outline',
           iconColor: tintColor,
-          bgClass: 'bg-theme-accent/20',
-          borderClass: 'border-theme-accent/30',
+        bgClass: 'bg-theme-accent/15',
+        borderClass: 'border-theme-accent/30',
         };
       }
       if (type === 'intra' || type === 'midday' || type === 'hydration' || type === 'flash') {
@@ -48,8 +47,8 @@ function resolveFuelingItems(
           detail: item.detail,
           iconName: 'flash-outline',
           iconColor: tintColor,
-          bgClass: 'bg-theme-accent/20',
-          borderClass: 'border-theme-accent/30',
+        bgClass: 'bg-theme-accent/15',
+        borderClass: 'border-theme-accent/30',
         };
       }
       return {
@@ -57,7 +56,7 @@ function resolveFuelingItems(
         detail: item.detail,
         iconName: 'fitness-outline',
         iconColor: tintColor,
-        bgClass: 'bg-theme-accent/20',
+        bgClass: 'bg-theme-accent/15',
         borderClass: 'border-theme-accent/30',
       };
     });
@@ -81,7 +80,7 @@ function resolveFuelingItems(
           tr('fuelingFallback.restMorningDetail'),
         iconName: 'sunny-outline',
         iconColor: tintColor,
-        bgClass: 'bg-theme-accent/20',
+        bgClass: 'bg-theme-accent/15',
         borderClass: 'border-theme-accent/30',
       },
       {
@@ -90,8 +89,8 @@ function resolveFuelingItems(
           tr('fuelingFallback.restMiddayDetail'),
         iconName: 'water-outline',
         iconColor: tintColor,
-          bgClass: 'bg-theme-accent/20',
-          borderClass: 'border-theme-accent/30',
+        bgClass: 'bg-theme-accent/15',
+        borderClass: 'border-theme-accent/30',
       },
       {
         phase: tr('fuelingFallback.restEveningPhase'),
@@ -99,7 +98,7 @@ function resolveFuelingItems(
           tr('fuelingFallback.restEveningDetail'),
         iconName: 'moon-outline',
         iconColor: tintColor,
-        bgClass: 'bg-theme-accent/20',
+        bgClass: 'bg-theme-accent/15',
         borderClass: 'border-theme-accent/30',
       },
     ];
@@ -115,7 +114,7 @@ function resolveFuelingItems(
         detail: tr('fuelingFallback.bikePreDetail'),
         iconName: 'time-outline',
         iconColor: tintColor,
-        bgClass: 'bg-theme-accent/20',
+        bgClass: 'bg-theme-accent/15',
         borderClass: 'border-theme-accent/30',
       },
       {
@@ -124,8 +123,8 @@ function resolveFuelingItems(
           tr('fuelingFallback.bikeIntraDetail'),
         iconName: 'flash-outline',
         iconColor: tintColor,
-          bgClass: 'bg-theme-accent/20',
-          borderClass: 'border-theme-accent/30',
+        bgClass: 'bg-theme-accent/15',
+        borderClass: 'border-theme-accent/30',
       },
       {
         phase: tr('fuelingFallback.bikePostPhase'),
@@ -133,7 +132,7 @@ function resolveFuelingItems(
           tr('fuelingFallback.bikePostDetail'),
         iconName: 'fitness-outline',
         iconColor: tintColor,
-        bgClass: 'bg-theme-accent/20',
+        bgClass: 'bg-theme-accent/15',
         borderClass: 'border-theme-accent/30',
       },
     ];
@@ -150,7 +149,7 @@ function resolveFuelingItems(
           tr('fuelingFallback.swimPreDetail'),
         iconName: 'time-outline',
         iconColor: tintColor,
-        bgClass: 'bg-theme-accent/20',
+        bgClass: 'bg-theme-accent/15',
         borderClass: 'border-theme-accent/30',
       },
       {
@@ -159,15 +158,15 @@ function resolveFuelingItems(
           tr('fuelingFallback.swimPoolDetail'),
         iconName: 'water-outline',
         iconColor: tintColor,
-          bgClass: 'bg-theme-accent/20',
-          borderClass: 'border-theme-accent/30',
+        bgClass: 'bg-theme-accent/15',
+        borderClass: 'border-theme-accent/30',
       },
       {
         phase: tr('fuelingFallback.swimPostPhase'),
         detail: tr('fuelingFallback.swimPostDetail'),
         iconName: 'fitness-outline',
         iconColor: tintColor,
-        bgClass: 'bg-theme-accent/20',
+        bgClass: 'bg-theme-accent/15',
         borderClass: 'border-theme-accent/30',
       },
     ];
@@ -190,7 +189,7 @@ function resolveFuelingItems(
           tr('fuelingFallback.strengthPreDetail'),
         iconName: 'time-outline',
         iconColor: tintColor,
-        bgClass: 'bg-theme-accent/20',
+        bgClass: 'bg-theme-accent/15',
         borderClass: 'border-theme-accent/30',
       },
       {
@@ -198,8 +197,8 @@ function resolveFuelingItems(
         detail: tr('fuelingFallback.strengthIntraDetail'),
         iconName: 'flash-outline',
         iconColor: tintColor,
-          bgClass: 'bg-theme-accent/20',
-          borderClass: 'border-theme-accent/30',
+        bgClass: 'bg-theme-accent/15',
+        borderClass: 'border-theme-accent/30',
       },
       {
         phase: tr('fuelingFallback.strengthPostPhase'),
@@ -207,7 +206,7 @@ function resolveFuelingItems(
           tr('fuelingFallback.strengthPostDetail'),
         iconName: 'fitness-outline',
         iconColor: tintColor,
-        bgClass: 'bg-theme-accent/20',
+        bgClass: 'bg-theme-accent/15',
         borderClass: 'border-theme-accent/30',
       },
     ];
@@ -220,7 +219,7 @@ function resolveFuelingItems(
       detail: tr('fuelingFallback.runPreDetail'),
       iconName: 'time-outline',
       iconColor: tintColor,
-      bgClass: 'bg-theme-accent/20',
+      bgClass: 'bg-theme-accent/15',
       borderClass: 'border-theme-accent/30',
     },
     {
@@ -228,16 +227,16 @@ function resolveFuelingItems(
       detail: tr('fuelingFallback.runIntraDetail'),
       iconName: 'flash-outline',
       iconColor: tintColor,
-          bgClass: 'bg-theme-accent/20',
-          borderClass: 'border-theme-accent/30',
+        bgClass: 'bg-theme-accent/15',
+        borderClass: 'border-theme-accent/30',
     },
     {
       phase: tr('fuelingFallback.runPostPhase'),
       detail: tr('fuelingFallback.runPostDetail'),
       iconName: 'fitness-outline',
       iconColor: tintColor,
-        bgClass: 'bg-theme-accent/20',
-      borderClass: 'border-theme-accent/30',
+        bgClass: 'bg-theme-accent/15',
+        borderClass: 'border-theme-accent/30',
     },
   ];
 }
@@ -290,31 +289,28 @@ const NutritionTabComponent: React.FC = () => {
       {/* DAILY AI NUTRITION PROTOCOL CARD */}
       <NutritionProtocolCard nutrition={nutrition} />
 
-      {/* DYNAMIC FUELING STRATEGY & TIMING */}
-      <Card className="mb-4 bg-theme-card border-theme-border">
-        <Text className="text-xs font-bold text-theme-muted mb-3">
-          {t('dashboard.fuelingSchedule')}
+      {/* When to eat: the moment, then the food */}
+      <View className="mb-4">
+        <Text className="text-[11px] font-bold uppercase tracking-wider text-theme-muted mb-2 px-1">
+          {t('fuelingCard.whenToEat')}
         </Text>
-
-        <View className="gap-y-3">
+        <View className="gap-y-2">
           {fuelingItems.map((item, index) => (
             <View
               key={`${item.phase}-${index}`}
-              className="flex-row items-center bg-theme-bg/60 border border-theme-border rounded-xl p-3 mb-2"
+              className="flex-row items-center gap-3 px-3.5 py-3 bg-theme-card border border-theme-border rounded-tile"
             >
-              <View
-                className={`w-10 h-10 rounded-full items-center justify-center mr-3 border ${item.bgClass} ${item.borderClass}`}
-              >
-                <Ionicons name={item.iconName} size={20} color={item.iconColor} />
+              <View className={`w-9 h-9 rounded-full items-center justify-center ${item.bgClass}`}>
+                <Ionicons name={item.iconName} size={18} color={item.iconColor} />
               </View>
               <View className="flex-1">
-                <Text className="text-xs font-bold text-theme-text">{item.phase}</Text>
-                <Text className="text-xs text-theme-muted mt-0.5 leading-relaxed">{item.detail}</Text>
+                <Text className="text-[15px] font-bold text-theme-text">{item.phase}</Text>
+                <Text className="text-sm text-theme-muted mt-0.5">{item.detail}</Text>
               </View>
             </View>
           ))}
         </View>
-      </Card>
+      </View>
 
     </View>
   );

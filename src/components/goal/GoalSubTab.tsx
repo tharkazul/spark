@@ -159,7 +159,7 @@ export function GoalSubTab() {
       )}
 
       <Card className="bg-theme-card">
-        <LevelProgress totalRooka={totalRooka} levelTitle={t('dashboard.sparkLevel') || 'Athlete Level'} />
+        <LevelProgress totalRooka={totalRooka} />
       </Card>
     </View>
   );

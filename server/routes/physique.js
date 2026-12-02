@@ -406,6 +406,10 @@ router.delete("/api/physique/:id", authenticateToken, (req, res) => {
 
 
 
+// Bump when the nutrition prompt changes how the protocol reads, so today's cached
+// protocols are written again under the new prompt. v2: short labels, no paragraphs.
+const NUTRITION_PROMPT_VERSION = 2;
+
 router.get("/api/physique/nutrition", authenticateToken, requireAiConsent, async (req, res) => {
   const { getAMSDateString } = require('../services/utils');
   const todayStr = getAMSDateString();
@@ -463,8 +467,12 @@ router.get("/api/physique/nutrition", authenticateToken, requireAiConsent, async
       if (cachedRow && cachedRow.protocol_json) {
         try {
           const cached = JSON.parse(cachedRow.protocol_json);
-          // Regenerate when the athlete switched language since this protocol was cached.
-          if ((cached._lang || "en") === i18n.normalizeLang(req.user.language)) {
+          // Regenerate when the athlete switched language since this protocol was cached,
+          // or when it was written under an older prompt (long paragraphs before v2).
+          if (
+            (cached._lang || "en") === i18n.normalizeLang(req.user.language) &&
+            (cached._v || 1) >= NUTRITION_PROMPT_VERSION
+          ) {
             return sendNutritionResponse(cached);
           }
         } catch (e) {
@@ -558,24 +566,29 @@ Coach/Long Term Memory Notes (IMPORTANT for goals/injuries/deficits):
 ${longTermMemory}
 
 Based on today's completed activities (if any), planned training load, macro phase, and athlete context/goals, recommend a daily macro nutrition target.
-- Explicitly reference the actual completed exercise names and sport types (e.g. Run, Swim, Bike, Strength) in your rationale if a workout was completed.
 - For high rooka Points / intense days, prescribe higher carbohydrates.
 - For rest / low rooka Points days, prescribe lower carbohydrates and higher protein/fat.
 - Protein should always be kept very high (1.8g - 2.2g per kg of bodyweight, which is roughly ${Math.round(weight * 1.8)}g - ${Math.round(weight * 2.2)}g for this athlete) to preserve and build muscle mass.
 - Ensure total calories make sense for an endurance athlete of their weight and align with any weight loss/gain goals mentioned in their notes.
-- In "timing", provide 3 distinct, actionable meal/fueling recommendations tailored directly to today's schedule (e.g. if Rest/Race Eve: Morning Carb-Load, Afternoon Electrolyte Grazing, Evening Digestible Dinner; if Active Workout: Pre-Workout, Intra-Workout, Post-Workout Recovery).
+- In "timing", give 2-3 moments that fit today's schedule (rest or race eve: e.g. breakfast, afternoon, dinner; training day: before, during if the session is long, after).
+
+KEEP EVERY TEXT SHORT. The app shows the numbers; your words only label them. Plain words, no jargon (not glycogen, GI, leucine, protein synthesis, gastric emptying), no full sentences, no reasons.
+- "title": 1-3 words naming the kind of day, e.g. "Light day", "Big ride day", "Rest day", "Race eve". If a session is already done, it may say so, e.g. "After your long run".
+- "rationale": at most 6 words on the macro emphasis, e.g. "moderate carbs, high protein" or "extra carbs for the ride".
+- "phase": 1-3 words, e.g. "Breakfast", "Before training", "During", "After training", "Dinner".
+- "detail": the food itself in at most 8 words, e.g. "Oats + banana", "Skyr + berries", "500 ml sports drink per hour".
 
 Please respond using this JSON schema:
 {
-  "title": "String (e.g. 'High Carb / Big Session' or 'Race Eve Carb-Load & Rest')",
-  "rationale": "String (1-2 sentences explaining why, referencing the specific exercise name and type if completed or planned)",
+  "title": "String (1-3 words)",
+  "rationale": "String (at most 6 words)",
   "carbs": Number (grams),
   "protein": Number (grams),
   "fat": Number (grams),
   "timing": [
     {
-      "phase": "String (e.g. 'Morning / Carb-Load', 'Pre-Workout (60m prior)', 'Intra-Workout', 'Midday Grazing', 'Post-Workout Recovery', or 'Evening Dinner')",
-      "detail": "String (Actionable food/hydration recommendations tailored to today's workouts or rest/race demands)",
+      "phase": "String (1-3 words)",
+      "detail": "String (the food, at most 8 words)",
       "type": "pre" | "intra" | "post" | "morning" | "midday" | "evening" | "meal" | "rest"
     }
   ]
@@ -595,6 +608,7 @@ Please respond using this JSON schema:
 
                     const protocol = JSON.parse(aiReply);
                     protocol._lang = i18n.normalizeLang(req.user.language);
+                    protocol._v = NUTRITION_PROMPT_VERSION;
 
                     // Cache the result
                     db.run(

@@ -19,6 +19,7 @@ import { DayAgenda } from './MicroPlanAgendaCard';
 import { sportColor } from '../../constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { calculateWorkoutDurationMinutes, formatDuration } from '../../utils/format';
+import { firstSentence, summarizeSteps } from '../../utils/stepSummary';
 import { WorkoutStructureBar } from './WorkoutStructureBar';
 import { WhyThisWorkoutSheet } from './WhyThisWorkoutSheet';
 import { useLanguage } from '../../context/LanguageContext';
@@ -106,9 +107,6 @@ export function DetailedDayCard({
   const { t } = useLanguage();
   const [activeMenuWorkout, setActiveMenuWorkout] = useState<WorkoutItem | null>(null);
   const [whyWorkout, setWhyWorkout] = useState<WorkoutItem | null>(null);
-  const [expandedNotes, setExpandedNotes] = useState<Record<string, boolean>>({});
-  // Whether a coach note runs past its 3 collapsed lines, measured rather than guessed from its length.
-  const [overflowingNotes, setOverflowingNotes] = useState<Record<string, boolean>>({});
   const [syncedWorkoutIds, setSyncedWorkoutIds] = useState<Record<string, boolean>>({});
 
   const isRest = (sport?: SportType | string) => String(sport || '').toUpperCase() === 'REST';
@@ -378,7 +376,8 @@ export function DetailedDayCard({
           {activeWorkouts.map((workout, wIdx) => {
             const sportColorCode = sportColor(workout.type, scheme);
             const durMins = calculateWorkoutDurationMinutes(workout);
-            const noteExpanded = Boolean(expandedNotes[workout.id]);
+            const stepLine = summarizeSteps(workout.steps, workout.type, t);
+            const notePreview = firstSentence(workout.coachNote);
             const isWorkoutSynced = Boolean(workout.isSynced || syncedWorkoutIds[workout.id]);
 
             return (
@@ -470,58 +469,33 @@ export function DetailedDayCard({
                   </View>
                 )}
 
-                {/* Coach Note in Inset Card */}
-                {workout.coachNote && (
-                  <Card variant="inset" className="mt-3 p-3 flex-col">
-                    <View className="flex-row items-start gap-2">
-                      <Ionicons
-                        name="chatbubble-ellipses-outline"
-                        size={14}
-                        color={theme.tint}
-                        style={{ marginTop: 2 }}
-                      />
-                      <View className="flex-1">
-                        <Text
-                          numberOfLines={noteExpanded ? undefined : 3}
-                          className="text-xs text-theme-muted leading-relaxed"
-                        >
-                          {workout.coachNote}
-                        </Text>
-                        {/* Invisible full-length copy at the same width: its line count says whether "Show more" has anything to show. */}
-                        <Text
-                          pointerEvents="none"
-                          accessibilityElementsHidden
-                          importantForAccessibility="no-hide-descendants"
-                          style={{ position: 'absolute', left: 0, right: 0, opacity: 0 }}
-                          className="text-xs leading-relaxed"
-                          onTextLayout={(e) => {
-                            const overflows = e.nativeEvent.lines.length > 3;
-                            if (overflows !== Boolean(overflowingNotes[workout.id])) {
-                              setOverflowingNotes((prev) => ({ ...prev, [workout.id]: overflows }));
-                            }
-                          }}
-                        >
-                          {workout.coachNote}
-                        </Text>
-                      </View>
-                    </View>
-                    {overflowingNotes[workout.id] && (
-                      <TouchableOpacity
-                        onPress={() => {
-                          setExpandedNotes((prev) => ({
-                            ...prev,
-                            [workout.id]: !noteExpanded,
-                          }));
-                        }}
-                        className="self-end mt-1"
-                      >
-                        <Text className="text-[11px] font-bold text-theme-accent-text">
-                          {noteExpanded ? t('common.showLess', 'Show less') : t('common.showMore', 'Show more')}
-                        </Text>
-                      </TouchableOpacity>
-                    )}
-                  </Card>
-                )}
+                {/* The structure in one line, then the coach's point in one
+                    line. The coach's full note, which used to sit here as a
+                    paragraph and mostly repeated the steps, is in the Why
+                    sheet the preview opens. */}
+                {stepLine ? (
+                  <Text className="mt-2 text-[13px] leading-[18px] text-theme-muted" numberOfLines={2}>
+                    {stepLine}
+                  </Text>
+                ) : null}
+                {notePreview ? (
+                  <TouchableOpacity
+                    onPress={() => {
+                      Haptics.selectionAsync();
+                      setWhyWorkout(workout);
+                    }}
+                    activeOpacity={0.7}
+                    accessibilityRole="button"
+                    accessibilityLabel={workout.coachNote}
+                    className="mt-2 flex-row items-center gap-2"
+                  >
+                    <Ionicons name="chatbubble-ellipses-outline" size={14} color={theme.tint} />
+                    <Text className="flex-1 text-sm text-theme-text" numberOfLines={1}>
+                      {notePreview}
+                    </Text>
+                    <Ionicons name="chevron-forward" size={14} color={theme.textSecondary} />
+                  </TouchableOpacity>
+                ) : null}
 
                 {/* Workout Actions */}
                 <View className="mt-2.5 flex-row items-center gap-2 w-full">
