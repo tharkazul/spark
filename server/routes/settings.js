@@ -694,7 +694,7 @@ router.post("/api/user/sync-subscription", authenticateToken, async (req, res) =
   }
 
   db.run(
-    `UPDATE users SET subscription_tier = 'rooka_plus', daily_token_limit = 50000 WHERE id = ? AND subscription_tier != 'admin'`,
+    `UPDATE users SET subscription_tier = 'rooka_plus', daily_token_limit = MAX(COALESCE(daily_token_limit, 0), 50000) WHERE id = ? AND subscription_tier != 'admin'`,
     [userId],
     function (err) {
       if (err) {

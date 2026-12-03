@@ -16,7 +16,7 @@ function run(sql, params) {
 
 async function upgradeToRookaPlus(userId) {
   return run(
-    `UPDATE users SET subscription_tier = 'rooka_plus', daily_token_limit = 50000
+    `UPDATE users SET subscription_tier = 'rooka_plus', daily_token_limit = MAX(COALESCE(daily_token_limit, 0), 50000)
       WHERE id = ? AND COALESCE(subscription_tier, 'free') != 'admin'`,
     [userId],
   );
