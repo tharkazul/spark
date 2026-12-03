@@ -84,10 +84,14 @@ const {
 // athlete and every message, so ai.js keeps them in an explicit Gemini cache billed at a
 // tenth of the input price (cachedSystemPrefix). Anything athlete-, date- or tier-specific
 // belongs after them, never inside: a changing rules text means a new cache per variant.
+const strengthTraining = require("../services/strengthTraining");
 const COACH_CHAT_RULES = fs
   .readFileSync(path.join(__dirname, "../prompts/coach_chat_rules.md"), "utf8")
   .trim()
-  .replace("{{PLAIN_LANGUAGE_RULE}}", PLAIN_LANGUAGE_RULE);
+  .replace("{{PLAIN_LANGUAGE_RULE}}", PLAIN_LANGUAGE_RULE)
+  .replace("{{STRENGTH_RULE}}", strengthTraining.STRENGTH_RULE)
+  .replace("{{STRENGTH_EXAMPLE_DETAILS}}", strengthTraining.STRENGTH_EXAMPLE_DETAILS)
+  .replace("{{STRENGTH_EXAMPLE_STEPS}}", JSON.stringify(strengthTraining.STRENGTH_EXAMPLE_STEPS));
 
 // Garmin's license (§15.11): for an athlete with Garmin data the coach may store only what
 // the athlete says. A metric counts as theirs when every number in it is in their message.
@@ -538,15 +542,10 @@ router.post("/api/chat", authenticateToken, requireAiConsent, async (req, res) =
                   `SELECT sport_type, start_date, sets_json FROM activities WHERE user_id = ? AND sets_json IS NOT NULL AND sets_json != '[]' ORDER BY start_date DESC LIMIT 5`,
                   [req.user.id],
                   async (err, recentSetsRows) => {
-                    let recentSetsText = "No recent strength/PB data recorded.";
-                    if (recentSetsRows && recentSetsRows.length > 0) {
-                      recentSetsText = recentSetsRows
-                        .map(
-                          (row) =>
-                            `Date: ${row.start_date}, Sport: ${row.sport_type}, Details: ${row.sets_json}`,
-                        )
-                        .join("\n");
-                    }
+                    // Recent gym sessions with their loads (sets_json holds run best efforts, not lifts).
+                    const recentSetsText = await require("../services/strengthTraining")
+                      .getStrengthHistoryText(req.user.id, require("../services/utils").getAMSDateString())
+                      .catch(() => "No gym sessions with loads known.");
 
                     const todayStr = getAMSDateString();
                     db.all(
@@ -926,7 +925,7 @@ ${deletedWorkoutsText}
 RECENT COMPLETED WORKOUTS (For context):
 ${recentActivitiesText}
 ${liveCoachText}
-RECENT STRENGTH & PB HISTORY:
+RECENT STRENGTH SESSIONS:
 ${recentSetsText}
 
 MUSCLE STATUS (Fatigue vs Peak Development):
@@ -1905,3 +1904,4 @@ router.post("/api/chat/checkin", authenticateToken, async (req, res) => {
 
 module.exports = router;
 module.exports.statedByAthlete = statedByAthlete;
+module.exports.COACH_CHAT_RULES = COACH_CHAT_RULES;

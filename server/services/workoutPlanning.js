@@ -7,6 +7,7 @@ const { sendPushToUser } = require("./pushNotificationService");
 const i18n = require("./i18n");
 const { planDayTargetRooka, sportDensityMultiplier } = require("./zones");
 const muscleLoad = require("./muscleLoad");
+const { STRENGTH_RULE, STRENGTH_EXAMPLE_STEPS, STRENGTH_EXAMPLE_DETAILS } = require("./strengthTraining");
 const { getUserMacroPhase } = require("./utils");
 const { getUserGoalPromptContext } = require("./goalPromptContext");
 const { formatHrZonesForPrompt } = require("./athleteZones");
@@ -762,22 +763,10 @@ async function generateWeeklyPlanForUser(userId, targetDates = null, options = {
   // 2. Physiological metrics: latest value per metric, with its date and source.
   const metricsText = await require("./athleteFacts").formatMetricsForPrompt(userId).catch(() => "No explicit laboratory/field metrics recorded.");
 
-  // 3. Fetch recent strength and sets
-  const recentSetsRows = await new Promise((resolve) => {
-    db.all(
-      `SELECT sport_type, start_date, sets_json FROM activities 
-       WHERE user_id = ? AND sets_json IS NOT NULL AND sets_json != '[]' 
-       ORDER BY start_date DESC LIMIT 5`,
-      [userId],
-      (err, rows) => resolve(err || !rows ? [] : rows)
-    );
-  });
-  let recentSetsText = "No recent strength/PB data recorded.";
-  if (recentSetsRows.length > 0) {
-    recentSetsText = recentSetsRows
-      .map((row) => `Date: ${row.start_date}, Sport: ${row.sport_type}, Details: ${row.sets_json}`)
-      .join("\n");
-  }
+  // 3. Recent gym sessions with their loads, so strength days progress instead of restarting.
+  const recentSetsText = await require("./strengthTraining")
+    .getStrengthHistoryText(userId, require("./utils").getAMSDateString())
+    .catch(() => "No gym sessions with loads known.");
 
   // 4. Fetch schedule boundaries / availability
   const availMap = parseAvailability(user.training_availability);
@@ -1020,7 +1009,7 @@ HEART-RATE ZONES:
 ${hrZonesText}
 MUSCLE LOAD OVER THE LAST 7 DAYS:
 ${muscleStatusText}
-Recent Strength & PB History:
+RECENT STRENGTH SESSIONS:
 ${recentSetsText}
 ACTIVE INJURIES/NIGGLES:
 ${nigglesText}
@@ -1077,6 +1066,7 @@ ${datesListWithAvailability}
      * Moves done per side (dead bugs, lunges, single-leg bridges): "condition_value" is the TOTAL for both sides (3x12 per side is 24 per set); say "per side" in 'details'.
    - SESSION LENGTH: The app times a session from its steps: about 3 seconds per rep plus 15 seconds per set, plus every rest, warm-up and cool-down. The steps MUST add up to the length you state in 'description', 'details' or your summary. If you say 30 minutes, add sets, exercises or rest until the steps reach about 30 minutes.
    - For Warmup and Cooldown steps, ALWAYS include "exerciseName" describing the dynamic mobility or stretches (e.g. "Cossack Squats & Inchworms", "Couch Stretch & Pigeon Pose").
+7b. ${STRENGTH_RULE}
 8. WORKOUT DETAILS: Follow the DETAIL LEVEL block above for how much to write in 'details'. Keep 'steps_json' fully structured whatever the detail level, and keep 100% parity between the exercises named in 'details' and the step blocks in 'steps_json'.
 9. FORMAT: You must append a JSON code block at the very end of your response containing the array of 7 days:
 \`\`\`json
@@ -1100,10 +1090,10 @@ ${datesListWithAvailability}
   {
     "date": "${dates[2]}",
     "sport": "Strength",
-    "description": "Strength: legs and core",
+    "description": "Strength: heavy legs",
     "target_rooka": 45,
-    "details": "Barbell Back Squat, Farmers Carry and Pallof Press for stronger, steadier running. Controlled reps, stop two reps before failure.",
-    "steps_json": "[{\\"type\\": \\"warmup\\", \\"exerciseName\\": \\"Cossack Squats & Inchworms\\", \\"condition_type\\": \\"time\\", \\"condition_value\\": 10, \\"target_type\\": \\"no.target\\"}, {\\"type\\": \\"repeat\\", \\"iterations\\": 3, \\"steps\\": [{\\"type\\": \\"interval\\", \\"exerciseName\\": \\"Barbell Back Squat\\", \\"condition_type\\": \\"reps\\", \\"condition_value\\": 10, \\"weight\\": 60, \\"target_type\\": \\"weight\\"}, {\\"type\\": \\"rest\\", \\"condition_type\\": \\"time_sec\\", \\"condition_value\\": 90, \\"target_type\\": \\"no.target\\"}]}, {\\"type\\": \\"repeat\\", \\"iterations\\": 4, \\"steps\\": [{\\"type\\": \\"interval\\", \\"exerciseName\\": \\"Farmers Carry\\", \\"condition_type\\": \\"distance\\", \\"condition_value\\": 100, \\"weight\\": 20, \\"target_type\\": \\"weight\\"}, {\\"type\\": \\"rest\\", \\"condition_type\\": \\"time_sec\\", \\"condition_value\\": 60, \\"target_type\\": \\"no.target\\"}]}, {\\"type\\": \\"repeat\\", \\"iterations\\": 3, \\"steps\\": [{\\"type\\": \\"interval\\", \\"exerciseName\\": \\"Pallof Press\\", \\"condition_type\\": \\"reps\\", \\"condition_value\\": 12, \\"target_type\\": \\"no.target\\"}, {\\"type\\": \\"rest\\", \\"condition_type\\": \\"time_sec\\", \\"condition_value\\": 45, \\"target_type\\": \\"no.target\\"}]}, {\\"type\\": \\"cooldown\\", \\"exerciseName\\": \\"Couch Stretch & Pigeon Pose\\", \\"condition_type\\": \\"time\\", \\"condition_value\\": 5, \\"target_type\\": \\"no.target\\"}]"
+    "details": "${STRENGTH_EXAMPLE_DETAILS}",
+    "steps_json": ${JSON.stringify(JSON.stringify(STRENGTH_EXAMPLE_STEPS))}
   }
 ]
 \`\`\``;

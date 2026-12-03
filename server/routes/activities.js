@@ -56,6 +56,7 @@ const {
 const muscleLoad = require('../services/muscleLoad');
 const { garminAttribution } = require('../services/garminIngest');
 const { reconcilePendingBenchmarks } = require('../services/benchmarks');
+const { STRENGTH_RULE, STRENGTH_EXAMPLE_STEPS, STRENGTH_EXAMPLE_DETAILS } = require('../services/strengthTraining');
 
 router.get("/api/micro-plan", authenticateToken, (req, res) => {
   db.all(
@@ -1164,15 +1165,10 @@ router.post("/api/generate-plan", authenticateToken, requireAiConsent, async (re
             `SELECT sport_type, start_date, sets_json FROM activities WHERE user_id = ? AND sets_json IS NOT NULL AND sets_json != '[]' ORDER BY start_date DESC LIMIT 5`,
             [req.user.id],
             async (err, recentSetsRows) => {
-              let recentSetsText = "No recent strength/PB data recorded.";
-              if (recentSetsRows && recentSetsRows.length > 0) {
-                recentSetsText = recentSetsRows
-                  .map(
-                    (row) =>
-                      `Date: ${row.start_date}, Sport: ${row.sport_type}, Details: ${row.sets_json}`,
-                  )
-                  .join("\n");
-              }
+              // Recent gym sessions with their loads (sets_json holds run best efforts, not lifts).
+              const recentSetsText = await require("../services/strengthTraining")
+                .getStrengthHistoryText(req.user.id, require("../services/utils").getAMSDateString())
+                .catch(() => "No gym sessions with loads known.");
 
               let availabilityText = "No specific schedule boundaries or daily duration limits set.";
               if (user.training_availability) {
@@ -1291,7 +1287,7 @@ router.post("/api/generate-plan", authenticateToken, requireAiConsent, async (re
                 ${hrZonesText}
                 MUSCLE LOAD OVER THE LAST 7 DAYS (0-100% of a reference load, derived from completed activities):
                     ${muscleStatusText}
-                Recent Strength & PB History:
+                RECENT STRENGTH SESSIONS:
                 ${recentSetsText}
                 ACTIVE INJURIES/NIGGLES:
                 ${nigglesText}
@@ -1331,7 +1327,8 @@ router.post("/api/generate-plan", authenticateToken, requireAiConsent, async (re
                - Moves done per side (dead bugs, lunges, single-leg bridges): "condition_value" is the TOTAL for both sides (3x12 per side is 24 per set); say "per side" in 'details'.
                - SESSION LENGTH: The app times a session from its steps: about 3 seconds per rep plus 15 seconds per set, plus every rest, warm-up and cool-down. The steps MUST add up to the length you state. If you say 30 minutes, add sets, exercises or rest until the steps reach about 30 minutes.
                - On Warmup and Cooldown steps, ALWAYS include "exerciseName" specifying the mobility drills or stretches (e.g., "Cossack Squats & Inchworms", "Couch Stretch & Pigeon Pose").
-               - Reference the Athlete Context for their past weights, and push for progressive overload.
+               - Base loads on RECENT STRENGTH SESSIONS and progress them.
+            8b. ${STRENGTH_RULE}
             9. TARGETS & METRIC PARITY MANDATE (CRITICAL):
                - METRIC PARITY RULE: The structured metric you assign to each step MUST strictly match the coaching metric you prescribe in your conversational text and workout 'details'!
                - EXACT RUNNING PACE: Whenever you prescribe a specific running pace in text or details (e.g. "run at 4:15 pace", "5:00 min/km", "threshold pace 4:05"): you MUST set "target_type": "pace.exact" and "target_value": "4:15" (pure mm:ss string, NEVER include "min/km" in target_value!). NEVER substitute or default to "heart.rate.zone" when you gave the athlete a pace target!
@@ -1369,10 +1366,10 @@ router.post("/api/generate-plan", authenticateToken, requireAiConsent, async (re
           {
             "date": "YYYY-MM-DD",
             "sport": "Strength", 
-            "description": "Strength: legs & core",
+            "description": "Strength: heavy legs",
             "target_rooka": 45,
-            "details": "Warmup: Cossack squats, inchworms (10 min). Main: Barbell Back Squat 3x10 reps (90s rest), Farmers Carry 4x100m (60s rest), Pallof Press 3x12 reps (45s rest). Cooldown: Couch stretch & pigeon pose (5 min).",
-            "steps_json": "[{\\"type\\": \\"warmup\\", \\"exerciseName\\": \\"Cossack Squats & Inchworms\\", \\"condition_type\\": \\"time\\", \\"condition_value\\": 10, \\"target_type\\": \\"no.target\\"}, {\\"type\\": \\"repeat\\", \\"iterations\\": 3, \\"steps\\": [{\\"type\\": \\"interval\\", \\"exerciseName\\": \\"Barbell Back Squat\\", \\"condition_type\\": \\"reps\\", \\"condition_value\\": 10, \\"weight\\": 60, \\"target_type\\": \\"weight\\"}, {\\"type\\": \\"rest\\", \\"condition_type\\": \\"time_sec\\", \\"condition_value\\": 90, \\"target_type\\": \\"no.target\\"}]}, {\\"type\\": \\"repeat\\", \\"iterations\\": 4, \\"steps\\": [{\\"type\\": \\"interval\\", \\"exerciseName\\": \\"Farmers Carry\\", \\"condition_type\\": \\"distance\\", \\"condition_value\\": 100, \\"weight\\": 20, \\"target_type\\": \\"weight\\"}, {\\"type\\": \\"rest\\", \\"condition_type\\": \\"time_sec\\", \\"condition_value\\": 60, \\"target_type\\": \\"no.target\\"}]}, {\\"type\\": \\"repeat\\", \\"iterations\\": 3, \\"steps\\": [{\\"type\\": \\"interval\\", \\"exerciseName\\": \\"Pallof Press\\", \\"condition_type\\": \\"reps\\", \\"condition_value\\": 12, \\"target_type\\": \\"no.target\\"}, {\\"type\\": \\"rest\\", \\"condition_type\\": \\"time_sec\\", \\"condition_value\\": 45, \\"target_type\\": \\"no.target\\"}]}, {\\"type\\": \\"cooldown\\", \\"exerciseName\\": \\"Couch Stretch & Pigeon Pose\\", \\"condition_type\\": \\"time\\", \\"condition_value\\": 5, \\"target_type\\": \\"no.target\\"}]"
+            "details": "${STRENGTH_EXAMPLE_DETAILS}",
+            "steps_json": ${JSON.stringify(JSON.stringify(STRENGTH_EXAMPLE_STEPS))}
           }
         ]
         \`\`\`
