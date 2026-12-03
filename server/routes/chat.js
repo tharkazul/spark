@@ -91,7 +91,8 @@ const COACH_CHAT_RULES = fs
   .replace("{{PLAIN_LANGUAGE_RULE}}", PLAIN_LANGUAGE_RULE)
   .replace("{{STRENGTH_RULE}}", strengthTraining.STRENGTH_RULE)
   .replace("{{STRENGTH_EXAMPLE_DETAILS}}", strengthTraining.STRENGTH_EXAMPLE_DETAILS)
-  .replace("{{STRENGTH_EXAMPLE_STEPS}}", JSON.stringify(strengthTraining.STRENGTH_EXAMPLE_STEPS));
+  .replace("{{STRENGTH_EXAMPLE_STEPS}}", JSON.stringify(strengthTraining.STRENGTH_EXAMPLE_STEPS))
+  .replace("{{TRAINING_METHODS}}", require("../services/trainingMethods").catalogueForChat());
 
 // Garmin's license (§15.11): for an athlete with Garmin data the coach may store only what
 // the athlete says. A metric counts as theirs when every number in it is in their message.
@@ -546,6 +547,12 @@ router.post("/api/chat", authenticateToken, requireAiConsent, async (req, res) =
                     const recentSetsText = await require("../services/strengthTraining")
                       .getStrengthHistoryText(req.user.id, require("../services/utils").getAMSDateString())
                       .catch(() => "No gym sessions with loads known.");
+                    // The athlete's training method block this week (services/trainingMethods.js).
+                    const methodLine = await (async () => {
+                      const tm = require("../services/trainingMethods");
+                      const { ctl } = await require("../services/workoutPlanning").calculateUserFitnessMetrics(req.user.id).catch(() => ({ ctl: 0 }));
+                      return tm.chatContextLine(await tm.ensureBlock(req.user.id, tm.mondayOf(require("../services/utils").getAMSDateString()), { ctl }));
+                    })().catch(() => "CURRENT TRAINING METHOD: unknown.");
 
                     const todayStr = getAMSDateString();
                     db.all(
@@ -564,6 +571,7 @@ router.post("/api/chat", authenticateToken, requireAiConsent, async (req, res) =
                                   } else if (p.origin === 'chat') {
                                     line += ` [agreed with the athlete in chat]`;
                                   }
+                                  if (p.method) line += ` [method: ${p.method}]`;
                                   if (p.details && p.details.trim()) {
                                     line += `\n    Details: ${p.details.trim()}`;
                                   }
@@ -928,6 +936,8 @@ ${liveCoachText}
 RECENT STRENGTH SESSIONS:
 ${recentSetsText}
 
+${methodLine}
+
 MUSCLE STATUS (Fatigue vs Peak Development):
 ${muscleStatusText}
 
@@ -984,7 +994,7 @@ Current activity streak: ${gamification.streak} days. Bonus rooka points earned:
 
                                       // Fallback: if no fenced code block was found, check if a raw JSON object exists in the reply
                                       if (jsonMatches.length === 0) {
-                                        const rawJsonMatch = aiReply.match(/\{\s*"type"\s*:\s*"(?:log_diet|log_nutrition|log_activity|log_weight|log_cycle|log_niggle|resolve_niggle|metrics|memory|life_event|travel|log_constraint|end_constraint|cancel_constraint|generate_image)"[\s\S]*?\}/);
+                                        const rawJsonMatch = aiReply.match(/\{\s*"type"\s*:\s*"(?:log_diet|log_nutrition|log_activity|log_weight|log_cycle|log_niggle|resolve_niggle|metrics|memory|life_event|travel|log_constraint|end_constraint|cancel_constraint|set_method|generate_image)"[\s\S]*?\}/);
                                         if (rawJsonMatch) {
                                           jsonMatches.push([rawJsonMatch[0], rawJsonMatch[0]]);
                                         }
@@ -1017,6 +1027,18 @@ Current activity streak: ${gamification.streak} days. Bonus rooka points earned:
                                             if (result.id) constraintsChanged = true;
                                           } catch (constraintErr) {
                                             console.error("Failed to apply constraint directive from chat:", constraintErr);
+                                          }
+                                        }
+                                        if (parsedDirective && parsedDirective.type === "set_method" && parsedDirective.data) {
+                                          try {
+                                            const result = await require("../services/trainingMethods").setAthleteMethod(
+                                              req.user.id,
+                                              String(parsedDirective.data.method || ""),
+                                              getAMSDateString(),
+                                            );
+                                            console.log(`[TrainingMethod] set_method for user ${req.user.id}: ${result.action}${result.key ? ` ${result.key}` : ""}`);
+                                          } catch (methodErr) {
+                                            console.error("Failed to apply set_method from chat:", methodErr);
                                           }
                                         }
                                       }
@@ -1101,8 +1123,8 @@ Current activity streak: ${gamification.streak} days. Bonus rooka points earned:
 
                                                   // origin 'chat': the Sunday auto-plan keeps these days.
                                                   const stmt = db.prepare(`
-                                                      INSERT INTO micro_plan (user_id, date, sport, description, target_rooka, details, steps_json, source, origin) 
-                                                      VALUES (?, ?, ?, ?, ?, ?, ?, 'coach', 'chat')
+                                                      INSERT INTO micro_plan (user_id, date, sport, description, target_rooka, details, steps_json, source, origin, method) 
+                                                      VALUES (?, ?, ?, ?, ?, ?, ?, 'coach', 'chat', ?)
                                                   `);
 
                                                   planData.forEach((day) => {
@@ -1116,6 +1138,7 @@ Current activity streak: ${gamification.streak} days. Bonus rooka points earned:
                                                       require('../services/zones').planDayTargetRooka(day),
                                                       day.details,
                                                       day.steps ? JSON.stringify(day.steps) : (day.steps_json || "[]"),
+                                                      require("../services/trainingMethods").cleanMethodKey(day.method),
                                                     );
                                                   });
                                                   stmt.finalize(() => {
@@ -1509,7 +1532,7 @@ Current activity streak: ${gamification.streak} days. Bonus rooka points earned:
 
                                        aiReply = aiReply
                                          .replace(/```(?:json)?[\s\S]*?```/gi, "")
-                                         .replace(/\{\s*"type"\s*:\s*"(?:log_diet|log_nutrition|log_activity|log_weight|log_cycle|log_niggle|resolve_niggle|metrics|memory|life_event|travel|log_constraint|end_constraint|cancel_constraint|generate_image)"[\s\S]*?\}/gi, "")
+                                         .replace(/\{\s*"type"\s*:\s*"(?:log_diet|log_nutrition|log_activity|log_weight|log_cycle|log_niggle|resolve_niggle|metrics|memory|life_event|travel|log_constraint|end_constraint|cancel_constraint|set_method|generate_image)"[\s\S]*?\}/gi, "")
                                          .trim();
                                          
                                        aiReply = aiReply.replace(/[^.!?\n]*:\s*$/i, "").trim();

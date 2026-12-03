@@ -290,6 +290,17 @@ db.serialize(() => {
         created_at TEXT DEFAULT CURRENT_TIMESTAMP
     )`);
   db.run(`CREATE INDEX IF NOT EXISTS idx_plan_changes_user ON plan_changes(user_id, created_at)`);
+  // One training method block at a time per athlete (services/trainingMethods.js).
+  db.run(`CREATE TABLE IF NOT EXISTS training_blocks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    method_key TEXT NOT NULL,
+    start_week TEXT NOT NULL,
+    weeks INTEGER NOT NULL,
+    source TEXT NOT NULL DEFAULT 'auto',
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+  )`);
+  db.run(`CREATE INDEX IF NOT EXISTS idx_training_blocks_user ON training_blocks(user_id, start_week)`);
   db.run(`CREATE TABLE IF NOT EXISTS app_events (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         user_id INTEGER,
@@ -727,6 +738,8 @@ db.serialize(() => {
       }
     },
   );
+  // The training method a workout belongs to (services/trainingMethods.js), e.g. 'norwegian_4x4'.
+  db.run(`ALTER TABLE micro_plan ADD COLUMN method TEXT`, () => {});
 
   // Migration: check if micro_plan is missing a PRIMARY KEY 'id' column. If so, rebuild it.
   // This also implicitly drops the legacy UNIQUE(user_id, date, sport) constraint so users can have 2 runs in a day.

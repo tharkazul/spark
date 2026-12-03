@@ -1169,6 +1169,12 @@ router.post("/api/generate-plan", authenticateToken, requireAiConsent, async (re
               const recentSetsText = await require("../services/strengthTraining")
                 .getStrengthHistoryText(req.user.id, require("../services/utils").getAMSDateString())
                 .catch(() => "No gym sessions with loads known.");
+              // The training method block this week (services/trainingMethods.js).
+              const methodBlock = await (async () => {
+                const tm = require("../services/trainingMethods");
+                const { ctl } = await require("../services/workoutPlanning").calculateUserFitnessMetrics(req.user.id);
+                return tm.plannerBlock(await tm.ensureBlock(req.user.id, tm.mondayOf(require("../services/utils").getAMSDateString()), { ctl }));
+              })().catch(() => "");
 
               let availabilityText = "No specific schedule boundaries or daily duration limits set.";
               if (user.training_availability) {
@@ -1295,6 +1301,8 @@ router.post("/api/generate-plan", authenticateToken, requireAiConsent, async (re
                 ${constraintsService.formatConstraintsForPrompt(promptConstraints)}
 
                 ${goalContext.promptContext}
+
+                ${methodBlock}
             
             CRITICAL RULES:
             0. LANGUAGE PERSISTENCE & UNIFORMITY MANDATE: The athlete's preferred language is ${targetLanguageName} (${user.language || 'en'}). You MUST write all workout descriptions, details, analysis, and commentary fluently and exclusively in ${targetLanguageName}. NEVER mix Dutch and English within a sentence or use Dutch activity names inside English sentences (or vice-versa).
@@ -1451,8 +1459,8 @@ router.post("/api/generate-plan", authenticateToken, requireAiConsent, async (re
                                 );
 
                               const stmt = db.prepare(`
-                                INSERT INTO micro_plan (user_id, date, sport, description, target_rooka, details, steps_json, source) 
-                                VALUES (?, ?, ?, ?, ?, ?, ?, 'coach')
+                                INSERT INTO micro_plan (user_id, date, sport, description, target_rooka, details, steps_json, source, method) 
+                                VALUES (?, ?, ?, ?, ?, ?, ?, 'coach', ?)
                             `);
 
                               planData.forEach((day) => {
@@ -1468,6 +1476,7 @@ router.post("/api/generate-plan", authenticateToken, requireAiConsent, async (re
                                     : typeof day.steps_json === 'object'
                                     ? JSON.stringify(day.steps_json)
                                     : (day.steps_json || "[]"),
+                                  require("../services/trainingMethods").cleanMethodKey(day.method),
                                 );
                               });
                               stmt.finalize(() => {

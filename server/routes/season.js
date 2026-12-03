@@ -54,6 +54,19 @@ async function findYoutubeVideoId(exerciseName) {
   }
 }
 
+// The athlete's current training method block and this week's key sessions
+// (services/trainingMethods.js). No AI involved.
+router.get("/api/training-method", authenticateToken, userLimits.heavyRead, async (req, res) => {
+  try {
+    const { ctl } = await require("../services/workoutPlanning").calculateUserFitnessMetrics(req.user.id);
+    const today = require("../services/utils").getAMSDateString();
+    res.json(await require("../services/trainingMethods").currentForApp(req.user.id, today, ctl));
+  } catch (err) {
+    console.error("[TrainingMethod] GET failed:", err.message);
+    res.status(500).json({ error: "Could not load the training method." });
+  }
+});
+
 router.get("/api/season", authenticateToken, userLimits.heavyRead, async (req, res) => {
   try {
     const season = await seasonPlan.getSeason(req.user.id);

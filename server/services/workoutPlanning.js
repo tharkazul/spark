@@ -8,6 +8,7 @@ const i18n = require("./i18n");
 const { planDayTargetRooka, sportDensityMultiplier } = require("./zones");
 const muscleLoad = require("./muscleLoad");
 const { STRENGTH_RULE, STRENGTH_EXAMPLE_STEPS, STRENGTH_EXAMPLE_DETAILS } = require("./strengthTraining");
+const trainingMethods = require("./trainingMethods");
 const { getUserMacroPhase } = require("./utils");
 const { getUserGoalPromptContext } = require("./goalPromptContext");
 const { formatHrZonesForPrompt } = require("./athleteZones");
@@ -818,6 +819,14 @@ async function generateWeeklyPlanForUser(userId, targetDates = null, options = {
   const phase = await getUserMacroPhase(userId);
   const { ctl, atl, tsb } = await calculateUserFitnessMetrics(userId);
   const goalContext = await getUserGoalPromptContext(userId, user);
+  // The training method block this week continues (services/trainingMethods.js).
+  const methodBlock = await trainingMethods
+    .ensureBlock(userId, dates[0], { ctl })
+    .then((state) => trainingMethods.plannerBlock(state))
+    .catch((e) => {
+      console.warn(`[PlanGen] Training method failed for user ${userId}:`, e.message);
+      return "";
+    });
 
   // 6b. How much detail to write, and at most one new coaching topic this week.
   const seasonWeekRow = await new Promise((resolve) =>
@@ -1025,6 +1034,8 @@ ${goalContext.promptContext}
 
 ${seasonBlock}
 
+${methodBlock}
+
 ${detail.block}
 
 CRITICAL RULES:
@@ -1174,6 +1185,7 @@ Analyze my current Form (TSB) and muscle readiness. Give me a brief, punchy coac
       details,
       steps_json: stepsJson,
       source: 'coach',
+      method: sport === 'Rest' ? null : trainingMethods.cleanMethodKey(item.method),
     };
   }).filter((day) => !lockedDates.has(day.date));
 
@@ -1305,8 +1317,8 @@ Analyze my current Form (TSB) and muscle readiness. Give me a brief, punchy coac
   });
 
   const insertStmt = db.prepare(`
-    INSERT INTO micro_plan (user_id, date, sport, description, target_rooka, details, steps_json, source, origin)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'weekly_job')
+    INSERT INTO micro_plan (user_id, date, sport, description, target_rooka, details, steps_json, source, origin, method)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'weekly_job', ?)
   `);
 
   sanitizedPlan.forEach((day) => {
@@ -1318,7 +1330,8 @@ Analyze my current Form (TSB) and muscle readiness. Give me a brief, punchy coac
       day.target_rooka,
       day.details,
       day.steps_json,
-      day.source || 'coach'
+      day.source || 'coach',
+      day.method || null
     );
   });
 
