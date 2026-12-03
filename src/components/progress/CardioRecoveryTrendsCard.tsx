@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { View, Text } from 'react-native';
 import { Card } from '../ui/Card';
 import { MetricTile, MetricDeltaTone } from '../ui/MetricTile';
@@ -11,21 +11,27 @@ import {
   hrvIn,
   latestHrvSource,
 } from '../../services/appleHealthService';
+import { RecoveryMetricKey, mergeBiometrics } from '../../utils/recoveryMetric';
+import { RecoveryMetricSheet } from '../health/RecoveryMetricSheet';
 
 interface CardioRecoveryTrendsCardProps {
   todayBiometrics?: AppleHealthDailyBiometrics | null;
   recentBiometrics?: AppleHealthDailyBiometrics[];
   /** Up to 30 days for the recovery trend (fetchRecoveryHistoryFromServer); without it, the trend only sees recentBiometrics. */
   historyBiometrics?: AppleHealthDailyBiometrics[];
+  /** Sends a question to the coach, from a tile's detail sheet. */
+  onAskCoach?: (question: string) => void;
 }
 
 export const CardioRecoveryTrendsCard: React.FC<CardioRecoveryTrendsCardProps> = ({
   todayBiometrics,
   recentBiometrics = [],
   historyBiometrics,
+  onAskCoach,
 }) => {
   const theme = useTheme();
   const { t } = useLanguage();
+  const [openMetric, setOpenMetric] = useState<RecoveryMetricKey | null>(null);
 
   // Combine chronological series for sparklines (oldest -> newest)
   const combinedMap = new Map<string, AppleHealthDailyBiometrics>();
@@ -58,6 +64,8 @@ export const CardioRecoveryTrendsCard: React.FC<CardioRecoveryTrendsCardProps> =
   }
 
   const strain = computeCardiovascularStrain(todayBiometrics, recentBiometrics, historyBiometrics);
+  // The detail sheet shows up to 30 days.
+  const sheetDays = mergeBiometrics(historyBiometrics && historyBiometrics.length ? historyBiometrics : recentBiometrics, todayBiometrics);
 
   const getStrainStyle = () => {
     switch (strain.strainLevel) {
@@ -147,6 +155,8 @@ export const CardioRecoveryTrendsCard: React.FC<CardioRecoveryTrendsCardProps> =
             targetUpperColor="#F43F5E"
             targetLowerColor="#10B981"
             color={strain.rhrStatus === 'elevated' ? '#F59E0B' : theme.tint}
+            onPress={() => setOpenMetric('rhr')}
+            accessibilityHint={t('recoveryDetail.tileHint')}
           />
         )}
 
@@ -168,9 +178,19 @@ export const CardioRecoveryTrendsCard: React.FC<CardioRecoveryTrendsCardProps> =
             targetUpperColor="#10B981"
             targetLowerColor="#F43F5E"
             color={strain.hrvStatus === 'suppressed' ? '#F59E0B' : '#10B981'}
+            onPress={() => setOpenMetric('hrv')}
+            accessibilityHint={t('recoveryDetail.tileHint')}
           />
         )}
       </View>
+
+      <RecoveryMetricSheet
+        metric={openMetric}
+        onClose={() => setOpenMetric(null)}
+        days={sheetDays}
+        hrvSource={latestHrvSource(sheetDays)}
+        onAskCoach={onAskCoach}
+      />
     </Card>
   );
 };

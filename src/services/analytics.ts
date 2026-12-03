@@ -39,6 +39,7 @@ export type UsageEventName =
   | 'integration_disconnected'
   | 'workout_opened'
   | 'why_this_workout_opened'
+  | 'recovery_metric_opened'
   | 'adapt_opened'
   | 'adapt_submitted'
   | 'plan_shifted'

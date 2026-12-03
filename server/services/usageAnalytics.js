@@ -59,6 +59,7 @@ const EVENTS = {
 
   workout_opened: { props: { sport: SPORTS, from: ["today_card", "agenda", "week_bar", "other"] }, dims: [["sport"], ["from"]] },
   why_this_workout_opened: { props: {} },
+  recovery_metric_opened: { props: { metric: ["hrv", "rhr", "sleep"] }, dims: [["metric"]] },
   adapt_opened: { props: {} },
   adapt_submitted: { props: {} },
   plan_shifted: { props: { days: { int: [-7, 7] } }, dims: [["days"]] },

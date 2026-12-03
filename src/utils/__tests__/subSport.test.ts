@@ -1,3 +1,4 @@
+/// <reference types="node" />
 // Ball and racket sports get their own medallion from the title or sport type.
 // Run: npx sucrase-node src/utils/__tests__/subSport.test.ts
 import assert from 'assert';

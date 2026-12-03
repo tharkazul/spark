@@ -879,6 +879,10 @@ export default function PlanningHomeScreen() {
 
             <HomeRecoveryCard
               onAskAdjust={handleAskAdjust}
+              onAskCoach={(question) => {
+                sendMessage(question);
+                router.push('/coach');
+              }}
               isRestDay={!todayAgenda?.workouts.some((w) => String(w.type).toUpperCase() !== 'REST')}
             />
 

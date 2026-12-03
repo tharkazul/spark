@@ -1,6 +1,8 @@
 import React, { useMemo } from 'react';
 import { Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { Sparkline, SparklinePoint } from '../common/Sparkline';
+import { ScalePressable } from './ScalePressable';
 import { useTheme } from '@/hooks/use-theme';
 
 export type MetricDeltaTone = 'good' | 'warn' | 'bad' | 'neutral' | 'accent';
@@ -22,6 +24,9 @@ export interface MetricTileProps {
   minRangePadding?: number;
   emptyHint?: string;
   className?: string;
+  /** Makes the tile tappable (opens a detail view); a small chevron shows that it is. */
+  onPress?: () => void;
+  accessibilityHint?: string;
 }
 
 const DELTA_STYLES: Record<MetricDeltaTone, { bg: string; text: string }> = {
@@ -119,6 +124,8 @@ export function MetricTile({
   minRangePadding = 0.5,
   emptyHint,
   className = '',
+  onPress,
+  accessibilityHint,
 }: MetricTileProps) {
   const theme = useTheme();
   // The line follows the theme accent unless a caller picks a data colour.
@@ -143,8 +150,19 @@ export function MetricTile({
 
   const deltaStyle = DELTA_STYLES[deltaTone];
 
+  const Container: React.ElementType = onPress ? ScalePressable : View;
+  const pressProps = onPress
+    ? {
+        onPress,
+        activeScale: 0.97,
+        accessibilityRole: 'button' as const,
+        accessibilityLabel: `${label}: ${value}${unit ? ` ${unit}` : ''}`,
+        accessibilityHint,
+      }
+    : {};
+
   return (
-    <View className={`flex-1 bg-theme-inset rounded-inset p-3 justify-between ${className}`}>
+    <Container className={`flex-1 bg-theme-inset rounded-inset p-3 justify-between ${className}`} {...pressProps}>
       <View>
         {/* Top Row: Label + Delta Pill */}
         <View className="flex-row items-center justify-between gap-1">
@@ -164,8 +182,11 @@ export function MetricTile({
           ) : null}
         </View>
 
-        {/* Value + Unit */}
-        <FormattedMetricValue value={value} unit={unit} valueColorClass={valueColorClass} />
+        {/* Value + Unit; a tappable tile shows a small chevron at the end of this row. */}
+        <View className="flex-row items-center justify-between">
+          <FormattedMetricValue value={value} unit={unit} valueColorClass={valueColorClass} />
+          {onPress ? <Ionicons name="chevron-forward" size={14} color={theme.textSecondary} style={{ marginTop: 2 }} /> : null}
+        </View>
       </View>
 
       {/* Full-Width Trendline */}
@@ -193,7 +214,7 @@ export function MetricTile({
           </Text>
         </View>
       ) : null}
-    </View>
+    </Container>
   );
 }
 

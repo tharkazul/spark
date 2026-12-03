@@ -19,12 +19,16 @@ import {
   getCachedTodayBiometrics,
 } from '../../services/appleHealthService';
 import { keepIfSame } from '../../utils/keepIfSame';
+import { RecoveryMetricKey } from '../../utils/recoveryMetric';
+import { RecoveryMetricSheet } from '../health/RecoveryMetricSheet';
 
 interface HomeRecoveryCardProps {
   /** Pre-fills the "ask your coach" field when recovery is low. */
   onAskAdjust: () => void;
   /** Today has no session planned: the advice talks about the rest day instead. */
   isRestDay?: boolean;
+  /** Sends a question to the coach, from a tile's detail sheet. */
+  onAskCoach?: (question: string) => void;
 }
 
 // Same strain model the Progress tab uses (7-day personal baseline), with plain
@@ -59,11 +63,12 @@ function trendReason(trend: RecoveryTrend, t: (key: string, params?: Record<stri
 const toDeltaTone = (good: boolean | null): MetricDeltaTone =>
   good === null ? 'neutral' : good ? 'good' : 'warn';
 
-export function HomeRecoveryCard({ onAskAdjust, isRestDay = false }: HomeRecoveryCardProps) {
+export function HomeRecoveryCard({ onAskAdjust, isRestDay = false, onAskCoach }: HomeRecoveryCardProps) {
   const { t } = useLanguage();
   const theme = useTheme();
   const [today, setToday] = useState<AppleHealthDailyBiometrics | null>(null);
   const [recent, setRecent] = useState<AppleHealthDailyBiometrics[]>([]);
+  const [openMetric, setOpenMetric] = useState<RecoveryMetricKey | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -154,6 +159,7 @@ export function HomeRecoveryCard({ onAskAdjust, isRestDay = false }: HomeRecover
 
     const allTiles = [
       {
+        key: 'sleep' as RecoveryMetricKey,
         label: t('home.metricSleep'),
         hasData: latestSleep !== null,
         value: latestSleep !== null ? formatSleep(latestSleep) : '–',
@@ -168,6 +174,7 @@ export function HomeRecoveryCard({ onAskAdjust, isRestDay = false }: HomeRecover
         targetLowerColor: '#F43F5E',
       },
       {
+        key: 'hrv' as RecoveryMetricKey,
         label: t('home.metricHrv'),
         hasData: latestHrv !== null,
         value: latestHrv !== null ? Math.round(latestHrv) : '–',
@@ -182,7 +189,9 @@ export function HomeRecoveryCard({ onAskAdjust, isRestDay = false }: HomeRecover
         targetLowerColor: '#F43F5E',
       },
       {
-        label: t('home.metricRestingHr'),
+        key: 'rhr' as RecoveryMetricKey,
+        // The short name: "Resting HR" was cut to "Resting…" next to the badge in a third of the card.
+        label: t('home.metricRestingHrShort'),
         hasData: latestRhr !== null,
         value: latestRhr !== null ? Math.round(latestRhr) : '–',
         unit: latestRhr !== null ? 'bpm' : undefined,
@@ -203,6 +212,8 @@ export function HomeRecoveryCard({ onAskAdjust, isRestDay = false }: HomeRecover
       level: strain.strainLevel,
       trend: strain.trend,
       tiles: populatedTiles.length > 0 ? populatedTiles : allTiles,
+      history,
+      hrvSource,
     };
   }, [today, recent, t]);
 
@@ -247,9 +258,19 @@ export function HomeRecoveryCard({ onAskAdjust, isRestDay = false }: HomeRecover
             targetUpperColor={tile.targetUpperColor}
             targetLowerColor={tile.targetLowerColor}
             color={theme.tint}
+            onPress={tile.hasData ? () => setOpenMetric(tile.key) : undefined}
+            accessibilityHint={t('recoveryDetail.tileHint')}
           />
         ))}
       </View>
+
+      <RecoveryMetricSheet
+        metric={openMetric}
+        onClose={() => setOpenMetric(null)}
+        days={view.history}
+        hrvSource={view.hrvSource}
+        onAskCoach={onAskCoach}
+      />
 
       {isLow && !isRestDay && (
         <TouchableOpacity

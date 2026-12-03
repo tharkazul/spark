@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { View, DeviceEventEmitter } from 'react-native';
 import { router } from 'expo-router';
+import { useFocusEffect } from 'expo-router/react-navigation';
 import * as Haptics from 'expo-haptics';
 import { PMCMetricsCard } from '../dashboard/PMCMetricsCard';
 import { FitnessTrendsChart } from './FitnessTrendsChart';
@@ -10,6 +11,7 @@ import { EmptyState } from '../ui/EmptyState';
 import { useLanguage } from '../../context/LanguageContext';
 import { useActivitySources } from '../../hooks/useActivitySources';
 import { useUser } from '../../context/UserStore';
+import { useCoachChat } from '../../context/CoachChatStore';
 import { useActivities } from '../../context/ActivityStore';
 import { usePhysique } from '../../context/PhysiqueStore';
 import { calculatePMCMetrics } from '../../utils/pmcUtils';
@@ -28,6 +30,7 @@ export const FitnessSubTab: React.FC = () => {
   const { physiqueLogs, loading: physiqueLoading } = usePhysique();
   const { t } = useLanguage();
   const { hasActivitySource } = useActivitySources();
+  const { sendMessage } = useCoachChat();
 
   const [todayBiometrics, setTodayBiometrics] = useState<AppleHealthDailyBiometrics | null>(null);
   const [recentBiometrics, setRecentBiometrics] = useState<AppleHealthDailyBiometrics[]>([]);
@@ -38,7 +41,8 @@ export const FitnessSubTab: React.FC = () => {
     try {
       const [freshToday, freshRecent, freshHistory] = await Promise.allSettled([
         fetchTodayBiometricsFromServer(),
-        fetchRecentBiometricsFromServer(7),
+        // 8 days, today included: the same week Home's recovery card compares with.
+        fetchRecentBiometricsFromServer(8),
         fetchRecoveryHistoryFromServer(),
       ]);
       if (freshToday.status === 'fulfilled' && freshToday.value) {
@@ -58,9 +62,8 @@ export const FitnessSubTab: React.FC = () => {
   useEffect(() => {
     let cancelled = false;
     getCachedTodayBiometrics().then((cached) => {
-      if (!cancelled && cached) setTodayBiometrics(cached);
+      if (!cancelled && cached) setTodayBiometrics((prev) => prev || cached);
     });
-    loadBiometrics();
 
     const sub = DeviceEventEmitter.addListener('refreshProgress', () => {
       loadBiometrics();
@@ -70,6 +73,15 @@ export const FitnessSubTab: React.FC = () => {
       sub.remove();
     };
   }, [loadBiometrics]);
+
+  // On every visit, like Home's recovery card. Loading only once kept yesterday's numbers
+  // when the app stayed open overnight: Progress said HRV 73 and "High Strain" while Home
+  // showed today's 93 (3 Dec 2026).
+  useFocusEffect(
+    useCallback(() => {
+      loadBiometrics();
+    }, [loadBiometrics])
+  );
 
   const pmcMetrics = calculatePMCMetrics(
     activities,
@@ -134,6 +146,10 @@ export const FitnessSubTab: React.FC = () => {
         todayBiometrics={todayBiometrics}
         recentBiometrics={recentBiometrics}
         historyBiometrics={historyBiometrics}
+        onAskCoach={(question) => {
+          sendMessage(question);
+          router.push('/coach');
+        }}
       />
 
       <FitnessMetricsInfoModal
