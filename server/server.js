@@ -25,6 +25,11 @@ app.use(bodyParser.json({ limit: "1mb" }));
 // Localize API error/success messages into the athlete's selected language.
 app.use(require("./services/i18n").localizeResponses);
 app.use("/api", require("./services/rateLimit").apiLimit);
+// One address for the homepage: /index.html would otherwise be a duplicate of / for search engines.
+app.get("/index.html", (req, res) => {
+  const query = req.originalUrl.indexOf("?");
+  res.redirect(301, "/" + (query >= 0 ? req.originalUrl.slice(query) : ""));
+});
 app.use(express.static(path.join(__dirname, "../public")));
 app.use(express.static(path.join(__dirname, "public")));
 app.use("/uploads", express.static(path.join(__dirname, "../public/uploads")));
