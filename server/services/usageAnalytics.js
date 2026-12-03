@@ -60,6 +60,13 @@ const EVENTS = {
   workout_opened: { props: { sport: SPORTS, from: ["today_card", "agenda", "week_bar", "other"] }, dims: [["sport"], ["from"]] },
   why_this_workout_opened: { props: {} },
   recovery_metric_opened: { props: { metric: ["hrv", "rhr", "sleep"] }, dims: [["metric"]] },
+  training_method_opened: {
+    props: {
+      from: ["chip", "banner"],
+      method: ["aerobic_base", "norwegian_4x4", "intervals_30_15", "threshold", "norwegian_singles", "sprint_intervals", "race_pace_long", "bricks", "compromised_running", "css_swim"],
+    },
+    dims: [["method"], ["from"]],
+  },
   adapt_opened: { props: {} },
   adapt_submitted: { props: {} },
   plan_shifted: { props: { days: { int: [-7, 7] } }, dims: [["days"]] },

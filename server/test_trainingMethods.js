@@ -133,6 +133,15 @@ const keyFor = async (userId, week, ctl = 40) => {
   assert.strictEqual(app.sessions.length, 1);
   ok("App: current block and this week's key sessions");
 
+  // --- The app and the chat only read: no block before a planner made one ------------
+  await run(`INSERT INTO users (id, username) VALUES (8, 'fresh')`);
+  await season(8, "10k", [["build", 8]]);
+  assert.strictEqual((await tm.currentForApp(8, monday(0), 40)).method, null);
+  const fresh = await tm.ensureBlock(8, monday(0), { ctl: 40, create: false });
+  assert.ok(tm.chatContextLine(fresh).includes("none yet"));
+  assert.strictEqual((await all(`SELECT * FROM training_blocks WHERE user_id = 8`)).length, 0);
+  ok("Reading never starts a block");
+
   console.log("All training method checks passed.");
   process.exit(0);
 })().catch((e) => {

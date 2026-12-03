@@ -135,11 +135,40 @@ export interface RacePlan {
   createdAt?: string;
 }
 
+export type TrainingMethodKey =
+  | 'aerobic_base'
+  | 'norwegian_4x4'
+  | 'intervals_30_15'
+  | 'threshold'
+  | 'norwegian_singles'
+  | 'sprint_intervals'
+  | 'race_pace_long'
+  | 'bricks'
+  | 'compromised_running'
+  | 'css_swim';
+
+/** The athlete's current training method block (server/services/trainingMethods.js). */
+export interface TrainingMethodInfo {
+  /** Null in the taper and race week, and before the first plan with a block. */
+  method: {
+    key: TrainingMethodKey;
+    weekOfBlock: number;
+    weeks: number;
+    chosenBy: 'auto' | 'athlete';
+  } | null;
+  phase: SeasonPhase | null;
+  isRecovery?: boolean;
+  /** This week's workouts that carry a method tag. */
+  sessions: { date: string; sport: string; description: string; method: TrainingMethodKey }[];
+}
+
 export interface SeasonResponse {
   season: Season | null;
   raceStatus: RaceStatus | null;
   bodyStatus: BodyStatus | null;
   racePlan: RacePlan | null;
+  /** Missing from servers before Dec 2026. */
+  trainingMethod?: TrainingMethodInfo | null;
 }
 
 export interface Achievement {

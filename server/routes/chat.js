@@ -551,7 +551,7 @@ router.post("/api/chat", authenticateToken, requireAiConsent, async (req, res) =
                     const methodLine = await (async () => {
                       const tm = require("../services/trainingMethods");
                       const { ctl } = await require("../services/workoutPlanning").calculateUserFitnessMetrics(req.user.id).catch(() => ({ ctl: 0 }));
-                      return tm.chatContextLine(await tm.ensureBlock(req.user.id, tm.mondayOf(require("../services/utils").getAMSDateString()), { ctl }));
+                      return tm.chatContextLine(await tm.ensureBlock(req.user.id, tm.mondayOf(require("../services/utils").getAMSDateString()), { ctl, create: false }));
                     })().catch(() => "CURRENT TRAINING METHOD: unknown.");
 
                     const todayStr = getAMSDateString();

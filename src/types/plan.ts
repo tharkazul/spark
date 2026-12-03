@@ -47,4 +47,6 @@ export interface PlannedWorkout {
    * Rows that predate the column read as 'coach'.
    */
   source?: 'coach' | 'user' | 'recurring' | 'template';
+  /** Key session of a training method block, e.g. 'norwegian_4x4' (server/services/trainingMethods.js). */
+  method?: string | null;
 }

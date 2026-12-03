@@ -17,6 +17,8 @@ import { usePhysique } from '../../context/PhysiqueStore';
 import { calculatePMCMetrics } from '../../utils/pmcUtils';
 import { getBodyPartLabel, ActiveNiggle } from '../progress/AnatomicalBodyMap';
 import { calculateWorkoutDurationMinutes } from '../../utils/format';
+import { useSeason } from '../../context/SeasonStore';
+import { isMethodKey } from '../../utils/trainingMethods';
 
 interface WhyThisWorkoutSheetProps {
   visible: boolean;
@@ -92,6 +94,7 @@ export const WhyThisWorkoutSheet: React.FC<WhyThisWorkoutSheetProps> = ({
   const { activities } = useActivities();
   const { physiqueLogs } = usePhysique();
   const { niggles } = useHealth();
+  const { data: seasonData } = useSeason();
 
   useEffect(() => {
     if (visible && workout) track('why_this_workout_opened');
@@ -124,6 +127,10 @@ export const WhyThisWorkoutSheet: React.FC<WhyThisWorkoutSheetProps> = ({
   }
 
   const sport = String(workout.type || '').toUpperCase();
+  // A key session of a training method block: the method is the aim, and its block week.
+  const method = isMethodKey(workout.method) ? workout.method : null;
+  const block = seasonData?.trainingMethod?.method;
+  const methodWeek = method && block && block.key === method ? t('trainingMethod.weekOf', { week: block.weekOfBlock, weeks: block.weeks }) : null;
   const niggleNames = activeNiggles.map((n) => getBodyPartLabel(n.body_part)).join(', ');
 
   return (
@@ -175,9 +182,26 @@ export const WhyThisWorkoutSheet: React.FC<WhyThisWorkoutSheetProps> = ({
               icon="locate-outline"
               iconColor={sportColor(sport, scheme)}
               label={t('whyWorkout.aim')}
-              value={aimOf(workout.title || '', sport, t)}
+              value={method ? t(`trainingMethod.name_${method}`) : aimOf(workout.title || '', sport, t)}
             />
           </View>
+
+          {method ? (
+            <View className="mt-4 p-3.5 bg-theme-accent/10 rounded-tile">
+              <View className="flex-row items-baseline justify-between gap-2">
+                <Text className="text-[11px] font-bold uppercase tracking-wider text-theme-muted">
+                  {t('trainingMethod.partOfBlock')}
+                </Text>
+                {methodWeek ? (
+                  <Text style={{ fontVariant: ['tabular-nums'] }} className="text-[13px] font-bold text-theme-text">
+                    {methodWeek}
+                  </Text>
+                ) : null}
+              </View>
+              <Text className="text-[15px] font-bold text-theme-text mt-1">{t(`trainingMethod.name_${method}`)}</Text>
+              <Text className="text-[15px] leading-[21px] text-theme-text mt-1">{t(`trainingMethod.explain_${method}`)}</Text>
+            </View>
+          ) : null}
 
           {workout.coachNote ? (
             <View className="flex-row gap-3 pt-4 px-1">

@@ -7,6 +7,10 @@ import { Card } from '../ui/Card';
 import { Chip } from '../ui/Chip';
 import { SportMedallion } from '../ui/SportMedallion';
 import { WhyThisWorkoutSheet } from '../dashboard/WhyThisWorkoutSheet';
+import { MethodChip } from '../training/MethodChip';
+import { TrainingMethodSheet } from '../training/TrainingMethodSheet';
+import { isMethodKey } from '../../utils/trainingMethods';
+import type { TrainingMethodKey } from '../../types/season';
 import { WorkoutStructureBar } from '../dashboard/WorkoutStructureBar';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '@/hooks/use-theme';
@@ -47,6 +51,7 @@ export function HomeTodayCard({
   const { t } = useLanguage();
   const theme = useTheme();
   const [whyWorkout, setWhyWorkout] = useState<WorkoutItem | null>(null);
+  const [openMethod, setOpenMethod] = useState<TrainingMethodKey | null>(null);
 
   const sessions = (today?.workouts || []).filter((w) => !isRest(w.type));
   const tomorrowSessions = (tomorrow?.workouts || []).filter((w) => !isRest(w.type));
@@ -133,6 +138,9 @@ export function HomeTodayCard({
                         {formatDuration(calculateWorkoutDurationMinutes(workout))}
                       </Text>
                       <Chip variant="points" size="sm" label={Math.round(workout.rookaPoints || 0)} />
+                      {isMethodKey(workout.method) ? (
+                        <MethodChip method={workout.method} onPress={() => setOpenMethod(workout.method as TrainingMethodKey)} />
+                      ) : null}
                       {workout.isCompleted ? (
                         <View className="flex-row items-center gap-1 bg-semantic-success-bg px-2 py-0.5 rounded-full">
                           <Ionicons name="checkmark-circle" size={11} color="#10B981" />
@@ -200,6 +208,7 @@ export function HomeTodayCard({
         </TouchableOpacity>
       )}
 
+      <TrainingMethodSheet method={openMethod} from="chip" onClose={() => setOpenMethod(null)} />
       <WhyThisWorkoutSheet
         visible={Boolean(whyWorkout)}
         workout={whyWorkout}

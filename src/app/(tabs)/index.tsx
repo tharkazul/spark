@@ -29,6 +29,7 @@ import { Button } from '../../components/ui/Button';
 import { PagerTabs } from '../../components/ui/PagerTabs';
 import { PagerLockContext } from '../../context/PagerLockContext';
 import { useSeason } from '../../context/SeasonStore';
+import { TrainingMethodBanner } from '../../components/training/TrainingMethodBanner';
 import { normalizeSportType } from '../../utils/disciplineConfig';
 import { calculateActivityStreak } from '../../utils/gamification';
 import { useTabBarInset } from '../../hooks/useTabBarInset';
@@ -163,6 +164,17 @@ export default function PlanningHomeScreen() {
   // otherwise reset the selection to today).
   const pendingSelectIndexRef = useRef<number | null>(null);
   const { data: seasonData, refresh: refreshSeason } = useSeason();
+  // A new weekly plan or a method switch in chat changes the plan's method tags; the block
+  // banner comes with the season, so fetch it again when they change (not on every plan load).
+  const planMethodsKey = useMemo(
+    () => plan.map((w: any) => (w.method ? `${w.date}:${w.method}` : '')).filter(Boolean).join(','),
+    [plan]
+  );
+  const lastPlanMethodsKey = useRef<string | null>(null);
+  useEffect(() => {
+    if (lastPlanMethodsKey.current !== null && lastPlanMethodsKey.current !== planMethodsKey) refreshSeason();
+    lastPlanMethodsKey.current = planMethodsKey;
+  }, [planMethodsKey, refreshSeason]);
   const [askDraft, setAskDraft] = useState('');
   const askInputRef = useRef<TextInput>(null);
 
@@ -480,6 +492,7 @@ export default function PlanningHomeScreen() {
             notes: w.details,
             isCoachCreated: w.source !== 'user' && w.source !== 'template',
             isTemplate: w.source === 'template',
+            method: w.method || undefined,
             coachNote:
               w.source !== 'user' && w.source !== 'template' && w.details && w.details.trim().length > 0
                 ? w.details.trim()
@@ -1041,7 +1054,9 @@ export default function PlanningHomeScreen() {
                 <TodaysPlanSkeleton />
               </Animated.View>
             ) : (
-              weeklyAgenda.map((day, idx) => (
+              <>
+              <TrainingMethodBanner />
+              {weeklyAgenda.map((day, idx) => (
                 <Animated.View
                   key={`${day.dayName}-${day.dateStr}`}
                   ref={(el: View | null) => {
@@ -1087,7 +1102,8 @@ export default function PlanningHomeScreen() {
                     );
                   })()}
                 </Animated.View>
-              ))
+              ))}
+              </>
             )}
             {Object.keys(weatherForecast).length > 0 ? <WeatherAttribution attribution={weatherAttribution} /> : null}
           </ScrollView>

@@ -48,6 +48,8 @@ export interface WorkoutItem {
   /** Rule-based standard week (no AI); the coach can tailor it on request. */
   isTemplate?: boolean;
   source?: string;
+  /** Key session of a training method block, e.g. 'norwegian_4x4'. */
+  method?: string;
   isSynced?: boolean;
   syncedToGarmin?: boolean;
   syncedToAppleWatch?: boolean;

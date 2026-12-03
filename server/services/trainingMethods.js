@@ -253,8 +253,12 @@ const blockEnd = (b) => addWeeks(b.start_week, b.weeks);
 /**
  * The block for a week (YYYY-MM-DD Monday), creating the next one when needed.
  * Returns { block, method, weekOfBlock, ctx } or { block: null, ctx } in taper and race week.
+ *
+ * Only the planners and the athlete's own choice create blocks (create: true). The app and the
+ * chat context only read (create: false), so a week planned before its block existed is never
+ * labelled with a method its sessions don't follow.
  */
-async function ensureBlock(userId, weekStart, { ctl = 0 } = {}) {
+async function ensureBlock(userId, weekStart, { ctl = 0, create = true } = {}) {
   const ctx = await weekContext(userId, weekStart);
   if (ctx.phase === "taper" || ctx.phase === "race") return { block: null, ctx };
 
@@ -272,9 +276,11 @@ async function ensureBlock(userId, weekStart, { ctl = 0 } = {}) {
       !ctx.phase ||
       ctls.some((x) => candidatesFor(ctx, x).some((c) => c.key === active.method_key));
     if (fits) return describe(active, weekStart, ctx);
+    if (!create) return { block: null, ctx };
     // The phase changed under it (race moved, new race): end it before this week.
     await endBlockBefore(active, weekStart);
   }
+  if (!create) return { block: null, ctx };
 
   const used = ctx.phaseStart
     ? (await dbAll(`SELECT method_key FROM training_blocks WHERE user_id = ? AND start_week >= ? AND start_week < ?`, [userId, ctx.phaseStart, weekStart])).map((r) => r.method_key)
@@ -338,7 +344,7 @@ function plannerBlock(state) {
     );
     if (ctx.isRecovery) lines.push(`- RECOVERY WEEK: ${method.recovery}`);
     lines.push(
-      `- Add "method": "${block.method_key}" to every workout that is a key session of this block; supporting easy sessions get no "method". In the 'details' of a key session, one short sentence on where it sits in the block (e.g. "Week ${weekOfBlock} of your ${method.name} block: ...").`
+      `- Add "method": "${block.method_key}" to every workout that is a key session of this block${block.method_key === "aerobic_base" ? " (here: the long session and the easy runs with strides)" : ""}; other supporting sessions get no "method". In the 'details' of a key session, one short sentence on where it sits in the block (e.g. "Week ${weekOfBlock} of your ${method.name} block: ...").`
     );
   }
   if (ctx.discipline === "triathlon" && ctx.phase !== "taper" && ctx.phase !== "race") {
@@ -350,7 +356,10 @@ function plannerBlock(state) {
 /** For the chat's per-message context: the athlete's block now. */
 function chatContextLine(state) {
   const { block, method, weekOfBlock, ctx } = state;
-  if (!block) return `CURRENT TRAINING METHOD: none (${ctx.phase === "race" ? "race week" : "taper"}); the foundation is 80/20.`;
+  if (!block && (ctx.phase === "taper" || ctx.phase === "race")) {
+    return `CURRENT TRAINING METHOD: none (${ctx.phase === "race" ? "race week" : "taper"}); the foundation is 80/20.`;
+  }
+  if (!block) return "CURRENT TRAINING METHOD: none yet; Sunday evening's weekly plan starts the block that fits the season phase. The foundation is 80/20.";
   return `CURRENT TRAINING METHOD: ${method.name} ("${block.method_key}"), week ${weekOfBlock} of ${block.weeks}${block.source === "athlete" ? ", chosen by the athlete" : ", chosen by rooka for this phase"}${ctx.phase ? ` (season phase: ${ctx.phase})` : " (no race planned: blocks rotate)"}${ctx.isRecovery ? ", recovery week" : ""}. Foundation: 80/20.`;
 }
 
@@ -364,7 +373,7 @@ function catalogueForChat() {
 /** For the app (GET /api/training-method). */
 async function currentForApp(userId, todayStr, ctl) {
   const weekStart = mondayOf(todayStr);
-  const state = await ensureBlock(userId, weekStart, { ctl });
+  const state = await ensureBlock(userId, weekStart, { ctl, create: false });
   const sessions = await dbAll(
     `SELECT date, sport, description, method FROM micro_plan WHERE user_id = ? AND date >= ? AND date < ? AND method IS NOT NULL ORDER BY date`,
     [userId, weekStart, addWeeks(weekStart, 1)]

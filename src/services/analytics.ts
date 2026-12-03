@@ -40,6 +40,7 @@ export type UsageEventName =
   | 'workout_opened'
   | 'why_this_workout_opened'
   | 'recovery_metric_opened'
+  | 'training_method_opened'
   | 'adapt_opened'
   | 'adapt_submitted'
   | 'plan_shifted'

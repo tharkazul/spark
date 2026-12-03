@@ -22,6 +22,10 @@ import { calculateWorkoutDurationMinutes, formatDuration } from '../../utils/for
 import { firstSentence, summarizeSteps } from '../../utils/stepSummary';
 import { WorkoutStructureBar } from './WorkoutStructureBar';
 import { WhyThisWorkoutSheet } from './WhyThisWorkoutSheet';
+import { MethodChip } from '../training/MethodChip';
+import { TrainingMethodSheet } from '../training/TrainingMethodSheet';
+import { isMethodKey } from '../../utils/trainingMethods';
+import type { TrainingMethodKey } from '../../types/season';
 import { useLanguage } from '../../context/LanguageContext';
 
 export const getLocalizedDayName = (dayName: string, t: any) => {
@@ -107,6 +111,7 @@ export function DetailedDayCard({
   const { t } = useLanguage();
   const [activeMenuWorkout, setActiveMenuWorkout] = useState<WorkoutItem | null>(null);
   const [whyWorkout, setWhyWorkout] = useState<WorkoutItem | null>(null);
+  const [openMethod, setOpenMethod] = useState<TrainingMethodKey | null>(null);
   const [syncedWorkoutIds, setSyncedWorkoutIds] = useState<Record<string, boolean>>({});
 
   const isRest = (sport?: SportType | string) => String(sport || '').toUpperCase() === 'REST';
@@ -444,6 +449,9 @@ export function DetailedDayCard({
                           </Text>
                         </View>
                       )}
+                      {isMethodKey(workout.method) ? (
+                        <MethodChip method={workout.method} onPress={() => setOpenMethod(workout.method as TrainingMethodKey)} />
+                      ) : null}
                       <TouchableOpacity
                         onPress={() => {
                           Haptics.selectionAsync();
@@ -678,6 +686,7 @@ export function DetailedDayCard({
       )}
 
       {/* WHY THIS WORKOUT SHEET */}
+      <TrainingMethodSheet method={openMethod} from="chip" onClose={() => setOpenMethod(null)} />
       <WhyThisWorkoutSheet
         visible={Boolean(whyWorkout)}
         workout={whyWorkout}

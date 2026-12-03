@@ -56,11 +56,15 @@ async function findYoutubeVideoId(exerciseName) {
 
 // The athlete's current training method block and this week's key sessions
 // (services/trainingMethods.js). No AI involved.
+async function currentTrainingMethod(userId) {
+  const { ctl } = await require("../services/workoutPlanning").calculateUserFitnessMetrics(userId);
+  const today = require("../services/utils").getAMSDateString();
+  return require("../services/trainingMethods").currentForApp(userId, today, ctl);
+}
+
 router.get("/api/training-method", authenticateToken, userLimits.heavyRead, async (req, res) => {
   try {
-    const { ctl } = await require("../services/workoutPlanning").calculateUserFitnessMetrics(req.user.id);
-    const today = require("../services/utils").getAMSDateString();
-    res.json(await require("../services/trainingMethods").currentForApp(req.user.id, today, ctl));
+    res.json(await currentTrainingMethod(req.user.id));
   } catch (err) {
     console.error("[TrainingMethod] GET failed:", err.message);
     res.status(500).json({ error: "Could not load the training method." });
@@ -70,12 +74,13 @@ router.get("/api/training-method", authenticateToken, userLimits.heavyRead, asyn
 router.get("/api/season", authenticateToken, userLimits.heavyRead, async (req, res) => {
   try {
     const season = await seasonPlan.getSeason(req.user.id);
-    const [raceStatus, bodyStatus, plan] = await Promise.all([
+    const [raceStatus, bodyStatus, plan, trainingMethod] = await Promise.all([
       season ? goalStatus.getRaceStatus(req.user.id, season) : null,
       goalStatus.getBodyStatus(req.user.id),
       season ? racePlan.getRacePlan(req.user.id, season.raceDate) : null,
+      currentTrainingMethod(req.user.id).catch(() => null),
     ]);
-    res.json({ season, raceStatus, bodyStatus, racePlan: plan });
+    res.json({ season, raceStatus, bodyStatus, racePlan: plan, trainingMethod });
   } catch (e) {
     console.error("[Season] GET /api/season failed:", e);
     res.status(500).json({ error: "Could not load your season plan." });
