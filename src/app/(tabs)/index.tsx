@@ -58,6 +58,7 @@ const SHOW_HOME_ASK_COACH = false;
 import { HomeRecoveryCard } from '../../components/home/HomeRecoveryCard';
 import { HomeTodayCard } from '../../components/home/HomeTodayCard';
 import { HomeStravaCard } from '../../components/home/HomeStravaCard';
+import { HomeSurveyCard } from '../../components/home/HomeSurveyCard';
 import { HomeWeekHero } from '../../components/home/HomeWeekHero';
 import { weatherService, DayWeather, WeatherAttribution as WeatherAttributionInfo } from '../../services/weatherService';
 import { WeatherAttribution } from '../../components/ui/WeatherAttribution';
@@ -885,6 +886,9 @@ export default function PlanningHomeScreen() {
                 onOpenTomorrow={handleOpenTomorrow}
               />
             )}
+
+            {/* The optional survey: how they found rooka, then first-week feedback. Gone once answered or closed. */}
+            <HomeSurveyCard />
 
             {SHOW_HOME_ASK_COACH ? (
               <HomeAskCoachCard draft={askDraft} onChangeDraft={setAskDraft} inputRef={askInputRef} />

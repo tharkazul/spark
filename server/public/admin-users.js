@@ -87,12 +87,12 @@ function donutChart(slices, { unit = 'athletes' } = {}) {
 }
 
 /** Horizontal bars, one per row, with the count and share printed at the end. */
-function hBarChart(rows, { total, unit = 'athletes', color = SERIES[0] } = {}) {
+function hBarChart(rows, { total, unit = 'athletes', color = SERIES[0], labelWidth = '9rem' } = {}) {
     const max = Math.max(1, ...rows.map((r) => r.value));
     return `<ul class="space-y-2 text-sm">${rows.map((r) => {
         const width = (r.value / max) * 100;
         const share = total ? ` · ${pctOf(r.value, total)}%` : '';
-        return `<li class="grid items-center gap-3" style="grid-template-columns: minmax(90px, 9rem) 1fr 5.5rem" data-tip="${esc(`${r.label}: ${r.value} ${unit}${share}`)}">
+        return `<li class="grid items-center gap-3" style="grid-template-columns: minmax(90px, ${labelWidth}) 1fr 5.5rem" data-tip="${esc(`${r.label}: ${r.value} ${unit}${share}`)}">
             <span class="text-gray-700 truncate">${esc(r.label)}</span>
             <span class="h-4 bg-gray-100 rounded-sm overflow-hidden"><span class="block h-full rounded-r" style="width:${width.toFixed(1)}%;background:${r.color || color};min-width:${r.value ? 3 : 0}px"></span></span>
             <span class="tabular-nums text-gray-900 font-medium text-right">${r.value}<span class="text-gray-400 font-normal">${total ? ` · ${pctOf(r.value, total)}%` : ''}</span></span>

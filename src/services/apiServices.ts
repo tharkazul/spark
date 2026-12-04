@@ -413,6 +413,21 @@ export const feedbackApi = {
     }),
 };
 
+export type SurveyId = 'source_v1' | 'feedback_v1';
+
+/** The optional in-app survey (server/routes/survey.js). Each survey is answered or closed once. */
+export const surveyApi = {
+  getDue: () => apiClient<{ due: SurveyId[] }>('/api/survey'),
+  submit: (
+    survey: SurveyId,
+    body: { answers?: Record<string, unknown>; dismissed?: boolean; platform?: string; appVersion?: string; language?: string },
+  ) =>
+    apiClient<{ success: boolean; due: SurveyId[] }>(`/api/survey/${survey}`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+};
+
 export const adminApi = {
   getUsage: () => apiClient<any[]>('/api/admin/usage'),
   simulate24h: () => apiClient<{ success: boolean; message?: string }>('/api/admin/simulate-24h', { method: 'POST' }),

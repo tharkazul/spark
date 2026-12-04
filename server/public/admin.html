@@ -100,6 +100,7 @@
             <button type="button" class="view-tab active" data-view="dashboard" onclick="showAdminView('dashboard')">Dashboard</button>
             <button type="button" class="view-tab" data-view="users" onclick="showAdminView('users')">Users</button>
             <button type="button" class="view-tab" data-view="usage" onclick="showAdminView('usage')">Usage</button>
+            <button type="button" class="view-tab" data-view="survey" onclick="showAdminView('survey')">Survey</button>
         </nav>
 
         <div id="viewDashboard">
@@ -393,6 +394,76 @@
             </div>
         </div>
 
+        <!-- Survey: answers to the in-app survey (admin-survey.js, routes/survey.js) -->
+        <div id="viewSurvey" class="hidden">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <p class="text-sm text-gray-500" id="surveyMeta">Loading…</p>
+                <div class="flex items-center gap-3">
+                    <label class="flex items-center gap-1.5 text-sm text-gray-600 cursor-pointer select-none" title="Accounts ticked in the Test column">
+                        <input type="checkbox" class="hide-test-toggle h-4 w-4 accent-purple-600" checked onchange="setHideTestUsers(this.checked)">
+                        Hide test accounts <span class="hide-test-count text-gray-400"></span>
+                    </label>
+                    <button onclick="fetchSurvey()" class="text-sm bg-white border border-gray-300 px-3 py-1 rounded hover:bg-gray-50 shadow-sm transition">↻ Refresh</button>
+                </div>
+            </div>
+            <p class="text-xs text-gray-500 mb-4">The first question shows on Home right after onboarding; the other four once an account is a week old. Each athlete sees them once and can close them.</p>
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+                <div class="bg-white p-5 rounded-lg shadow-sm border border-gray-200">
+                    <h3 class="text-gray-500 text-xs font-semibold uppercase tracking-wider">Said how they found rooka</h3>
+                    <p class="text-3xl font-bold mt-2 tabular-nums" id="surveyKpiSource">–</p>
+                    <p class="text-xs text-gray-400 mt-1" id="surveyKpiSourceSub"></p>
+                </div>
+                <div class="bg-white p-5 rounded-lg shadow-sm border border-gray-200">
+                    <h3 class="text-gray-500 text-xs font-semibold uppercase tracking-wider">Gave first-week feedback</h3>
+                    <p class="text-3xl font-bold mt-2 tabular-nums" id="surveyKpiFeedback">–</p>
+                    <p class="text-xs text-gray-400 mt-1" id="surveyKpiFeedbackSub"></p>
+                </div>
+                <div class="bg-white p-5 rounded-lg shadow-sm border border-gray-200">
+                    <h3 class="text-gray-500 text-xs font-semibold uppercase tracking-wider">Very disappointed without rooka</h3>
+                    <p class="text-3xl font-bold mt-2 tabular-nums" id="surveyKpiVery">–</p>
+                    <p class="text-xs text-gray-400 mt-1" id="surveyKpiVerySub"></p>
+                </div>
+                <div class="bg-white p-5 rounded-lg shadow-sm border border-gray-200">
+                    <h3 class="text-gray-500 text-xs font-semibold uppercase tracking-wider">May be contacted</h3>
+                    <p class="text-3xl font-bold mt-2 tabular-nums" id="surveyKpiContact">–</p>
+                    <p class="text-xs text-gray-400 mt-1">Said yes to a follow-up</p>
+                </div>
+            </div>
+            <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
+                <h2 class="text-lg font-semibold">How did you first hear about rooka?</h2>
+                <div id="surveyHeardFrom" class="mt-2"></div>
+            </section>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+                <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+                    <h2 class="text-lg font-semibold">What made you try it?</h2>
+                    <div id="surveyTriedFor" class="mt-2"></div>
+                </section>
+                <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+                    <h2 class="text-lg font-semibold">What did you use before?</h2>
+                    <div id="surveyUsedBefore" class="mt-2"></div>
+                </section>
+                <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+                    <h2 class="text-lg font-semibold">How would you feel if you could no longer use rooka?</h2>
+                    <div id="surveyDisappointed" class="mt-2"></div>
+                </section>
+                <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+                    <h2 class="text-lg font-semibold">May we contact you?</h2>
+                    <p class="text-xs text-gray-500 mb-2">Athletes who said yes. Good people for a 15-minute call.</p>
+                    <div id="surveyContactList"></div>
+                </section>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+                <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+                    <h2 class="text-lg font-semibold">The one thing that would make rooka better</h2>
+                    <div id="surveyImprove" class="mt-2"></div>
+                </section>
+                <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+                    <h2 class="text-lg font-semibold">“Other” answers</h2>
+                    <div id="surveyOther" class="mt-2"></div>
+                </section>
+            </div>
+        </div>
+
         <div id="viewUsage" class="hidden">
             <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
                 <p class="text-sm text-gray-500" id="usageMeta">Loading…</p>
@@ -639,9 +710,10 @@
     <!-- Version query busts the Cloudflare/browser cache for this script.
          Bump it whenever admin.js changes, otherwise a fresh admin.html can be
          paired with a stale admin.js and the new sections never populate. -->
-    <script src="/admin.js?v=users-1"></script>
-    <script src="/admin-usage.js?v=users-1"></script>
-    <script src="/admin-users.js?v=users-1"></script>
+    <script src="/admin.js?v=survey-1"></script>
+    <script src="/admin-usage.js?v=survey-1"></script>
+    <script src="/admin-users.js?v=survey-1"></script>
+    <script src="/admin-survey.js?v=survey-1"></script>
 </body>
 
 </html>

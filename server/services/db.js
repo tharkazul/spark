@@ -1286,6 +1286,22 @@ db.serialize(() => {
         FOREIGN KEY(user_id) REFERENCES users(id)
     )`);
 
+  // The optional in-app survey (services/survey.js): one row per athlete per survey,
+  // answered or closed. Part of the data export, deleted with the account.
+  db.run(`CREATE TABLE IF NOT EXISTS survey_responses (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        survey TEXT NOT NULL,
+        answers_json TEXT,
+        dismissed INTEGER DEFAULT 0,
+        platform TEXT,
+        app_version TEXT,
+        language TEXT,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(user_id, survey),
+        FOREIGN KEY(user_id) REFERENCES users(id)
+    )`);
+
   // Daily Gemini token usage ledger: tracks billed (paid) tokens vs. free tokens
   // saved by prompt caching (90% discount on cachedContentTokenCount).
   db.run(`CREATE TABLE IF NOT EXISTS token_usage_daily (

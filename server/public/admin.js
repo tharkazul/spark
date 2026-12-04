@@ -96,6 +96,7 @@ function refreshUserViews() {
     applyUserView();
     updateStats(visibleUsers());
     if (typeof renderUserInsights === 'function') renderUserInsights();
+    if (typeof renderSurveyResults === 'function') renderSurveyResults();
 }
 
 function setHideTestUsers(on) {

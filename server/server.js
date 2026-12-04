@@ -88,6 +88,7 @@ app.use("/", discountsRoutes);
 app.use("/", require("./routes/season"));
 app.use("/", require("./routes/facts"));
 app.use("/", require("./routes/feedback"));
+app.use("/", require("./routes/survey"));
 app.use("/", require("./routes/weather"));
 app.use("/", require("./routes/liveCoach"));
 app.use("/", require("./routes/campaigns"));
