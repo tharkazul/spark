@@ -60,6 +60,10 @@ import { getAuthToken } from '../../services/apiClient';
 import { tokenStorage } from '../../services/storage';
 import { chatApi } from '../../services/apiServices';
 import { audioRecordingService } from '../../services/audioRecordingService';
+
+// Voice notes (record, then transcribe on the server) are off: the keyboard's own dictation is
+// better. The recording code stays for a real voice conversation with the coach later.
+const VOICE_NOTES_ENABLED = false;
 import { confirmFeedback, looksLikeFeedback, submitFeedback } from '../../utils/feedback';
 import { ChatMessage, ProposedWorkoutItem } from '../../types/chat';
 import { getCoachAvatarSource, getCoachDisplayName, resolveChatImageUrl } from '../../utils/avatarUtils';
@@ -1719,7 +1723,7 @@ export default function CoachScreen() {
                 >
                   <Ionicons name="arrow-up" size={18} color="#FFFFFF" />
                 </TouchableOpacity>
-              ) : (
+              ) : VOICE_NOTES_ENABLED ? (
                 <TouchableOpacity
                   onPress={handleStartRecording}
                   className="w-9 h-9 rounded-full bg-theme-bg border border-theme-border items-center justify-center active:opacity-70"
@@ -1730,6 +1734,10 @@ export default function CoachScreen() {
                     color={theme.textSecondary}
                   />
                 </TouchableOpacity>
+              ) : (
+                <View className="w-9 h-9 rounded-full bg-theme-bg border border-theme-border items-center justify-center">
+                  <Ionicons name="arrow-up" size={18} color={theme.textSecondary} />
+                </View>
               )}
             </View>
           </View>
