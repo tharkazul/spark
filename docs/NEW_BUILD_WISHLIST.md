@@ -21,6 +21,7 @@ It does when any of these change:
 | 1 | [Barcode scanner for food](#1-barcode-scanner-for-food) | `expo-camera`, camera permission | Planned |
 | 2 | [Camera for meal photos in chat](#2-camera-for-meal-photos-in-chat) | Camera permission (comes with 1) | Planned |
 | 3 | [Voice conversation with the coach](#3-voice-conversation-with-the-coach) | Probably none; check when designed | Idea |
+| 4 | [Home screen widget](#4-home-screen-widget) | `expo-widgets` (iOS), Android widget library or SDK 58 | Idea |
 
 ### 1. Barcode scanner for food
 
@@ -42,6 +43,17 @@ The chat's attach button only opens the photo library (`launchImageLibraryAsync`
 ### 3. Voice conversation with the coach
 
 The voice-note mic was hidden on 4 Dec 2026 (`VOICE_NOTES_ENABLED` in `src/app/(tabs)/coach.tsx`) because the keyboard's dictation works better. A real spoken conversation with the coach is the reason to bring voice back. `expo-audio` and the microphone permission are already in the current build, so this may not need a new one. Check when it's designed, and move it off this list if it's JS-only.
+
+### 4. Home screen widget
+
+Today's session at a glance on the home screen: the session (sport, title, minutes, rooka points, method chip such as "4×4"), tomorrow's session, and the week's progress (done of planned hours, the 7-day dot strip). Tapping it opens the app on that day.
+
+- **iOS:** `expo-widgets` is in SDK 57 (iOS only). The widget is written in JSX with `@expo/ui/swift-ui` components, compiled into its own extension. Its config plugin adds the widget target and an App Group (`group.io.rooka.app`), so the provisioning profile changes (EAS handles that).
+- **How the data gets there:** widgets can't call the API or run app code. The app pushes data in with `updateTimeline`. Sending the whole week as a timeline with one entry per day at midnight means the widget switches to the new day on its own, even when the app wasn't opened. Pushed on app open, plan refresh, a chat plan change, and a synced activity. Labels go in already translated, so the widget needs no locale files.
+- **Sizes:** small (today) and medium (today, tomorrow and the week strip) to start.
+- **Android:** `expo-widgets` only supports Android from SDK 58 (Jetpack Compose, snapshots only, so it can't switch day by itself at midnight). The other options are `react-native-android-widget` (its Expo support is unverified) or doing Android in the release after the SDK upgrade. Decide before 1.2.0. iOS first is the low-risk path.
+- **Later, same module:** a Live Activity on the lock screen during a workout (iOS).
+- **Estimate:** iOS 2–3 days, Android another 2 days.
 
 ## Adding to the list
 
