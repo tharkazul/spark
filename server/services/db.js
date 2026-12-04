@@ -224,6 +224,21 @@ db.serialize(() => {
   db.run(`ALTER TABLE users ADD COLUMN last_active_at DATETIME`, (err) => {});
   // Marked in the admin page; such accounts are left out of the admin charts and usage statistics.
   db.run(`ALTER TABLE users ADD COLUMN is_test_account INTEGER DEFAULT 0`, (err) => {});
+  // Extra coach tokens an admin granted on top of the daily limit, valid through
+  // token_bonus_until (an Amsterdam date, inclusive). See utils.activeTokenBonus.
+  db.run(`ALTER TABLE users ADD COLUMN token_bonus INTEGER DEFAULT 0`, (err) => {});
+  db.run(`ALTER TABLE users ADD COLUMN token_bonus_until TEXT`, (err) => {});
+  // When an admin marked the athlete's latest data request as answered (admin Support view).
+  db.run(`ALTER TABLE users ADD COLUMN data_request_handled_at TEXT`, (err) => {});
+  // Private admin notes on an athlete (admin user panel). Never shown in the app.
+  db.run(`CREATE TABLE IF NOT EXISTS admin_notes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        admin_username TEXT,
+        note TEXT NOT NULL,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    )`);
+  db.run(`CREATE INDEX IF NOT EXISTS idx_admin_notes_user ON admin_notes(user_id)`, (err) => {});
   db.run(
     `UPDATE users SET created_at = COALESCE(rooka_start_date, CURRENT_TIMESTAMP) WHERE (created_at IS NULL OR created_at = '')`,
     (err) => {},
@@ -1300,6 +1315,19 @@ db.serialize(() => {
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         UNIQUE(user_id, survey),
         FOREIGN KEY(user_id) REFERENCES users(id)
+    )`);
+
+  // The same Gemini usage per athlete per Amsterdam day, for the admin AI cost view.
+  // Only calls made on an athlete's behalf (generateWithFallback with a userId) land here.
+  db.run(`CREATE TABLE IF NOT EXISTS token_usage_user_daily (
+        user_id INTEGER NOT NULL,
+        date TEXT NOT NULL,
+        request_count INTEGER DEFAULT 0,
+        charged_tokens INTEGER DEFAULT 0,
+        uncached_input_tokens INTEGER DEFAULT 0,
+        cached_tokens INTEGER DEFAULT 0,
+        output_tokens INTEGER DEFAULT 0,
+        PRIMARY KEY (user_id, date)
     )`);
 
   // Daily Gemini token usage ledger: tracks billed (paid) tokens vs. free tokens

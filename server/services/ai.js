@@ -68,6 +68,27 @@ function recordDailyTokenUsage(usage) {
   );
 }
 
+// Per athlete per day, for the admin AI cost view. Same token split as the daily ledger.
+function recordUserTokenUsage(userId, usage, chargedTokens) {
+  if (!userId || !usage || !(usage.totalTokenCount > 0)) return;
+  const cachedTokens = usage.cachedContentTokenCount || 0;
+  const uncachedInputTokens = Math.max(0, (usage.promptTokenCount || 0) - cachedTokens);
+  const outputTokens = (usage.candidatesTokenCount || 0) + (usage.thoughtsTokenCount || 0);
+  const dateStr = new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Amsterdam" });
+  db.run(
+    `INSERT INTO token_usage_user_daily (user_id, date, request_count, charged_tokens, uncached_input_tokens, cached_tokens, output_tokens)
+     VALUES (?, ?, 1, ?, ?, ?, ?)
+     ON CONFLICT(user_id, date) DO UPDATE SET
+       request_count = request_count + 1,
+       charged_tokens = charged_tokens + excluded.charged_tokens,
+       uncached_input_tokens = uncached_input_tokens + excluded.uncached_input_tokens,
+       cached_tokens = cached_tokens + excluded.cached_tokens,
+       output_tokens = output_tokens + excluded.output_tokens`,
+    [userId, dateStr, chargedTokens, uncachedInputTokens, cachedTokens, outputTokens],
+    () => {},
+  );
+}
+
 // The fallback chain below moves on when a model *errors*, but a request that
 // simply never answers used to hang the whole call forever - and everything
 // awaiting it with it. Bounding each attempt turns a stall into just another
@@ -243,6 +264,7 @@ async function generateWithFallback(
           `🪙 Tokens Used -> Input: ${usage.promptTokenCount} (cached: ${cachedTokens}) | Output: ${usage.candidatesTokenCount} | Thinking: ${usage.thoughtsTokenCount || 0} | Total: ${usage.totalTokenCount} | Charged: ${chargedTokens}`,
         );
         recordDailyTokenUsage(usage);
+        recordUserTokenUsage(userId, usage, chargedTokens);
         if (userId) {
           const columnToUpdate = poolType === "common" ? "common_token_usage" : "daily_token_usage";
           // Awaited so a caller reading the usage right after (the chat reply's meter) sees this call.

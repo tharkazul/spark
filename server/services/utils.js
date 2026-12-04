@@ -3359,9 +3359,25 @@ function isFirstDay(user) {
   return day !== null && day === getAMSDateString();
 }
 
-function getEffectiveTokenLimit(user) {
+/** The plan's daily limit (with the first-day budget), without any admin grant. */
+function baseTokenLimit(user) {
   const limit = tierTokenLimit(user);
   return limit < FIRST_DAY_TOKEN_LIMIT && isFirstDay(user) ? FIRST_DAY_TOKEN_LIMIT : limit;
+}
+
+/**
+ * Extra daily tokens an admin granted (users.token_bonus), while token_bonus_until (an
+ * Amsterdam date, inclusive) has not passed. Kept apart from daily_token_limit, which the
+ * midnight reset and every subscription sync overwrite.
+ */
+function activeTokenBonus(user) {
+  const bonus = Number(user && user.token_bonus) || 0;
+  if (bonus <= 0 || !user.token_bonus_until) return 0;
+  return String(user.token_bonus_until) >= getAMSDateString() ? bonus : 0;
+}
+
+function getEffectiveTokenLimit(user) {
+  return baseTokenLimit(user) + activeTokenBonus(user);
 }
 
 function tierTokenLimit(user) {
@@ -3538,6 +3554,8 @@ module.exports = {
   isQuestMet,
   completeQuest,
   getEffectiveTokenLimit,
+  baseTokenLimit,
+  activeTokenBonus,
   isFirstDay,
   signupDay,
   FIRST_DAY_TOKEN_LIMIT,

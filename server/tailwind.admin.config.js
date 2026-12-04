@@ -19,6 +19,8 @@ module.exports = {
     'server/public/admin.js',
     'server/public/admin-usage.js',
     'server/public/admin-users.js',
+    'server/public/admin-survey.js',
+    'server/public/admin-tools.js',
   ],
   theme: { extend: {} },
 };

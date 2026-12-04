@@ -20,7 +20,7 @@ const TABLES_WITH_USER_ID = [
     "user_feature_onboarding", "password_resets", "athlete_facts",
     "live_sessions", "athlete_constraints", "season_weeks", "season_meta",
     "athlete_topics", "feedback", "race_plans", "race_moments", "app_events", "plan_changes", "training_blocks",
-    "survey_responses"
+    "survey_responses", "admin_notes", "token_usage_user_daily"
 ];
 
 // Every file an athlete can leave on disk carries their id right after the prefix.

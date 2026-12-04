@@ -8,7 +8,7 @@
     <!-- Pre-compiled Tailwind for this page (see README) instead of
          cdn.tailwindcss.com, which is an in-browser compiler and warns that it
          should not be used in production. Regenerate after adding new classes. -->
-    <link rel="stylesheet" href="/admin.css?v=users-1">
+    <link rel="stylesheet" href="/admin.css?v=tools-1">
     <style>
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -101,6 +101,8 @@
             <button type="button" class="view-tab" data-view="users" onclick="showAdminView('users')">Users</button>
             <button type="button" class="view-tab" data-view="usage" onclick="showAdminView('usage')">Usage</button>
             <button type="button" class="view-tab" data-view="survey" onclick="showAdminView('survey')">Survey</button>
+            <button type="button" class="view-tab" data-view="costs" onclick="showAdminView('costs')">Costs</button>
+            <button type="button" class="view-tab" data-view="support" onclick="showAdminView('support')">Support<span class="tab-count text-red-600"></span></button>
         </nav>
 
         <div id="viewDashboard">
@@ -197,6 +199,8 @@
                         <input type="checkbox" class="hide-test-toggle h-4 w-4 accent-purple-600" checked onchange="setHideTestUsers(this.checked)">
                         Hide test accounts <span class="hide-test-count text-gray-400"></span>
                     </label>
+                    <button type="button" onclick="exportUsersCsv()" title="Download the rows shown, with the current filters and sort"
+                        class="text-sm bg-white border border-gray-300 px-3 py-1 rounded hover:bg-gray-50 shadow-sm transition">⬇ CSV</button>
                     <button onclick="triggerWeeklyPlanning()"
                         class="text-sm bg-purple-600 text-white px-3 py-1 rounded hover:bg-purple-700 shadow-sm transition font-medium">🗓️ Trigger Weekly Planning</button>
                     <button onclick="fetchUsage()"
@@ -392,6 +396,149 @@
                     <div id="insightsLogins"></div>
                 </section>
             </div>
+            <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
+                <h2 class="text-lg font-semibold">Upgrade funnel</h2>
+                <p class="text-xs text-gray-500 mb-4">Saw the paywall: opened it in the last 90 days, tapped rooka+ at any time, or bought. Bought: a real store purchase (free-access codes and sandbox tests don't count). rooka+ now includes free-access codes.</p>
+                <div id="upgradeFunnel"><p class="text-sm text-gray-400">Loading…</p></div>
+            </section>
+        </div>
+
+        <!-- Costs: AI cost per athlete (admin-tools.js, GET /api/admin/ai-cost) -->
+        <div id="viewCosts" class="hidden">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <p class="text-sm text-gray-500" id="costMeta">Loading…</p>
+                <div class="flex items-center gap-3">
+                    <div id="costRangeBtns" class="flex gap-1">
+                        <button type="button" class="range-btn" data-days="7" onclick="setCostRange(7)">7 days</button>
+                        <button type="button" class="range-btn active" data-days="30" onclick="setCostRange(30)">30 days</button>
+                        <button type="button" class="range-btn" data-days="90" onclick="setCostRange(90)">90 days</button>
+                    </div>
+                    <button onclick="fetchCosts()" class="text-sm bg-white border border-gray-300 px-3 py-1 rounded hover:bg-gray-50 shadow-sm transition">↻ Refresh</button>
+                </div>
+            </div>
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+                <div class="bg-white p-5 rounded-lg shadow-sm border border-gray-200">
+                    <h3 class="text-gray-500 text-xs font-semibold uppercase tracking-wider">AI spend</h3>
+                    <p class="text-3xl font-bold mt-2 tabular-nums" id="costKpiTotal">–</p>
+                    <p class="text-xs text-gray-400 mt-1" id="costKpiTotalSub"></p>
+                </div>
+                <div class="bg-white p-5 rounded-lg shadow-sm border border-gray-200">
+                    <h3 class="text-gray-500 text-xs font-semibold uppercase tracking-wider">Per paying athlete</h3>
+                    <p class="text-3xl font-bold mt-2 tabular-nums" id="costKpiPaying">–</p>
+                    <p class="text-xs text-gray-400 mt-1" id="costKpiPayingSub"></p>
+                </div>
+                <div class="bg-white p-5 rounded-lg shadow-sm border border-gray-200">
+                    <h3 class="text-gray-500 text-xs font-semibold uppercase tracking-wider">Per free athlete</h3>
+                    <p class="text-3xl font-bold mt-2 tabular-nums" id="costKpiFree">–</p>
+                    <p class="text-xs text-gray-400 mt-1" id="costKpiFreeSub"></p>
+                </div>
+                <div class="bg-white p-5 rounded-lg shadow-sm border border-gray-200">
+                    <h3 class="text-gray-500 text-xs font-semibold uppercase tracking-wider">Left after AI</h3>
+                    <p class="text-3xl font-bold mt-2 tabular-nums" id="costKpiMargin">–</p>
+                    <p class="text-xs text-gray-400 mt-1" id="costKpiMarginSub"></p>
+                </div>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+                <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+                    <h2 class="text-lg font-semibold">AI cost per day</h2>
+                    <p class="text-xs text-gray-500 mb-4">Counted per athlete; test accounts left out. Hover a day for the split.</p>
+                    <div id="costDaily"></div>
+                </section>
+                <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+                    <h2 class="text-lg font-semibold">Where it goes</h2>
+                    <p class="text-xs text-gray-500 mb-4">All AI calls in the period, by who they were for.</p>
+                    <div id="costSplit"></div>
+                </section>
+            </div>
+            <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
+                <h2 class="text-lg font-semibold">Prices</h2>
+                <p class="text-xs text-gray-500 mb-4">Euros per million tokens, from Google's price list for the model in use (thinking counts as output). The defaults are placeholders: set them from your Google bill. Income is what you keep per paying athlete per month, after VAT and the store's cut. Saved in this browser.</p>
+                <form class="flex flex-wrap items-end gap-4" onsubmit="event.preventDefault(); saveCostPrices();">
+                    <label class="text-xs text-gray-600">Input<input id="costPrice_input" type="number" step="0.001" min="0" class="block mt-1 w-28 border border-gray-300 rounded px-2 py-1 text-sm"></label>
+                    <label class="text-xs text-gray-600">Cached input<input id="costPrice_cached" type="number" step="0.001" min="0" class="block mt-1 w-28 border border-gray-300 rounded px-2 py-1 text-sm"></label>
+                    <label class="text-xs text-gray-600">Output<input id="costPrice_output" type="number" step="0.001" min="0" class="block mt-1 w-28 border border-gray-300 rounded px-2 py-1 text-sm"></label>
+                    <label class="text-xs text-gray-600">Income per paying athlete / month<input id="costPrice_revenue" type="number" step="0.01" min="0" class="block mt-1 w-28 border border-gray-300 rounded px-2 py-1 text-sm"></label>
+                    <button type="submit" class="text-sm bg-purple-600 text-white px-4 py-1.5 rounded hover:bg-purple-700">Apply</button>
+                </form>
+            </section>
+            <section class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden mb-6">
+                <div class="px-6 py-4 border-b border-gray-200 bg-gray-50">
+                    <h2 class="text-lg font-semibold">Per athlete</h2>
+                    <p class="text-xs text-gray-500">Most expensive first. A month at this pace turns red when a paying athlete costs more than they bring in.</p>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead class="bg-gray-50 text-xs text-gray-500 uppercase tracking-wider">
+                            <tr><th class="px-4 py-2 text-left">Athlete</th><th class="px-4 py-2 text-left">Tier</th><th class="px-4 py-2 text-right">Days used</th><th class="px-4 py-2 text-right">AI calls</th><th class="px-4 py-2 text-right">Tokens</th><th class="px-4 py-2 text-right">Cost</th><th class="px-4 py-2 text-right">A month at this pace</th></tr>
+                        </thead>
+                        <tbody id="costTableBody" class="divide-y divide-gray-100"></tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+
+        <!-- Support: data requests, connection health, admin log (admin-tools.js) -->
+        <div id="viewSupport" class="hidden">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <p class="text-sm text-gray-500" id="supportMeta">Loading…</p>
+                <div class="flex items-center gap-3">
+                    <label class="flex items-center gap-1.5 text-sm text-gray-600 cursor-pointer select-none" title="Accounts ticked in the Test column">
+                        <input type="checkbox" class="hide-test-toggle h-4 w-4 accent-purple-600" checked onchange="setHideTestUsers(this.checked)">
+                        Hide test accounts <span class="hide-test-count text-gray-400"></span>
+                    </label>
+                    <button onclick="fetchSupport()" class="text-sm bg-white border border-gray-300 px-3 py-1 rounded hover:bg-gray-50 shadow-sm transition">↻ Refresh</button>
+                </div>
+            </div>
+            <section class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden mb-6">
+                <div class="px-6 py-4 border-b border-gray-200 bg-gray-50 flex flex-wrap items-center gap-3">
+                    <h2 class="text-lg font-semibold">Data requests</h2>
+                    <span id="supportRequestsBadge" class="text-xs font-semibold px-2 py-0.5 rounded bg-gray-100 text-gray-600">…</span>
+                    <p class="text-xs text-gray-500 w-full">The export is emailed to rutger@rooka.io when the athlete asks; forward it, then mark the request answered. The GDPR gives you one month.</p>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead class="bg-gray-50 text-xs text-gray-500 uppercase tracking-wider">
+                            <tr><th class="px-4 py-2 text-left">Athlete</th><th class="px-4 py-2 text-left">Email</th><th class="px-4 py-2 text-left">Asked</th><th class="px-4 py-2 text-left">Deadline</th><th class="px-4 py-2 text-left">Status</th><th class="px-4 py-2"></th></tr>
+                        </thead>
+                        <tbody id="dataRequestsBody" class="divide-y divide-gray-100"></tbody>
+                    </table>
+                </div>
+            </section>
+            <section class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden mb-6">
+                <div class="px-6 py-4 border-b border-gray-200 bg-gray-50 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-lg font-semibold">Connection health</h2>
+                        <p class="text-xs text-gray-500" id="healthSummary"></p>
+                    </div>
+                    <label class="flex items-center gap-1.5 text-sm text-gray-600 cursor-pointer select-none">
+                        <input type="checkbox" class="h-4 w-4 accent-purple-600" checked onchange="setHealthOnlyProblems(this.checked)"> Only show problems
+                    </label>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead class="bg-gray-50 text-xs text-gray-500 uppercase tracking-wider">
+                            <tr><th class="px-4 py-2 text-left">Athlete</th><th class="px-4 py-2 text-left">Service</th><th class="px-4 py-2 text-left">Last data</th><th class="px-4 py-2 text-left">Last seen in app</th><th class="px-4 py-2 text-right">Failed connects</th><th class="px-4 py-2"></th></tr>
+                        </thead>
+                        <tbody id="healthBody" class="divide-y divide-gray-100"></tbody>
+                    </table>
+                </div>
+                <div id="healthFailed" class="px-6 py-4 border-t border-gray-100 empty:hidden"></div>
+                <p class="px-6 pb-4 text-xs text-gray-500">Last data: the newest workout or health data from that service. No data for a while can also mean the athlete simply didn't train.</p>
+            </section>
+            <section class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden mb-6">
+                <div class="px-6 py-4 border-b border-gray-200 bg-gray-50 flex flex-wrap items-center justify-between gap-3">
+                    <h2 class="text-lg font-semibold">Admin log</h2>
+                    <input id="auditSearch" type="search" placeholder="Search" oninput="renderAuditLog()" class="text-sm border border-gray-300 rounded px-2 py-1 w-56 focus:outline-none focus:ring-2 focus:ring-purple-300">
+                </div>
+                <div class="overflow-x-auto max-h-[36rem] overflow-y-auto">
+                    <table class="w-full text-sm">
+                        <thead class="bg-gray-50 text-xs text-gray-500 uppercase tracking-wider sticky top-0">
+                            <tr><th class="px-4 py-2 text-left">When</th><th class="px-4 py-2 text-left">Admin</th><th class="px-4 py-2 text-left">Action</th><th class="px-4 py-2 text-left">Athlete</th><th class="px-4 py-2 text-left">Details</th></tr>
+                        </thead>
+                        <tbody id="auditBody" class="divide-y divide-gray-100"></tbody>
+                    </table>
+                </div>
+            </section>
         </div>
 
         <!-- Survey: answers to the in-app survey (admin-survey.js, routes/survey.js) -->
@@ -710,10 +857,11 @@
     <!-- Version query busts the Cloudflare/browser cache for this script.
          Bump it whenever admin.js changes, otherwise a fresh admin.html can be
          paired with a stale admin.js and the new sections never populate. -->
-    <script src="/admin.js?v=survey-1"></script>
-    <script src="/admin-usage.js?v=survey-1"></script>
-    <script src="/admin-users.js?v=survey-1"></script>
-    <script src="/admin-survey.js?v=survey-1"></script>
+    <script src="/admin.js?v=tools-1"></script>
+    <script src="/admin-usage.js?v=tools-1"></script>
+    <script src="/admin-users.js?v=tools-1"></script>
+    <script src="/admin-survey.js?v=tools-1"></script>
+    <script src="/admin-tools.js?v=tools-1"></script>
 </body>
 
 </html>

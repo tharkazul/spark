@@ -89,6 +89,9 @@ router.get("/api/admin/usage", authenticateToken, (req, res) => {
             u.rooka_plus_clicks,
             u.data_request_clicks,
             u.data_requested_at,
+            u.data_request_handled_at,
+            u.token_bonus,
+            u.token_bonus_until,
             CASE WHEN u.strava_refresh_token IS NOT NULL AND u.strava_refresh_token != '' THEN 1 ELSE 0 END as strava_connected,
             CASE WHEN EXISTS (SELECT 1 FROM garmin_tokens WHERE user_id = u.id) THEN 1 ELSE 0 END as garmin_connected,
             CASE WHEN EXISTS (SELECT 1 FROM suunto_tokens WHERE user_id = u.id) THEN 1 ELSE 0 END as suunto_connected,
@@ -114,7 +117,7 @@ router.get("/api/admin/usage", authenticateToken, (req, res) => {
     `;
   db.all(query, [], (err, rows) => {
     if (err) return res.status(500).json({ error: "Database error" });
-    const { getEffectiveTokenLimit, getAMSDateString } = require('../services/utils');
+    const { getEffectiveTokenLimit, activeTokenBonus, getAMSDateString } = require('../services/utils');
     const todayStr = getAMSDateString();
     const enrichedRows = rows.map(r => {
       if (r.last_token_reset_date !== todayStr) {
@@ -122,6 +125,7 @@ router.get("/api/admin/usage", authenticateToken, (req, res) => {
         r.common_token_usage = 0;
       }
       r.effective_limit = getEffectiveTokenLimit(r);
+      r.active_bonus = activeTokenBonus(r);
       return r;
     });
     res.json(enrichedRows);
@@ -236,25 +240,36 @@ router.get("/api/admin/token-stats", authenticateToken, (req, res) => {
   );
 });
 
-router.post("/api/admin/add-tokens", authenticateToken, (req, res) => {
-  const { targetUsername } = req.body;
-  if (!targetUsername) return res.status(400).json({ error: "Missing username" });
+// Extra coach tokens on top of the athlete's daily limit, for `days` days counting today
+// (Amsterdam). Kept in token_bonus / token_bonus_until, apart from daily_token_limit, which
+// the midnight reset and every subscription sync overwrite. A new grant replaces the old one;
+// amount 0 removes it.
+router.post("/api/admin/grant-tokens", authenticateToken, (req, res) => {
+  const userId = Number(req.body?.userId);
+  const amount = Math.round(Number(req.body?.amount));
+  const days = Math.round(Number(req.body?.days));
+  if (!Number.isInteger(userId) || userId <= 0) return res.status(400).json({ error: "Missing userId" });
+  if (!Number.isFinite(amount) || amount < 0 || amount > 1000000) return res.status(400).json({ error: "Amount must be 0 to 1,000,000" });
+  if (amount > 0 && (!Number.isFinite(days) || days < 1 || days > 365)) return res.status(400).json({ error: "Days must be 1 to 365" });
 
-  db.run(
-    `UPDATE users SET daily_token_limit = COALESCE(daily_token_limit, 50000) + 50000 WHERE username = ? AND deleted_at IS NULL`,
-    [targetUsername],
-    function (err) {
-      if (err) return res.status(500).json({ error: "Database error" });
-      if (this.changes === 0) return res.status(404).json({ error: "User not found or deleted" });
-      
-      db.run(
-        `INSERT INTO audit_logs (admin_username, action, target_username, details) VALUES (?, 'add_tokens', ?, '+50000 tokens')`,
-        [req.user.username, targetUsername]
-      );
-      
-      res.json({ success: true, message: "Added 50k tokens to limit." });
-    },
-  );
+  const { getAMSDateString } = require("../services/utils");
+  const today = getAMSDateString();
+  const until = amount > 0 ? addDays(today, days - 1) : null;
+
+  db.get(`SELECT username FROM users WHERE id = ? AND deleted_at IS NULL`, [userId], (err, user) => {
+    if (err) return res.status(500).json({ error: "Database error" });
+    if (!user) return res.status(404).json({ error: "User not found or deleted" });
+    db.run(
+      `UPDATE users SET token_bonus = ?, token_bonus_until = ? WHERE id = ?`,
+      [amount, until, userId],
+      (uErr) => {
+        if (uErr) return res.status(500).json({ error: "Database error" });
+        audit(req, amount > 0 ? "grant_tokens" : "remove_token_grant", user.username,
+          amount > 0 ? `+${amount} tokens a day through ${until}` : "Grant removed");
+        res.json({ success: true, token_bonus: amount, token_bonus_until: until });
+      },
+    );
+  });
 });
 
 router.delete("/api/admin/delete-user/:targetUsername", authenticateToken, (req, res) => {
@@ -294,6 +309,7 @@ router.post("/api/admin/set-test-account", authenticateToken, (req, res) => {
         if (err) return res.status(500).json({ error: "Database error" });
         if (this.changes === 0) return res.status(404).json({ error: "User not found" });
         res.json({ success: true, userId, isTest: !!isTest });
+        auditById(req, isTest ? "mark_test_account" : "unmark_test_account", userId, null);
         require("../services/usageAnalytics").runRollup().catch((e) => console.error("[Usage] rollup after test-account change failed:", e));
     });
 });
@@ -320,6 +336,7 @@ router.post("/api/admin/set-tier", authenticateToken, (req, res) => {
             function (err) {
                 if (err) return res.status(500).json({ error: "Database error" });
                 if (this.changes === 0) return res.status(404).json({ error: "User not found" });
+                audit(req, "set_tier", targetUsername, `${previousTier} → ${tier}`);
 
                 // If upgraded from free to subscriber tier, assign first quest: "Log a single activity"
                 if (previousTier === 'free' && tier !== 'free') {
@@ -731,6 +748,380 @@ router.get("/api/admin/live-coach/address/:userId", async (req, res) => {
     res.json({ address });
   } catch (e) {
     res.status(500).json({ error: e.message });
+  }
+});
+
+// --- Helpers for the admin tools below ---------------------------------------------
+
+const dbAll = (sql, params = []) =>
+  new Promise((resolve, reject) => db.all(sql, params, (err, rows) => (err ? reject(err) : resolve(rows || []))));
+const dbGet = (sql, params = []) =>
+  new Promise((resolve, reject) => db.get(sql, params, (err, row) => (err ? reject(err) : resolve(row))));
+// For tables another module creates (revenuecat_events): a missing table reads as empty.
+const dbAllOrEmpty = (sql, params = []) => dbAll(sql, params).catch(() => []);
+
+function addDays(dateStr, n) {
+  const d = new Date(`${dateStr}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+function audit(req, action, targetUsername, details) {
+  db.run(
+    `INSERT INTO audit_logs (admin_username, action, target_username, details) VALUES (?, ?, ?, ?)`,
+    [req.user && req.user.username, action, targetUsername, details],
+    () => {},
+  );
+}
+
+function auditById(req, action, userId, details) {
+  db.get(`SELECT username FROM users WHERE id = ?`, [userId], (err, row) => {
+    audit(req, action, row ? row.username : `user ${userId}`, details);
+  });
+}
+
+// Where each connection's data shows up, for "last data" in the user panel and the
+// connection health list. TrainerDay only receives workouts, so its last push counts.
+const CONNECTION_SOURCES = [
+  {
+    key: "strava", label: "Strava",
+    connected: `u.strava_refresh_token IS NOT NULL AND u.strava_refresh_token != ''`,
+    lastData: `(SELECT MAX(start_date) FROM activities WHERE user_id = u.id AND strava_activity_id IS NOT NULL)`,
+  },
+  {
+    key: "garmin", label: "Garmin",
+    connected: `EXISTS (SELECT 1 FROM garmin_tokens WHERE user_id = u.id)`,
+    lastData: `(SELECT MAX(start_date) FROM activities WHERE user_id = u.id AND garmin_activity_id IS NOT NULL)`,
+    since: `(SELECT connected_at FROM garmin_tokens WHERE user_id = u.id)`,
+  },
+  {
+    key: "suunto", label: "Suunto",
+    connected: `EXISTS (SELECT 1 FROM suunto_tokens WHERE user_id = u.id)`,
+    lastData: `(SELECT MAX(start_date) FROM activities WHERE user_id = u.id AND suunto_workout_id IS NOT NULL)`,
+  },
+  {
+    key: "apple_health", label: "Apple Health",
+    connected: `COALESCE(u.apple_health_connected, 0) = 1 OR EXISTS (SELECT 1 FROM activities WHERE user_id = u.id AND healthkit_workout_id IS NOT NULL)`,
+    lastData: `(SELECT MAX(d) FROM (
+                  SELECT MAX(start_date) AS d FROM activities WHERE user_id = u.id AND healthkit_workout_id IS NOT NULL
+                  UNION ALL
+                  SELECT MAX(date) FROM biometrics WHERE user_id = u.id AND COALESCE(from_garmin, 0) = 0))`,
+  },
+  {
+    key: "trainerday", label: "TrainerDay",
+    connected: `EXISTS (SELECT 1 FROM trainerday_tokens WHERE user_id = u.id)`,
+    lastData: `(SELECT MAX(updated_at) FROM trainerday_events WHERE user_id = u.id)`,
+  },
+];
+
+function connectionColumns() {
+  return CONNECTION_SOURCES.map((c) =>
+    `CASE WHEN ${c.connected} THEN 1 ELSE 0 END AS ${c.key}_connected,
+     CASE WHEN ${c.connected} THEN ${c.lastData} END AS ${c.key}_last_data` +
+    (c.since ? `, ${c.since} AS ${c.key}_since` : ""),
+  ).join(",\n");
+}
+
+function connectionsFromRow(row) {
+  return CONNECTION_SOURCES.filter((c) => row[`${c.key}_connected`]).map((c) => ({
+    key: c.key,
+    label: c.label,
+    last_data: row[`${c.key}_last_data`] || null,
+    since: row[`${c.key}_since`] || null,
+  }));
+}
+
+// --- One athlete, everything the support panel shows ---------------------------------
+
+router.get("/api/admin/user/:id/detail", authenticateToken, async (req, res) => {
+  const userId = Number(req.params.id);
+  if (!Number.isInteger(userId) || userId <= 0) return res.status(400).json({ error: "Bad user id" });
+  const { getEffectiveTokenLimit, baseTokenLimit, activeTokenBonus, getAMSDateString } = require("../services/utils");
+  const today = getAMSDateString();
+  const since = addDays(today, -89);
+
+  try {
+    const user = await dbGet(
+      `SELECT u.id, u.username, u.email, u.language, u.subscription_tier, u.role,
+              COALESCE(NULLIF(u.created_at, ''), u.rooka_start_date) AS created_at,
+              u.rooka_start_date, u.last_active_at, u.login_count, u.chat_count,
+              COALESCE(u.is_test_account, 0) AS is_test_account, COALESCE(u.ai_consent, 0) AS ai_consent,
+              u.daily_token_usage, u.common_token_usage, u.daily_token_limit, u.last_token_reset_date,
+              u.token_bonus, u.token_bonus_until,
+              u.rooka_plus_clicks, u.data_request_clicks, u.data_requested_at, u.data_request_handled_at,
+              u.onboarding_completed, u.deleted_at,
+              (SELECT COUNT(*) FROM activities WHERE user_id = u.id) AS activities_count,
+              (SELECT MAX(start_date) FROM activities WHERE user_id = u.id) AS last_activity_at,
+              ${connectionColumns()}
+         FROM users u WHERE u.id = ?`,
+      [userId],
+    );
+    if (!user) return res.status(404).json({ error: "User not found" });
+
+    if (user.last_token_reset_date !== today) {
+      user.daily_token_usage = 0;
+      user.common_token_usage = 0;
+    }
+    user.effective_limit = getEffectiveTokenLimit(user);
+    user.base_limit = baseTokenLimit(user);
+    user.active_bonus = activeTokenBonus(user);
+    const connections = connectionsFromRow(user);
+
+    const [appDays, chatDays, tokenDays, devices, recentEvents, failures, subscription, auditRows, notes] = await Promise.all([
+      dbAll(
+        `SELECT day, COUNT(*) AS events, COUNT(DISTINCT session_id) AS sessions
+           FROM app_events WHERE user_id = ? AND day >= ? GROUP BY day`,
+        [userId, since],
+      ),
+      dbAll(
+        `SELECT date(timestamp) AS day, COUNT(*) AS messages
+           FROM chat_history WHERE user_id = ? AND role = 'user' AND date(timestamp) >= ? GROUP BY day`,
+        [userId, since],
+      ),
+      dbAll(
+        `SELECT date AS day, request_count, charged_tokens, uncached_input_tokens, cached_tokens, output_tokens
+           FROM token_usage_user_daily WHERE user_id = ? AND date >= ?`,
+        [userId, since],
+      ),
+      dbAll(
+        `SELECT platform, MAX(app_version) AS app_version, MAX(created_at) AS last_seen
+           FROM app_events WHERE user_id = ? AND platform IS NOT NULL GROUP BY platform`,
+        [userId],
+      ),
+      dbAll(
+        `SELECT name, props_json, platform, app_version, created_at
+           FROM app_events WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT 40`,
+        [userId],
+      ),
+      dbAll(
+        `SELECT json_extract(props_json, '$.service') AS service, COUNT(*) AS failures, MAX(created_at) AS last_failure
+           FROM app_events WHERE user_id = ? AND name = 'integration_failed' GROUP BY service`,
+        [userId],
+      ),
+      dbAllOrEmpty(
+        `SELECT type, store, environment, product_id, period_type, presented_offering_id, received_at
+           FROM revenuecat_events WHERE app_user_id = ? ORDER BY received_at DESC LIMIT 50`,
+        [String(userId)],
+      ),
+      dbAll(
+        `SELECT id, admin_username, action, details, timestamp
+           FROM audit_logs WHERE target_username = ? ORDER BY id DESC LIMIT 100`,
+        [user.username],
+      ),
+      dbAll(`SELECT id, admin_username, note, created_at FROM admin_notes WHERE user_id = ? ORDER BY id DESC`, [userId]),
+    ]);
+
+    // One row per day for the last 90 days, oldest first.
+    const byDay = (rows) => new Map(rows.map((r) => [r.day, r]));
+    const app = byDay(appDays), chats = byDay(chatDays), tokens = byDay(tokenDays);
+    const days = [];
+    for (let i = 89; i >= 0; i--) {
+      const day = addDays(today, -i);
+      const a = app.get(day) || {}, c = chats.get(day) || {}, t = tokens.get(day) || {};
+      days.push({
+        day,
+        sessions: a.sessions || 0,
+        events: a.events || 0,
+        messages: c.messages || 0,
+        requests: t.request_count || 0,
+        charged_tokens: t.charged_tokens || 0,
+        uncached_input_tokens: t.uncached_input_tokens || 0,
+        cached_tokens: t.cached_tokens || 0,
+        output_tokens: t.output_tokens || 0,
+      });
+    }
+
+    res.json({ user, connections, days, devices, recentEvents, failures, subscription, audit: auditRows, notes, today });
+  } catch (e) {
+    console.error("[Admin] user detail failed:", e);
+    res.status(500).json({ error: "Database error" });
+  }
+});
+
+router.post("/api/admin/user/:id/notes", authenticateToken, (req, res) => {
+  const userId = Number(req.params.id);
+  const note = String(req.body?.note || "").trim();
+  if (!Number.isInteger(userId) || userId <= 0) return res.status(400).json({ error: "Bad user id" });
+  if (!note) return res.status(400).json({ error: "Empty note" });
+  if (note.length > 4000) return res.status(400).json({ error: "Note is too long (4000 characters at most)" });
+  db.run(
+    `INSERT INTO admin_notes (user_id, admin_username, note) VALUES (?, ?, ?)`,
+    [userId, req.user.username, note],
+    function (err) {
+      if (err) return res.status(500).json({ error: "Database error" });
+      res.json({ success: true, id: this.lastID });
+    },
+  );
+});
+
+router.delete("/api/admin/notes/:noteId", authenticateToken, (req, res) => {
+  const noteId = Number(req.params.noteId);
+  if (!Number.isInteger(noteId) || noteId <= 0) return res.status(400).json({ error: "Bad note id" });
+  db.run(`DELETE FROM admin_notes WHERE id = ?`, [noteId], function (err) {
+    if (err) return res.status(500).json({ error: "Database error" });
+    if (this.changes === 0) return res.status(404).json({ error: "Note not found" });
+    res.json({ success: true });
+  });
+});
+
+// --- AI cost per athlete ---------------------------------------------------------------
+// Token counts only; the page turns them into money with the prices the admin sets.
+
+router.get("/api/admin/ai-cost", authenticateToken, async (req, res) => {
+  const { getAMSDateString } = require("../services/utils");
+  const requested = parseInt(req.query.days, 10);
+  const days = [7, 30, 90].includes(requested) ? requested : 30;
+  const today = getAMSDateString();
+  const from = addDays(today, -(days - 1));
+  try {
+    // Per-athlete tracking began with this release; before that only the all-calls ledger exists,
+    // so the "not tied to an athlete" share is only measured from the first tracked day.
+    const tracking = await dbGet(`SELECT MIN(date) AS first_day FROM token_usage_user_daily`);
+    const trackedFrom = tracking && tracking.first_day && tracking.first_day > from ? tracking.first_day : from;
+    const [users, totals, daily] = await Promise.all([
+      dbAll(
+        `SELECT t.user_id, u.username, COALESCE(u.subscription_tier, 'free') AS subscription_tier,
+                COALESCE(u.is_test_account, 0) AS is_test_account, u.deleted_at IS NOT NULL AS deleted,
+                COUNT(*) AS active_days,
+                SUM(t.request_count) AS requests, SUM(t.charged_tokens) AS charged_tokens,
+                SUM(t.uncached_input_tokens) AS uncached_input_tokens, SUM(t.cached_tokens) AS cached_tokens,
+                SUM(t.output_tokens) AS output_tokens
+           FROM token_usage_user_daily t LEFT JOIN users u ON u.id = t.user_id
+          WHERE t.date BETWEEN ? AND ?
+          GROUP BY t.user_id`,
+        [from, today],
+      ),
+      dbGet(
+        `SELECT COALESCE(SUM(request_count), 0) AS requests, COALESCE(SUM(uncached_input_tokens), 0) AS uncached_input_tokens,
+                COALESCE(SUM(cached_tokens), 0) AS cached_tokens, COALESCE(SUM(output_tokens), 0) AS output_tokens
+           FROM token_usage_daily WHERE date BETWEEN ? AND ?`,
+        [trackedFrom, today],
+      ),
+      dbAll(
+        `SELECT t.date AS day, COALESCE(u.subscription_tier, 'free') AS tier,
+                SUM(t.uncached_input_tokens) AS uncached_input_tokens, SUM(t.cached_tokens) AS cached_tokens,
+                SUM(t.output_tokens) AS output_tokens
+           FROM token_usage_user_daily t LEFT JOIN users u ON u.id = t.user_id
+          WHERE t.date BETWEEN ? AND ? AND COALESCE(u.is_test_account, 0) = 0
+          GROUP BY t.date, tier`,
+        [from, today],
+      ),
+    ]);
+    const tierCounts = await dbAll(
+      `SELECT COALESCE(subscription_tier, 'free') AS tier, COUNT(*) AS users
+         FROM users WHERE deleted_at IS NULL AND COALESCE(is_test_account, 0) = 0 GROUP BY tier`,
+    );
+    res.json({ days, from, to: today, trackedFrom, trackingSince: tracking && tracking.first_day, users, totals, daily, tierCounts });
+  } catch (e) {
+    console.error("[Admin] ai-cost failed:", e);
+    res.status(500).json({ error: "Database error" });
+  }
+});
+
+// --- Connection health -----------------------------------------------------------------
+
+router.get("/api/admin/connection-health", authenticateToken, async (req, res) => {
+  try {
+    const rows = await dbAll(
+      `SELECT u.id, u.username, COALESCE(u.is_test_account, 0) AS is_test_account, u.last_active_at,
+              ${connectionColumns()}
+         FROM users u WHERE u.deleted_at IS NULL`,
+    );
+    const failures = await dbAll(
+      `SELECT user_id, json_extract(props_json, '$.service') AS service, COUNT(*) AS failures, MAX(created_at) AS last_failure
+         FROM app_events WHERE name = 'integration_failed' AND user_id IS NOT NULL GROUP BY user_id, service`,
+    );
+    const failMap = new Map(failures.map((f) => [`${f.user_id}:${f.service}`, f]));
+    const out = [];
+    for (const row of rows) {
+      for (const c of connectionsFromRow(row)) {
+        const f = failMap.get(`${row.id}:${c.key}`);
+        out.push({
+          user_id: row.id, username: row.username, is_test_account: row.is_test_account, last_active_at: row.last_active_at,
+          ...c, failures: f ? f.failures : 0, last_failure: f ? f.last_failure : null,
+        });
+      }
+    }
+    // Failed connect attempts by athletes who are not connected (yet).
+    const connected = new Set(out.map((c) => `${c.user_id}:${c.key}`));
+    const names = new Map(rows.map((r) => [r.id, r]));
+    const unconnectedFailures = failures
+      .filter((f) => !connected.has(`${f.user_id}:${f.service}`) && names.has(f.user_id))
+      .map((f) => ({ ...f, username: names.get(f.user_id).username, is_test_account: names.get(f.user_id).is_test_account }));
+    res.json({ connections: out, unconnectedFailures });
+  } catch (e) {
+    console.error("[Admin] connection-health failed:", e);
+    res.status(500).json({ error: "Database error" });
+  }
+});
+
+// --- Upgrade funnel: who saw the paywall, who bought -------------------------------------
+
+router.get("/api/admin/upgrade-funnel", authenticateToken, async (req, res) => {
+  try {
+    const [paywall, purchases] = await Promise.all([
+      dbAll(
+        `SELECT user_id, COUNT(*) AS shown, MIN(created_at) AS first_shown
+           FROM app_events WHERE name = 'paywall_shown' AND user_id IS NOT NULL GROUP BY user_id`,
+      ),
+      // A real sale: the first purchase, in production, not a free-access (PROMOTIONAL) grant.
+      dbAllOrEmpty(
+        `SELECT app_user_id, MIN(received_at) AS purchased_at, MAX(period_type) AS period_type
+           FROM revenuecat_events
+          WHERE type = 'INITIAL_PURCHASE' AND COALESCE(store, '') != 'PROMOTIONAL'
+            AND COALESCE(environment, 'PRODUCTION') = 'PRODUCTION'
+          GROUP BY app_user_id`,
+      ),
+    ]);
+    res.json({ paywall, purchases });
+  } catch (e) {
+    console.error("[Admin] upgrade-funnel failed:", e);
+    res.status(500).json({ error: "Database error" });
+  }
+});
+
+// --- Data requests (GDPR: answer within a month) -----------------------------------------
+
+router.get("/api/admin/data-requests", authenticateToken, async (req, res) => {
+  try {
+    const rows = await dbAll(
+      `SELECT id, username, email, COALESCE(is_test_account, 0) AS is_test_account,
+              data_request_clicks, data_requested_at, data_request_handled_at, deleted_at IS NOT NULL AS deleted
+         FROM users
+        WHERE data_requested_at IS NOT NULL OR COALESCE(data_request_clicks, 0) > 0
+        ORDER BY data_requested_at DESC`,
+    );
+    res.json(rows);
+  } catch (e) {
+    res.status(500).json({ error: "Database error" });
+  }
+});
+
+router.post("/api/admin/data-request-handled", authenticateToken, (req, res) => {
+  const userId = Number(req.body?.userId);
+  if (!Number.isInteger(userId) || userId <= 0) return res.status(400).json({ error: "Missing userId" });
+  const handled = !!req.body?.handled;
+  const at = handled ? new Date().toISOString() : null;
+  db.run(`UPDATE users SET data_request_handled_at = ? WHERE id = ?`, [at, userId], function (err) {
+    if (err) return res.status(500).json({ error: "Database error" });
+    if (this.changes === 0) return res.status(404).json({ error: "User not found" });
+    auditById(req, handled ? "data_request_handled" : "data_request_reopened", userId, null);
+    res.json({ success: true, data_request_handled_at: at });
+  });
+});
+
+// --- Audit log ---------------------------------------------------------------------------
+
+router.get("/api/admin/audit-log", authenticateToken, async (req, res) => {
+  const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 300, 1), 2000);
+  try {
+    const rows = await dbAll(
+      `SELECT id, admin_username, action, target_username, details, timestamp FROM audit_logs ORDER BY timestamp DESC, id DESC LIMIT ?`,
+      [limit],
+    );
+    res.json(rows);
+  } catch (e) {
+    res.status(500).json({ error: "Database error" });
   }
 });
 

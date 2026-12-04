@@ -81,6 +81,7 @@ const USER_COLUMNS = [
 ];
 
 let allUsers = [];
+let lastUserViewRows = null; // the table's rows as filtered and sorted, for the CSV export
 const userView = { sortKey: 'id', sortDir: 'asc', filters: {} };
 
 // Test accounts (ticked in the Test column) are hidden from the table, the stat cards and
@@ -97,6 +98,10 @@ function refreshUserViews() {
     updateStats(visibleUsers());
     if (typeof renderUserInsights === 'function') renderUserInsights();
     if (typeof renderSurveyResults === 'function') renderSurveyResults();
+    // admin-tools.js: the funnel always, the Costs and Support tabs once they have data.
+    if (typeof renderUpgradeFunnel === 'function') renderUpgradeFunnel();
+    if (typeof costData !== 'undefined' && costData) renderCosts();
+    if (typeof supportLoaded !== 'undefined' && supportLoaded) renderSupport();
 }
 
 function setHideTestUsers(on) {
@@ -162,6 +167,7 @@ function applyUserView() {
         // Ties fall back to ID so the order never jumps around between refreshes.
         return r !== 0 ? r * dir : (Number(a.id) - Number(b.id));
     });
+    lastUserViewRows = filtered;
     renderTable(filtered);
     updateUserHeader(filtered.length);
 }
@@ -300,7 +306,7 @@ function renderTable(users) {
 
         tr.innerHTML = `
             <td class="p-4 text-gray-500 tabular-nums">${esc(u.id)}</td>
-            <td class="p-4 font-medium text-gray-900">${esc(u.username)}</td>
+            <td class="p-4"><button type="button" data-open-user="${esc(u.id)}" class="font-medium text-gray-900 hover:text-purple-700 hover:underline text-left" title="Open the athlete panel">${esc(u.username)}</button></td>
             <td class="p-4"><input type="checkbox" data-action="set-test" class="h-4 w-4 accent-amber-600 cursor-pointer" ${u.is_test_account ? 'checked' : ''} title="Test account: left out of the charts and statistics" aria-label="Mark ${esc(u.username)} as a test account"></td>
             <td class="p-4 text-gray-600">${esc(u.login_count || 0)}</td>
             <td class="p-4 text-gray-600">${esc(u.chat_count || 0)}</td>
@@ -308,7 +314,7 @@ function renderTable(users) {
             <td class="p-4 text-gray-600 whitespace-nowrap">${esc(languageName(u.language || 'en'))}</td>
             <td class="p-4">${clicksDisplay}</td>
             <td class="p-4">${dataReqDisplay}</td>
-            <td class="p-4 ${personalTokenClass}">${personalTokens.toLocaleString()} / ${(currentLimit/1000)}k</td>
+            <td class="p-4 ${personalTokenClass} whitespace-nowrap">${personalTokens.toLocaleString()} / ${(currentLimit/1000)}k${u.active_bonus ? `<div class="text-xs font-normal text-green-700" title="Extra tokens an admin granted">+${Math.round(u.active_bonus / 1000)}k until ${esc(new Date(`${u.token_bonus_until}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }))}</div>` : ''}</td>
             <td class="p-4 text-gray-600">${commonTokens.toLocaleString()}</td>
             <td class="p-4">
                 <div class="flex flex-wrap gap-1">${tagChips(col('devices').value(u))}</div>
@@ -317,14 +323,14 @@ function renderTable(users) {
                 <div class="flex flex-wrap gap-1">${tagChips(col('connections').value(u))}</div>
             </td>
             <td class="p-4 text-right flex justify-end items-center gap-4">
-                <button type="button" data-action="add-tokens" class="text-xs bg-green-50 text-green-600 hover:bg-green-100 border border-green-200 px-3 py-1 rounded transition">+50k Tokens</button>
+                <button type="button" data-action="add-tokens" class="text-xs bg-green-50 text-green-600 hover:bg-green-100 border border-green-200 px-3 py-1 rounded transition whitespace-nowrap">Extra tokens…</button>
                 <button type="button" data-action="delete-account" class="text-xs bg-red-50 text-red-600 hover:bg-red-100 border border-red-200 px-3 py-1 rounded transition">Delete Account</button>
             </td>
         `;
         // Usernames are user-chosen, so they are bound here rather than spliced into inline handlers.
         tr.querySelector('[data-action="set-test"]').addEventListener('change', (e) => setTestAccount(u, e.target.checked));
         tr.querySelector('[data-action="set-tier"]').addEventListener('change', (e) => setTier(u.username, e.target.value));
-        tr.querySelector('[data-action="add-tokens"]').addEventListener('click', () => addTokens(u.username));
+        tr.querySelector('[data-action="add-tokens"]').addEventListener('click', () => openGrantModal(u, fetchUsage));
         tr.querySelector('[data-action="delete-account"]').addEventListener('click', () => deleteAccount(u.username));
         tbody.appendChild(tr);
     });
@@ -361,30 +367,6 @@ async function setTier(username, tier) {
             fetchUsage();
         } else {
             showError(data.error || "Failed to set tier.");
-        }
-    } catch (err) {
-        showError("Network error occurred.");
-    }
-}
-
-async function addTokens(username) {
-    if (!confirm(`Are you sure you want to add an extra 50k tokens to the daily limit for ${username}?`)) return;
-
-    try {
-        const response = await fetch('/api/admin/add-tokens', {
-            method: 'POST',
-            headers: {
-                'Authorization': `Bearer ${localStorage.getItem('nana_token')}`,
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({ targetUsername: username })
-        });
-
-        const data = await response.json();
-        if (response.ok) {
-            fetchUsage();
-        } else {
-            showError(data.error || "Failed to add tokens.");
         }
     } catch (err) {
         showError("Network error occurred.");
