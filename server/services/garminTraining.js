@@ -96,26 +96,26 @@ const INTENSITY = {
 // HR zone -> the swim text intensity (1 recovery ... 7 all out) a swimmer can follow without a strap.
 const SWIM_INSTRUCTION_BY_HR_ZONE = { 1: 2, 2: 3, 3: 4, 4: 5, 5: 6 };
 
-// Read from the step name, in the languages rooka plans in.
+// Read from the step name, in the languages rooka plans in (en, nl, de, fr, es, pt).
 const STROKES = [
   ["IM", /\b(IM|medley|wisselslag|lagen|4 nages|estilos)\b/i],
-  ["BACKSTROKE", /\b(backstroke|back|rugslag|rücken|dos|espalda)\b/i],
-  ["BREASTSTROKE", /\b(breaststroke|breast|schoolslag|brust|brasse|braza)\b/i],
-  ["BUTTERFLY", /\b(butterfly|fly|vlinderslag|schmetterling|delfin|papillon|mariposa)\b/i],
-  ["FREESTYLE", /\b(freestyle|free|crawl|borstcrawl|kraul|freistil|crol|libre)\b/i],
-  ["CHOICE", /\b(choice|keuze|wahl|choix)\b/i],
-  ["MIXED", /\b(mixed|gemengd|gemischt)\b/i],
+  ["BACKSTROKE", /\b(backstroke|back|rugslag|rücken|dos|espalda|costas)\b/i],
+  ["BREASTSTROKE", /\b(breaststroke|breast|schoolslag|brust|brasse|braza|bruços|brucos|peito)\b/i],
+  ["BUTTERFLY", /\b(butterfly|fly|vlinderslag|schmetterling|delfin|papillon|mariposa|borboleta)\b/i],
+  ["FREESTYLE", /\b(freestyle|free|crawl|borstcrawl|kraul|freistil|crol|libre|livre)\b/i],
+  ["CHOICE", /\b(choice|keuze|wahl|choix|escolha)\b/i],
+  ["MIXED", /\b(mixed|gemengd|gemischt|misto)\b/i],
 ];
 const EQUIPMENT = [
   ["SWIM_PULL_BUOY", /pull[\s-]?buoy|pullbuoy/i],
-  ["SWIM_FINS", /\b(fins|flippers|vinnen|flossen|palmes|aletas)\b/i],
-  ["SWIM_KICKBOARD", /\b(kick\s?board|plankje|schwimmbrett|planche)\b/i],
-  ["SWIM_PADDLES", /\b(paddles|peddels|plaquettes|palas)\b/i],
+  ["SWIM_FINS", /\b(fins|flippers|vinnen|flossen|palmes|aletas|barbatanas|nadadeiras)\b/i],
+  ["SWIM_KICKBOARD", /\b(kick\s?board|plankje|schwimmbrett|planche|prancha)\b/i],
+  ["SWIM_PADDLES", /\b(paddles|peddels|plaquettes|palas|palmares?)\b/i],
   ["SWIM_SNORKEL", /\b(snorkel|schnorchel|tuba)\b/i],
 ];
 const DRILLS = [
-  ["KICK", /\b(kick|benen|beine|beinschlag|battements|patada)\b/i],
-  ["PULL", /\b(pull|armen|arme|bras|brazos)\b|pull[\s-]?buoy/i],
+  ["KICK", /\b(kick|benen|beine|beinschlag|battements|patada|pernada)\b/i],
+  ["PULL", /\b(pull|armen|arme|bras|brazos|braçada|bracada)\b|pull[\s-]?buoy/i],
 ];
 
 function firstMatch(table, text) {

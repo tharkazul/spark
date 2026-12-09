@@ -413,7 +413,8 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
 
   return (
     <View className="gap-y-4">
-      {/* 1. APPLE HEALTH & WORKOUTKIT INTEGRATION */}
+      {/* 1. APPLE HEALTH & WORKOUTKIT INTEGRATION (iOS only) */}
+      {appleSupported && (
       <Card className="p-4">
         <View className="flex-row justify-between items-center">
           <View className="flex-row items-center gap-3 flex-1 mr-2">
@@ -569,6 +570,7 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
           </View>
         )}
       </Card>
+      )}
 
       {/* 2. GARMIN: Garmin's official connection, through Garmin's own consent page.
           Garmin's brand rules ask for the full "Garmin Connect" name with its app tile.

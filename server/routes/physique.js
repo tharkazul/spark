@@ -190,35 +190,47 @@ router.get("/api/fatigue", authenticateToken, (req, res) => {
   );
 });
 
-router.get("/api/fatigue/insight", authenticateToken, requireAiConsent, (req, res) => {
-  db.all(
-    `SELECT body_part, fatigue_score, development_score FROM athlete_muscle_status WHERE user_id = ?`,
+const { userLimits } = require("../services/rateLimit");
+
+router.get("/api/fatigue/insight", authenticateToken, userLimits.heavyRead, requireAiConsent, (req, res) => {
+  db.get(
+    `SELECT daily_token_usage, daily_token_limit, token_bonus, token_bonus_until, subscription_tier, rooka_start_date, created_at FROM users WHERE id = ?`,
     [req.user.id],
-    async (err, rows) => {
-      if (err) return res.status(500).json({ error: "Failed to fetch muscle status." });
-      
+    (uErr, userRow) => {
+      const { getEffectiveTokenLimit } = require("../services/utils");
+      if (userRow && (userRow.daily_token_usage || 0) >= getEffectiveTokenLimit(userRow)) {
+        return res.json({ insight: i18n.t(req.user.language, "physique.insightFallback") });
+      }
       db.all(
-        `SELECT body_part, severity, notes FROM athlete_niggles WHERE user_id = ? AND status = 'active'`,
+        `SELECT body_part, fatigue_score, development_score FROM athlete_muscle_status WHERE user_id = ?`,
         [req.user.id],
-        async (niggleErr, niggles) => {
-          if (niggleErr) return res.status(500).json({ error: "Failed to fetch niggles." });
-
-          const prompt = `
-          You are the athlete's AI athletic coach. Analyze the user's current muscle fatigue, development scores, and active injuries.
-          Write exactly 1-2 short, encouraging sentences summarizing their current physical state and giving a brief recommendation for today's training focus.
-          Keep it very concise, empathetic, and conversational.
+        async (err, rows) => {
+          if (err) return res.status(500).json({ error: "Failed to fetch muscle status." });
           
-          Muscle Data: ${JSON.stringify(rows || [])}
-          Active Injuries: ${JSON.stringify(niggles || [])}
-          `;
+          db.all(
+            `SELECT body_part, severity, notes FROM athlete_niggles WHERE user_id = ? AND status = 'active'`,
+            [req.user.id],
+            async (niggleErr, niggles) => {
+              if (niggleErr) return res.status(500).json({ error: "Failed to fetch niggles." });
 
-          try {
-            const aiResponse = await generateWithFallback(prompt, null, null, null, null, "personal", false, { language: req.user.language });
-            res.json({ insight: aiResponse || i18n.t(req.user.language, "physique.insightLoading") });
-          } catch (e) {
-            console.error("AI Insight Error:", e);
-            res.json({ insight: i18n.t(req.user.language, "physique.insightFallback") });
-          }
+              const prompt = `
+              You are the athlete's AI athletic coach. Analyze the user's current muscle fatigue, development scores, and active injuries.
+              Write exactly 1-2 short, encouraging sentences summarizing their current physical state and giving a brief recommendation for today's training focus.
+              Keep it very concise, empathetic, and conversational.
+              
+              Muscle Data: ${JSON.stringify(rows || [])}
+              Active Injuries: ${JSON.stringify(niggles || [])}
+              `;
+
+              try {
+                const aiResponse = await generateWithFallback(prompt, null, null, null, req.user.id, "personal", false, { language: req.user.language });
+                res.json({ insight: aiResponse || i18n.t(req.user.language, "physique.insightLoading") });
+              } catch (e) {
+                console.error("AI Insight Error:", e);
+                res.json({ insight: i18n.t(req.user.language, "physique.insightFallback") });
+              }
+            }
+          );
         }
       );
     }
@@ -250,18 +262,22 @@ router.get("/api/physique", authenticateToken, (req, res) => {
   );
 });
 
+const SAFE_CHAT_IMAGE_RE = /^img_\d+_[A-Za-z0-9_-]+\.(?:jpe?g|png|webp|heic|gif)$/i;
+
 router.get("/api/images/chat/:filename", authenticateToken, (req, res) => {
-  const filename = req.params.filename;
-  if (!filename.startsWith(`img_${req.user.id}_`)) {
+  const filename = path.basename(String(req.params.filename || ""));
+  if (!SAFE_CHAT_IMAGE_RE.test(filename) || !filename.startsWith(`img_${req.user.id}_`)) {
     return res
       .status(403)
       .json({ error: "Forbidden: You do not have access to this image." });
   }
-  let filePath = path.join(__dirname, "secure_uploads/chat_images", filename);
+  let filePath = path.join(__dirname, "../secure_uploads/chat_images", filename);
   if (!fs.existsSync(filePath)) {
-    filePath = path.join(__dirname, "../secure_uploads/chat_images", filename);
+    filePath = path.join(__dirname, "secure_uploads/chat_images", filename);
   }
   if (!fs.existsSync(filePath)) return res.status(404).send("Not found");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Content-Security-Policy", "default-src 'none'; img-src 'self'; sandbox");
   res.sendFile(filePath);
 });
 
@@ -344,7 +360,7 @@ router.post(
                       systemPrompt,
                       null,
                       null,
-                      null,
+                      req.user.id,
                       "personal",
                       false,
                       { language: row ? row.language : req.user.language },
@@ -390,12 +406,20 @@ router.delete("/api/physique/:id", authenticateToken, (req, res) => {
           if (err)
             return res.status(500).json({ error: "Failed to delete log." });
 
-          // Also nullify/remove weight from biometrics for this date if we are deleting the physique log
-          // (Assuming weight_kg was the primary entry method for that date)
-          db.run(`DELETE FROM biometrics WHERE user_id = ? AND date = ?`, [
-            req.user.id,
-            row.date,
-          ]);
+          // Clear only weight_kg on biometrics (or restore an earlier log's weight on that day)
+          // so Garmin / Apple Health sleep, HRV, resting HR, steps, and VO2max are never wiped.
+          db.run(
+            `UPDATE biometrics
+                SET weight_kg = (
+                  SELECT p.weight_kg
+                    FROM physique_logs p
+                   WHERE p.user_id = ? AND p.date = ? AND p.weight_kg IS NOT NULL
+                   ORDER BY p.created_at DESC, p.id DESC
+                   LIMIT 1
+                )
+              WHERE user_id = ? AND date = ?`,
+            [req.user.id, row.date, req.user.id, row.date],
+          );
 
           res.json({ success: true });
         },

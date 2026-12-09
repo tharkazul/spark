@@ -36,6 +36,12 @@ r = pickPlanForActivity([], { rookaSport: "Strength", rawSport: "Soccer", name: 
 assert.deepStrictEqual(r, { plan: null, clubSport: "football" });
 r = pickPlanForActivity([{ sport: "Rest", description: "Rustdag" }], { rookaSport: "Run", rawSport: "Run", name: "Run" });
 assert.deepStrictEqual(r, { plan: null, clubSport: null });
+r = pickPlanForActivity(
+  [{ sport: "Run", description: "Easy Aerobic Run", details: "Keep it relaxed — with hockey on winter break, no need to overcook it." }],
+  { rookaSport: "Run", rawSport: "Run", name: "Amsterdam Running" },
+);
+assert.strictEqual(r.clubSport, null, "mentioning a club sport in details must not turn a regular run into a club session");
+assert.strictEqual(r.plan.description, "Easy Aerobic Run");
 ok("A finished activity finds its own plan entry and knows when it was a match");
 
 console.log("All club sport checks passed.");

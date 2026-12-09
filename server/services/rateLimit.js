@@ -45,6 +45,13 @@ const authLimits = {
     limiter({ windowMs: 15 * MINUTE, limit: 20, by: "ip", error: tooManyAttempts }),
     limiter({ windowMs: 15 * MINUTE, limit: 10, by: "identifier", error: tooManyAttempts }),
   ],
+  oauth: [
+    limiter({ windowMs: 15 * MINUTE, limit: 30, by: "ip", error: tooManyAttempts }),
+  ],
+  waitlist: [
+    limiter({ windowMs: 60 * MINUTE, limit: 5, by: "ip", error: tooManyAttempts }),
+    limiter({ windowMs: 60 * MINUTE, limit: 3, by: "identifier", error: tooManyAttempts }),
+  ],
 };
 
 // Catch-all for /api. Generous, since a gym or office can share one IP.

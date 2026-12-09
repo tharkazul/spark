@@ -2,6 +2,7 @@ const express = require('express');
 // Loaded up front: it also adds users.detail_level, which these prompts read.
 const coachingTopics = require("../services/coachingTopics");
 const { resolveCoachName, PLAIN_LANGUAGE_RULE } = require("../services/coachPersona");
+const chatReply = require("../services/chatReply");
 const router = express.Router();
 const db = require('../services/db');
 const fs = require('fs');
@@ -205,12 +206,15 @@ router.post("/api/chat/transcribe", authenticateToken, requireAiConsent, async (
   }
 
   db.get(
-    `SELECT language FROM users WHERE id = ?`,
+    `SELECT language, daily_token_usage, daily_token_limit, token_bonus, token_bonus_until, subscription_tier, rooka_start_date, created_at FROM users WHERE id = ?`,
     [req.user.id],
     async (err, user) => {
+      if (user && (user.daily_token_usage || 0) >= getEffectiveTokenLimit(user)) {
+        return res.status(429).json({ error: "Daily coach allowance reached." });
+      }
       const athleteLang = language || (user && user.language) || "en";
       try {
-        const text = await transcribeAudio(audioBase64, mimeType || "audio/m4a", athleteLang);
+        const text = await transcribeAudio(audioBase64, mimeType || "audio/m4a", athleteLang, req.user.id);
         return res.json({ text: text || "" });
       } catch (transcribeErr) {
         console.error("Transcription error in chat route:", transcribeErr);
@@ -221,7 +225,9 @@ router.post("/api/chat/transcribe", authenticateToken, requireAiConsent, async (
 });
 
 router.post("/api/chat", authenticateToken, requireAiConsent, async (req, res) => {
-  const { message, imagesBase64 } = req.body;
+  const { message, imagesBase64, replyTo } = req.body;
+  const sanitizedReplyTo = chatReply.normalizeReplyTo(replyTo);
+  const replyPayloadJson = chatReply.toPayloadJson(sanitizedReplyTo);
   const timing = { start: Date.now() }; // [ChatTiming] log line: where the reply time goes
   db.run(`UPDATE users SET chat_count = chat_count + 1 WHERE id = ?`, [
     req.user.id,
@@ -233,14 +239,14 @@ router.post("/api/chat", authenticateToken, requireAiConsent, async (req, res) =
   if (imagesBase64 && Array.isArray(imagesBase64)) {
     for (const b64 of imagesBase64) {
       try {
-        const matches = b64.match(
-          /^data:image\/([A-Za-z-+\/]+);base64,(.+)$/,
+        const matches = typeof b64 === "string" && b64.match(
+          /^data:image\/(jpeg|jpg|png|webp|heic|gif);base64,(.+)$/i,
         );
         if (matches && matches.length === 3) {
-          const ext = matches[1];
+          const ext = matches[1].toLowerCase() === "jpeg" ? "jpg" : matches[1].toLowerCase();
           const base64Data = matches[2];
           const fileName = `img_${req.user.id}_${crypto.randomUUID()}.${ext}`;
-          const dir = path.join(__dirname, "secure_uploads/chat_images");
+          const dir = path.join(__dirname, "../secure_uploads/chat_images");
           if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
           const savePath = path.join(dir, fileName);
           fs.writeFileSync(savePath, base64Data, "base64");
@@ -322,8 +328,8 @@ router.post("/api/chat", authenticateToken, requireAiConsent, async (req, res) =
         const isPaid = ["rooka_plus", "subscription", "premium", "admin"].includes(user.subscription_tier);
         const replyText = require("../services/i18n").t(user.language, isPaid ? "chat.tokenLimitPaid" : "chat.tokenLimit");
         return db.run(
-          `INSERT INTO chat_history (user_id, role, content) VALUES (?, 'user', ?)`,
-          [req.user.id, message],
+          `INSERT INTO chat_history (user_id, role, content, payload_json) VALUES (?, 'user', ?, ?)`,
+          [req.user.id, message, replyPayloadJson],
           (err) => {
             db.run(
               `INSERT INTO chat_history (user_id, role, content, mood) VALUES (?, 'coach', ?, 'default')`,
@@ -386,8 +392,8 @@ router.post("/api/chat", authenticateToken, requireAiConsent, async (req, res) =
           try {
             userMessageId = await new Promise((resolve, reject) => {
               db.run(
-                `INSERT INTO chat_history (user_id, role, content, image_path, timestamp) VALUES (?, 'user', ?, ?, datetime('now'))`,
-                [req.user.id, message, imagePathValue],
+                `INSERT INTO chat_history (user_id, role, content, image_path, payload_json, timestamp) VALUES (?, 'user', ?, ?, ?, datetime('now'))`,
+                [req.user.id, message, imagePathValue, replyPayloadJson],
                 function (err) {
                   if (err) return reject(err);
                   resolve(this.lastID);
@@ -674,8 +680,8 @@ router.post("/api/chat", authenticateToken, requireAiConsent, async (req, res) =
                                             }
 
                                             const historyQuery = userMessageId
-                                              ? `SELECT role, content FROM (SELECT * FROM chat_history WHERE user_id = ? AND id != ? ORDER BY id DESC LIMIT 24) ORDER BY id ASC`
-                                              : `SELECT role, content FROM (SELECT * FROM chat_history WHERE user_id = ? ORDER BY id DESC LIMIT 24) ORDER BY id ASC`;
+                                              ? `SELECT role, content, payload_json FROM (SELECT * FROM chat_history WHERE user_id = ? AND id != ? ORDER BY id DESC LIMIT 24) ORDER BY id ASC`
+                                              : `SELECT role, content, payload_json FROM (SELECT * FROM chat_history WHERE user_id = ? ORDER BY id DESC LIMIT 24) ORDER BY id ASC`;
                                             const historyParams = userMessageId
                                               ? [req.user.id, userMessageId]
                                               : [req.user.id];
@@ -712,6 +718,9 @@ router.post("/api/chat", authenticateToken, requireAiConsent, async (req, res) =
                                           row.role === "coach"
                                             ? "model"
                                             : "user";
+                                        const rowText = currentRole === "user"
+                                          ? chatReply.formatHistoryContent(row.content, row.payload_json)
+                                          : row.content;
 
                                         if (
                                           cleanHistory.length > 0 &&
@@ -721,11 +730,11 @@ router.post("/api/chat", authenticateToken, requireAiConsent, async (req, res) =
                                           cleanHistory[
                                             cleanHistory.length - 1
                                           ].parts[0].text +=
-                                            "\n\n" + row.content;
+                                            "\n\n" + rowText;
                                         } else {
                                           cleanHistory.push({
                                             role: currentRole,
-                                            parts: [{ text: row.content }],
+                                            parts: [{ text: rowText }],
                                           });
                                         }
                                       });
@@ -959,8 +968,9 @@ Current activity streak: ${gamification.streak} days. Bonus rooka points earned:
                                       const chatThinkingLevel =
                                         (isAdminTier && process.env.CHAT_THINKING_LEVEL_ADMIN) || process.env.CHAT_THINKING_LEVEL || null;
                                       timing.aiStart = Date.now();
+                                      const promptForLlm = chatReply.formatPromptWithReply(message, sanitizedReplyTo);
                                       let aiReply = await generateWithFallback(
-                                        message,
+                                        promptForLlm,
                                         systemPrompt,
                                         cleanHistory,
                                         base64DataArray,
@@ -1597,18 +1607,6 @@ Current activity streak: ${gamification.streak} days. Bonus rooka points earned:
                                         "slipping",
                                         "warning",
                                       ];
-                                      const hornyKeywords = [
-                                        "horny",
-                                        "sexy",
-                                        "flirt",
-                                        "desire",
-                                        "attractive",
-                                        "love",
-                                        "passion",
-                                        "lust",
-                                        "dream",
-                                        "hot",
-                                      ];
                                       // .some() acts as a giant OR statement across the whole array
                                       if (
                                         hypeKeywords.some((word) =>
@@ -1616,12 +1614,6 @@ Current activity streak: ${gamification.streak} days. Bonus rooka points earned:
                                         )
                                       ) {
                                         mood = "hype";
-                                      } else if (
-                                        hornyKeywords.some((word) =>
-                                          lowerReply.includes(word),
-                                        )
-                                      ) {
-                                        mood = "horny";
                                       } else if (
                                         disappointedKeywords.some((word) =>
                                           lowerReply.includes(word),
@@ -1637,8 +1629,8 @@ Current activity streak: ${gamification.streak} days. Bonus rooka points earned:
                                          try {
                                            await new Promise((resolve, reject) => {
                                              db.run(
-                                               `INSERT INTO chat_history (user_id, role, content, image_path, timestamp) VALUES (?, 'user', ?, ?, datetime('now'))`,
-                                               [req.user.id, message, imagePathValue],
+                                               `INSERT INTO chat_history (user_id, role, content, image_path, payload_json, timestamp) VALUES (?, 'user', ?, ?, ?, datetime('now'))`,
+                                               [req.user.id, message, imagePathValue, replyPayloadJson],
                                                function (err) {
                                                  if (err) return reject(err);
                                                  resolve(this.lastID);
@@ -1855,12 +1847,11 @@ Current activity streak: ${gamification.streak} days. Bonus rooka points earned:
                                         }
                                       } catch (err) {
                                       console.error("Chat parsing error:", err);
-                                      db.run("ROLLBACK", () => {
-                                        if (releaseTx) {
-                                          releaseTx();
-                                          releaseTx = null;
-                                        }
-                                      });
+                                      if (releaseTx) {
+                                        const txToRelease = releaseTx;
+                                        releaseTx = null;
+                                        db.run("ROLLBACK", () => txToRelease());
+                                      }
                                       res
                                         .status(500)
                                         .json({

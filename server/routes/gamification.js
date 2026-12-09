@@ -41,6 +41,7 @@ const {
   isQuestMet,
   completeQuest,
   canAccessQuests,
+  getEffectiveTokenLimit,
   QUESTS_ENABLED
 } = require('../services/utils');
 
@@ -121,7 +122,29 @@ router.post("/api/milestones", authenticateToken, async (req, res) => {
   });
 });
 
-router.post("/api/milestones/:id/artwork", authenticateToken, requireAiConsent, async (req, res) => {
+const { userLimits } = require("../services/rateLimit");
+
+router.post("/api/milestones/:id/artwork", authenticateToken, requireAiConsent, userLimits.racePlan, async (req, res) => {
+  const isPaidOrAdmin =
+    ["rooka_plus", "subscription", "premium", "admin"].includes(req.user.subscription_tier) ||
+    req.user.role === "admin";
+  if (!isPaidOrAdmin) {
+    return res.status(403).json({
+      error: "Milestone artwork requires rooka+.",
+      code: "UPGRADE_REQUIRED",
+    });
+  }
+
+  const userRow = await new Promise((resolve) =>
+    db.get(`SELECT daily_image_count, last_image_reset_date FROM users WHERE id = ?`, [req.user.id], (e, r) => resolve(e ? null : r)),
+  );
+  const todayStr = getAMSDateString();
+  const usedToday = userRow && userRow.last_image_reset_date === todayStr ? Number(userRow.daily_image_count) || 0 : 0;
+  const maxDailyImages = req.user.role === "admin" ? 10 : 3;
+  if (usedToday >= maxDailyImages) {
+    return res.status(429).json({ error: "Daily milestone artwork limit reached. Try again tomorrow." });
+  }
+
   const milestoneId = req.params.id;
   db.get(
     `SELECT * FROM milestones WHERE id = ? AND user_id = ?`,
@@ -134,7 +157,11 @@ router.post("/api/milestones/:id/artwork", authenticateToken, requireAiConsent, 
       try {
         const prompt = `Epic, inspiring, high-quality athletic event poster artwork for an endurance race milestone: "${milestone.name}". Target date: ${milestone.date}. Dramatic cinematic lighting, sleek modern graphic design badge, vibrant neon and metallic accents, athlete silhouette in motion, award-winning concept art, 8k resolution, motivational sports aesthetic`;
 
-        const { base64Data, mimeType } = await generateImage(prompt, { aspectRatio: "1:1" });
+        const { base64Data, mimeType } = await generateImage(prompt, { aspectRatio: "1:1", userId: req.user.id });
+        db.run(
+          `UPDATE users SET daily_image_count = ?, last_image_reset_date = ? WHERE id = ?`,
+          [usedToday + 1, todayStr, req.user.id],
+        );
         const ext = mimeType.includes("png") ? "png" : "jpg";
         const fileName = `milestone_${req.user.id}_${milestoneId}_${Date.now()}.${ext}`;
         const dir = path.join(__dirname, "../public/uploads/milestones");
@@ -508,8 +535,19 @@ router.post(
   "/api/gamification/generate_title",
   authenticateToken,
   requireAiConsent,
+  userLimits.racePlan,
   async (req, res) => {
     const userId = req.user.id;
+    const budgetRow = await new Promise((resolve) =>
+      db.get(
+        `SELECT daily_token_usage, daily_token_limit, token_bonus, token_bonus_until, subscription_tier, rooka_start_date, created_at FROM users WHERE id = ?`,
+        [userId],
+        (e, r) => resolve(e ? null : r),
+      ),
+    );
+    if (budgetRow && (budgetRow.daily_token_usage || 0) >= getEffectiveTokenLimit(budgetRow)) {
+      return res.status(429).json({ error: "Daily AI allowance reached. Try again tomorrow." });
+    }
 
     db.all(
       `SELECT name, sport_type, distance_km, moving_time_min, rooka_score, start_date FROM activities WHERE user_id = ? ORDER BY start_date DESC LIMIT 10`,
@@ -543,7 +581,7 @@ router.post(
             null,
             null,
             userId,
-            "common",
+            "personal",
             true,
             { language: req.user.language }
           );
@@ -568,9 +606,12 @@ router.post(
                   // Enforce maximum 5 titles: delete oldest unequipped titles if > 5
                   await enforceMaxUserTitles(userId, 5);
 
-                  // Also award 50 bonus points for a new title (only if not already awarded)
+                  // Award 50 bonus points for a new title at most once per day so points cannot be farmed.
                   db.get(
-                    `SELECT id FROM bonus_points WHERE user_id = ? AND reason = ? LIMIT 1`,
+                    `SELECT id FROM bonus_points
+                      WHERE user_id = ?
+                        AND (reason = ? OR (reason LIKE 'Earned Title:%' AND substr(created_at, 1, 10) = substr(CURRENT_TIMESTAMP, 1, 10)))
+                      LIMIT 1`,
                     [userId, `Earned Title: ${titleData.title}`],
                     (errBP, existingBP) => {
                       if (!existingBP) {

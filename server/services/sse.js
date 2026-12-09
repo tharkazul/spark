@@ -1,6 +1,19 @@
 const { WebSocketServer } = require("ws");
 const jwt = require("jsonwebtoken");
 const url = require("url");
+const db = require("./db");
+
+function verifyActiveSocketUser(token, callback) {
+  jwt.verify(token, process.env.JWT_SECRET, (err, decoded) => {
+    if (err || !decoded?.id) return callback(err || new Error("Invalid token"), null);
+    db.get(`SELECT id, deleted_at FROM users WHERE id = ?`, [decoded.id], (dbErr, row) => {
+      if (dbErr || !row || row.deleted_at) {
+        return callback(dbErr || new Error("Account inactive"), null);
+      }
+      callback(null, row.id);
+    });
+  });
+}
 
 const sseClients = new Map();
 const wsClients = new Map();
@@ -47,7 +60,7 @@ function sendSSEEvent(userId, eventName, data) {
 }
 
 function initWebSocketServer(httpServer) {
-  const wss = new WebSocketServer({ server: httpServer });
+  const wss = new WebSocketServer({ server: httpServer, maxPayload: 1024 * 1024 });
 
   wss.on("connection", (ws, req) => {
     let authenticatedUserId = null;
@@ -57,10 +70,10 @@ function initWebSocketServer(httpServer) {
       const parsedUrl = url.parse(req.url, true);
       const queryToken = parsedUrl.query?.token;
       if (queryToken && queryToken !== "null") {
-        jwt.verify(queryToken, process.env.JWT_SECRET, (err, decoded) => {
-          if (!err && decoded?.id) {
-            registerUserSocket(decoded.id, ws);
-            authenticatedUserId = decoded.id;
+        verifyActiveSocketUser(queryToken, (err, userId) => {
+          if (!err && userId && ws.readyState === ws.OPEN) {
+            registerUserSocket(userId, ws);
+            authenticatedUserId = userId;
           }
         });
       }
@@ -79,15 +92,15 @@ function initWebSocketServer(httpServer) {
       try {
         const message = JSON.parse(rawMessage.toString());
         if (message.type === "auth" && message.token && message.token !== "null") {
-          jwt.verify(message.token, process.env.JWT_SECRET, { ignoreExpiration: true }, (err, decoded) => {
-            if (!err && decoded?.id) {
-              if (authenticatedUserId && authenticatedUserId !== decoded.id) {
+          verifyActiveSocketUser(message.token, (err, userId) => {
+            if (!err && userId) {
+              if (authenticatedUserId && authenticatedUserId !== userId) {
                 unregisterUserSocket(authenticatedUserId, ws);
               }
-              authenticatedUserId = decoded.id;
-              registerUserSocket(decoded.id, ws);
+              authenticatedUserId = userId;
+              registerUserSocket(userId, ws);
               try {
-                ws.send(JSON.stringify({ type: "authenticated", success: true, userId: decoded.id }));
+                ws.send(JSON.stringify({ type: "authenticated", success: true, userId }));
               } catch (_) {}
             } else {
               try {

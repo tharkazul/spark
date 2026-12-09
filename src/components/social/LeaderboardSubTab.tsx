@@ -6,6 +6,8 @@ import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 
 import { useTheme } from '@/hooks/use-theme';
+import { PAYWALL_RESULT } from 'react-native-purchases-ui';
+import { useSubscription } from '../../context/SubscriptionStore';
 import { useUser } from '../../context/UserStore';
 import { useLanguage } from '../../context/LanguageContext';
 import { socialApi } from '../../services/apiServices';
@@ -29,6 +31,7 @@ export interface LeaderboardSubTabProps {
   questLeaderboard?: LeaderboardEntry[];
   hasAccess?: boolean;
   onOpenAthleteProfile?: (userId: number | string) => void;
+  onOpenAddFriends?: () => void;
   showSwitcher?: boolean;
 }
 
@@ -40,10 +43,12 @@ export const LeaderboardSubTab: React.FC<LeaderboardSubTabProps> = ({
   questLeaderboard: controlledQuests,
   hasAccess: controlledHasAccess,
   onOpenAthleteProfile,
+  onOpenAddFriends,
   showSwitcher = true,
 }) => {
   const theme = useTheme();
   const { user } = useUser();
+  const { isSubscribed, presentPaywall } = useSubscription();
   const { language, t } = useLanguage();
   const router = useRouter();
   const reducedMotion = useReducedMotion();
@@ -55,7 +60,9 @@ export const LeaderboardSubTab: React.FC<LeaderboardSubTabProps> = ({
 
   const isControlled = type !== undefined;
   const currentType = type ?? internalActiveTab;
-  const hasAccess = controlledHasAccess !== undefined ? controlledHasAccess : canAccessLeaderboard(user?.subscription_tier);
+  const hasAccess =
+    (controlledHasAccess !== undefined ? controlledHasAccess : canAccessLeaderboard(user?.subscription_tier, isSubscribed)) ||
+    isSubscribed;
   const loading = controlledLoading !== undefined ? controlledLoading : internalLoading;
   const rookaLeaderboard = controlledRooka ?? internalRookaLeaderboard;
   const questLeaderboard = controlledQuests ?? internalQuestLeaderboard;
@@ -115,7 +122,13 @@ export const LeaderboardSubTab: React.FC<LeaderboardSubTabProps> = ({
           size="md"
           label={t('account.upgradeToRookaPlus')}
           className="mt-5"
-          onPress={() => router.navigate({ pathname: '/profile', params: { subtab: 'account' } })}
+          onPress={async () => {
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+            const res = await presentPaywall('other');
+            if (res === PAYWALL_RESULT.NOT_PRESENTED || res === PAYWALL_RESULT.ERROR) {
+              router.navigate({ pathname: '/(tabs)/profile', params: { subtab: 'profile' } });
+            }
+          }}
         />
       </Card>
     );
@@ -442,7 +455,13 @@ export const LeaderboardSubTab: React.FC<LeaderboardSubTabProps> = ({
                 size="md"
                 label={t('social.findAthletes')}
                 className="mt-3.5"
-                onPress={() => router.navigate({ pathname: '/profile', params: { subtab: 'connections' } })}
+                onPress={() => {
+                  if (onOpenAddFriends) {
+                    onOpenAddFriends();
+                  } else {
+                    router.navigate('/(tabs)/social');
+                  }
+                }}
               />
             </Card>
           )}

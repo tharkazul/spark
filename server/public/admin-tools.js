@@ -164,6 +164,7 @@ function exportUsersCsv() {
         ['strava', (u) => yes(u.strava_connected)],
         ['garmin', (u) => yes(u.garmin_connected)],
         ['suunto', (u) => yes(u.suunto_connected)],
+        ['trainerday', (u) => yes(u.trainerday_connected)],
         ['apple_health', (u) => yes(u.apple_health_connected)],
         ['apple_watch', (u) => yes(u.apple_watch_connected)],
     ];
@@ -538,7 +539,7 @@ function renderCosts() {
     const allCost = tokenCost(d.totals);
     const unattributed = Math.max(0, allCost - athleteCost);
     const count = (tiers) => d.tierCounts.filter((t) => tiers.includes(t.tier)).reduce((s, t) => s + t.users, 0);
-    const payingCount = count(PAYING);
+    const payingCount = typeof d.paidSubscriberCount === 'number' ? d.paidSubscriberCount : count(PAYING);
     const freeCount = count(['free']);
     const payingCost = sum(real.filter((r) => PAYING.includes(r.subscription_tier)));
     const freeCost = sum(real.filter((r) => r.subscription_tier === 'free'));

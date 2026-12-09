@@ -30,9 +30,10 @@ backups/
 
 expo-env.d.ts
 
-# Athlete uploads (chat, physique, feedback photos)
+# Athlete uploads (chat, physique, feedback, profile, coach, milestone photos)
 server/secure_uploads/
 server/routes/secure_uploads/
+server/public/uploads/
 
 # large video files
 *.mp4

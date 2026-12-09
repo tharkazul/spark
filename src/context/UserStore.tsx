@@ -13,7 +13,10 @@ import {
   planStorage,
   activityStorage,
   gamificationStorage,
+  niggleStorage,
+  nutritionStorage,
 } from '../services/storage';
+import { offlineSync } from '../services/offlineSync';
 import { unregisterPushNotificationsAsync } from '../services/notificationService';
 import { wsService } from '../services/websocket';
 import { realtimeEngine } from '../realtime/realtimeEngine';
@@ -179,6 +182,7 @@ export const UserStore: React.FC<{ children: ReactNode }> = ({ children }) => {
     const currentUserId = user?.id;
     wsService.disconnect();
     setAuthToken(null);
+    await offlineSync.clearQueue();
     await tokenStorage.removeToken();
     await profileStorage.removeProfile();
     if (chatStorage.clearChatHistory) await chatStorage.clearChatHistory(currentUserId);
@@ -187,6 +191,8 @@ export const UserStore: React.FC<{ children: ReactNode }> = ({ children }) => {
     if (planStorage.clearPlan) await planStorage.clearPlan(currentUserId);
     if (activityStorage.clearActivities) await activityStorage.clearActivities(currentUserId);
     if (gamificationStorage.clearGamification) await gamificationStorage.clearGamification(currentUserId);
+    if ((niggleStorage as any)?.clearNiggles) await (niggleStorage as any).clearNiggles(currentUserId);
+    if ((nutritionStorage as any)?.clearNutrition) await (nutritionStorage as any).clearNutrition(currentUserId);
     setUser(null);
     setIsAuthenticated(false);
     setError(typeof reason === 'string' ? reason : null);

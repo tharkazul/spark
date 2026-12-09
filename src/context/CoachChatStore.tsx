@@ -6,7 +6,7 @@ import { chatApi, planApi, socialApi } from '../services/apiServices';
 import { clearBadgeCountAsync, setBadgeCountAsync, setNotificationChatActive } from '../services/notificationService';
 import { chatReadStorage, chatStorage } from '../services/storage';
 import { wsService } from '../services/websocket';
-import { ChatMessage, CreatedWorkoutPayload, ProposedWorkoutItem, TokenUsage } from '../types/chat';
+import { ChatMessage, CreatedWorkoutPayload, ProposedWorkoutItem, ReplyReference, TokenUsage } from '../types/chat';
 import { useActivities } from './ActivityStore';
 import { useHealth } from './HealthStore';
 import { usePhysique } from './PhysiqueStore';
@@ -26,7 +26,7 @@ interface CoachChatContextType {
   setChatActive: (active: boolean) => void;
   markAsRead: () => Promise<void>;
   refreshMessages: () => Promise<void>;
-  sendMessage: (text: string, imagesBase64?: string[]) => Promise<void>;
+  sendMessage: (text: string, imagesBase64?: string[], replyTo?: ReplyReference) => Promise<void>;
   resendMessage: (messageId: string | number) => Promise<void>;
   clearHistory: () => Promise<void>;
   acceptProposal: (messageId: string | number, plan: ProposedWorkoutItem[]) => Promise<void>;
@@ -586,7 +586,7 @@ export const CoachChatStore: React.FC<{ children: ReactNode }> = ({ children }) 
     return () => sub.remove();
   }, [isAuthenticated, user?.id, markAsRead, refreshMessages, refreshUser]);
 
-  const sendMessage = async (text: string, imagesBase64?: string[]) => {
+  const sendMessage = async (text: string, imagesBase64?: string[], replyTo?: ReplyReference) => {
     if (!text.trim() && (!imagesBase64 || imagesBase64.length === 0)) return;
     // Nothing reaches the AI coach until the athlete has allowed it. Every
     // shortcut that messages the coach (Adapt, niggle reports, benchmarks)
@@ -603,6 +603,7 @@ export const CoachChatStore: React.FC<{ children: ReactNode }> = ({ children }) 
       role: 'user',
       timestamp: new Date().toISOString(),
       images: imagesBase64,
+      ...(replyTo ? { payload_json: { type: 'reply', replyTo } } : {}),
     };
 
     setMessages((prev) => [...prev, userMsg]);
@@ -610,7 +611,7 @@ export const CoachChatStore: React.FC<{ children: ReactNode }> = ({ children }) 
 
     try {
       const requestStart = Date.now();
-      const res = await chatApi.sendMessage(text, imagesBase64);
+      const res = await chatApi.sendMessage(text, imagesBase64, replyTo);
       if (res && (res.replies || res.reply)) {
         const rawReplies: string[] = res.replies && res.replies.length > 0
           ? res.replies
@@ -750,7 +751,9 @@ export const CoachChatStore: React.FC<{ children: ReactNode }> = ({ children }) 
       return prev.slice(0, idx);
     });
 
-    await sendMessage(msgToResend.content, msgToResend.images);
+    const existingReplyTo =
+      msgToResend.payload_json?.type === 'reply' ? msgToResend.payload_json.replyTo : undefined;
+    await sendMessage(msgToResend.content, msgToResend.images, existingReplyTo);
   };
 
   const clearHistory = async () => {

@@ -488,6 +488,8 @@ router.post('/finalize', authenticateToken, async (req, res) => {
     const existing = await new Promise((resolve) =>
       db.get(
         `SELECT u.onboarding_completed,
+                u.subscription_tier,
+                u.daily_token_limit,
                 (SELECT COUNT(*) FROM micro_plan WHERE user_id = u.id) AS plan_count
            FROM users u WHERE u.id = ?`,
         [userId],
@@ -542,21 +544,27 @@ router.post('/finalize', authenticateToken, async (req, res) => {
 
     const selectedLang = language || 'en';
 
-    const isRookaPlus = req.body.subscriptionTier === 'rooka_plus' || req.body.subscription_tier === 'rooka_plus';
-    const subTier = isRookaPlus ? 'rooka_plus' : 'free';
-    const tokenLimit = isRookaPlus ? 50000 : 5000;
+    // Never trust a subscription tier from the client request body: upgrades come
+    // exclusively from verified RevenueCat entitlements/webhooks or admin grants,
+    // and returning rooka+ / admin athletes must keep their existing tier & quota.
+    const currentTier = (existing && existing.subscription_tier) || 'free';
+    const isPaidOrAdmin = ['rooka_plus', 'subscription', 'premium', 'admin'].includes(currentTier);
+    const subTier = currentTier;
+    const defaultTierLimit = currentTier === 'admin' ? 500000 : currentTier === 'premium' ? 100000 : isPaidOrAdmin ? 50000 : 5000;
+    const tokenLimit = isPaidOrAdmin
+      ? Math.max(Number(existing && existing.daily_token_limit) || 0, defaultTierLimit)
+      : Math.max(Number(existing && existing.daily_token_limit) || 0, 5000);
 
-    // 1. Update user profile & mark onboarding completed (with fallback if column missing)
+    // 1. Update user profile & mark onboarding completed (preserving verified tier & limit)
     await new Promise((resolve) => {
       db.run(
-        `UPDATE users SET coach_tone = ?, athlete_context = ?, training_availability = ?, gender = ?, language = ?, onboarding_completed = 1, subscription_tier = ?, daily_token_limit = ? WHERE id = ?`,
+        `UPDATE users SET coach_tone = ?, athlete_context = ?, training_availability = ?, gender = ?, language = ?, onboarding_completed = 1, daily_token_limit = ? WHERE id = ?`,
         [
           coachTone || 'Empathetic but demanding elite endurance coach.',
           resolvedAthleteContext,
           typeof resolvedAvailability === 'object' ? JSON.stringify(resolvedAvailability) : resolvedAvailability,
           gender || 'Prefer not to say',
           selectedLang,
-          subTier,
           tokenLimit,
           userId
         ],
@@ -564,14 +572,13 @@ router.post('/finalize', authenticateToken, async (req, res) => {
           if (err) {
             console.warn('onboarding_completed update fallback:', err.message);
             db.run(
-              `UPDATE users SET coach_tone = ?, athlete_context = ?, training_availability = ?, gender = ?, language = ?, subscription_tier = ?, daily_token_limit = ? WHERE id = ?`,
+              `UPDATE users SET coach_tone = ?, athlete_context = ?, training_availability = ?, gender = ?, language = ?, daily_token_limit = ? WHERE id = ?`,
               [
                 coachTone || 'Empathetic but demanding elite endurance coach.',
                 resolvedAthleteContext,
                 typeof resolvedAvailability === 'object' ? JSON.stringify(resolvedAvailability) : resolvedAvailability,
                 gender || 'Prefer not to say',
                 selectedLang,
-                subTier,
                 tokenLimit,
                 userId
               ],

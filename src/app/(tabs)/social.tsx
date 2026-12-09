@@ -24,6 +24,7 @@ import { AddFriendsModal } from '../../components/social/AddFriendsModal';
 import { useTabBar } from '../../context/TabBarContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useUser } from '../../context/UserStore';
+import { useSubscription } from '../../context/SubscriptionStore';
 import { canAccessLeaderboard } from '../../utils/permissions';
 import { socialApi } from '../../services/apiServices';
 import { LeaderboardEntry } from '../../types/social';
@@ -55,7 +56,8 @@ export default function SocialScreen() {
   const scrollX = useRef(new Animated.Value(0)).current;
 
   // Leaderboard data
-  const hasLeaderboardAccess = canAccessLeaderboard(user?.subscription_tier);
+  const { isSubscribed } = useSubscription();
+  const hasLeaderboardAccess = canAccessLeaderboard(user?.subscription_tier, isSubscribed);
   const [leaderboardLoading, setLeaderboardLoading] = useState<boolean>(true);
   const [rookaLeaderboard, setRookaLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [questLeaderboard, setQuestLeaderboard] = useState<LeaderboardEntry[]>([]);
@@ -243,6 +245,10 @@ export default function SocialScreen() {
               questLeaderboard={questLeaderboard}
               hasAccess={hasLeaderboardAccess}
               onOpenAthleteProfile={handleOpenAthleteProfile}
+              onOpenAddFriends={() => {
+                Haptics.selectionAsync();
+                setAddFriendsModalVisible(true);
+              }}
               showSwitcher={true}
             />
           </ScrollView>

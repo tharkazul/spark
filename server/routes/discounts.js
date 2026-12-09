@@ -228,7 +228,14 @@ router.post("/api/discounts/apply", authenticateToken, async (req, res) => {
   const raw = pricing.normalizeCode(req.body && req.body.code);
   if (!raw) return res.status(400).json({ error: "Missing code" });
 
+  // Serialize check + ledger insert so two concurrent requests cannot both claim
+  // the last slot on a one_time/limited code or chain two free-access periods.
+  let releaseApplyLock = null;
   try {
+    if (typeof db.beginSerializedTransaction === "function") {
+      releaseApplyLock = await db.beginSerializedTransaction("discount_apply");
+      await run("COMMIT").catch(() => {});
+    }
     const check = await checkCode(raw, userId, req);
     if (!check.ok) {
       return res.status(check.reason === "not_found" ? 404 : 409).json({
@@ -248,6 +255,8 @@ router.post("/api/discounts/apply", authenticateToken, async (req, res) => {
   } catch (err) {
     console.error("Discount apply failed:", err.message);
     if (!res.headersSent) res.status(500).json({ error: "Failed to apply code" });
+  } finally {
+    if (releaseApplyLock) releaseApplyLock();
   }
 });
 

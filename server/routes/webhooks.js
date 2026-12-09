@@ -3,6 +3,7 @@ const router = express.Router();
 const crypto = require('crypto');
 const db = require('../services/db');
 const { upgradeToRookaPlus, downgradeToFree } = require('../services/subscriptionTier');
+const revenuecat = require('../services/revenuecat');
 
 // Each RevenueCat event id is stored once, so retried deliveries are skipped.
 db.run(
@@ -80,20 +81,52 @@ router.post('/revenuecat', async (req, res) => {
     const appUserId = event.app_user_id;
     const type = event.type;
 
+    if (type === 'TRANSFER') {
+      const toIds = Array.isArray(event.transferred_to) ? event.transferred_to : [];
+      const fromIds = Array.isArray(event.transferred_from) ? event.transferred_from : [];
+      try {
+        for (const id of toIds) {
+          if (!id) continue;
+          const active = revenuecat.isConfigured() ? await revenuecat.hasActiveRookaEntitlement(id) : true;
+          if (active) await upgradeToRookaPlus(id);
+        }
+        for (const id of fromIds) {
+          if (!id || toIds.includes(id)) continue;
+          const active = revenuecat.isConfigured() ? await revenuecat.hasActiveRookaEntitlement(id) : false;
+          if (!active) await downgradeToFree(id);
+        }
+      } catch (transferErr) {
+        await new Promise((r) => db.run(`DELETE FROM revenuecat_events WHERE event_id = ?`, [String(event.id)], () => r()));
+        throw transferErr;
+      }
+      return res.json({ received: true });
+    }
+
     if (!appUserId) {
       return res.status(400).json({ error: 'Missing app_user_id' });
     }
 
     console.log(`[RevenueCat Webhook] Received ${type} for user ID ${appUserId}`);
 
-    if (type === 'INITIAL_PURCHASE' || type === 'RENEWAL' || type === 'UNCANCELLATION') {
-      upgradeToRookaPlus(appUserId)
-        .then(() => console.log(`[RevenueCat Webhook] User ${appUserId} upgraded to rooka_plus.`))
-        .catch((err) => console.error(`[RevenueCat Webhook] Error upgrading user ${appUserId}:`, err));
-    } else if (type === 'EXPIRATION') {
-      downgradeToFree(appUserId)
-        .then(() => console.log(`[RevenueCat Webhook] User ${appUserId} downgraded to free.`))
-        .catch((err) => console.error(`[RevenueCat Webhook] Error downgrading user ${appUserId}:`, err));
+    try {
+      if (type === 'INITIAL_PURCHASE' || type === 'RENEWAL' || type === 'UNCANCELLATION') {
+        await upgradeToRookaPlus(appUserId);
+        console.log(`[RevenueCat Webhook] User ${appUserId} upgraded to rooka_plus.`);
+      } else if (type === 'EXPIRATION') {
+        let stillActive = false;
+        if (revenuecat.isConfigured()) {
+          stillActive = await revenuecat.hasActiveRookaEntitlement(appUserId);
+        }
+        if (!stillActive) {
+          await downgradeToFree(appUserId);
+          console.log(`[RevenueCat Webhook] User ${appUserId} downgraded to free.`);
+        } else {
+          console.log(`[RevenueCat Webhook] User ${appUserId} still holds an active entitlement; keeping rooka_plus.`);
+        }
+      }
+    } catch (tierErr) {
+      await new Promise((r) => db.run(`DELETE FROM revenuecat_events WHERE event_id = ?`, [String(event.id)], () => r()));
+      throw tierErr;
     }
 
     res.json({ received: true });

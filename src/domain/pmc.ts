@@ -178,7 +178,7 @@ export function calculatePMC(
       isFuture: false,
     });
 
-    curDate.setDate(curDate.getDate() + 1);
+    curDate.setUTCDate(curDate.getUTCDate() + 1);
   }
 
   const currentCtl = history.length > 0 ? history[history.length - 1].ctl : 0;
@@ -223,7 +223,9 @@ export function calculatePMC(
 
     const rampRateWeekly = ((currentCtl - ctl14) / 14) * 7;
     const projectedCtl = currentCtl + rampRateWeekly * (daysOut / 7);
-    const progressPercent = Math.min(100, Math.max(0, (currentCtl / mainRace.target_ctl) * 100));
+    const progressPercent = mainRace.target_ctl > 0
+      ? Math.min(100, Math.max(0, (currentCtl / mainRace.target_ctl) * 100))
+      : 0;
 
     let statusText = '';
     let statusType: 'success' | 'warning' | 'accent' | 'ready' = 'accent';
@@ -252,7 +254,7 @@ export function calculatePMC(
 
     // Project future timeline up to 7 days past main race
     const endDate = new Date(raceDate);
-    endDate.setDate(endDate.getDate() + 7);
+    endDate.setUTCDate(endDate.getUTCDate() + 7);
 
     const controlPoints = [
       { date: new Date(todayStr), ctl: currentCtl },
@@ -260,7 +262,7 @@ export function calculatePMC(
     ].sort((a, b) => a.date.getTime() - b.date.getTime());
 
     let projDate = new Date(todayDate);
-    projDate.setDate(projDate.getDate() + 1);
+    projDate.setUTCDate(projDate.getUTCDate() + 1);
 
     let ctrlIdx = 0;
     while (projDate <= endDate) {
@@ -289,7 +291,7 @@ export function calculatePMC(
         isFuture: true,
       });
 
-      projDate.setDate(projDate.getDate() + 1);
+      projDate.setUTCDate(projDate.getUTCDate() + 1);
     }
   }
 

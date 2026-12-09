@@ -109,9 +109,9 @@ router.post("/api/notifications/register-push-token", authenticateToken, (req, r
   if (!pushToken) return res.status(400).json({ error: "Missing pushToken" });
 
   db.run(
-    `INSERT INTO push_tokens (user_id, push_token, platform) VALUES (?, ?, ?)
-     ON CONFLICT(push_token) DO UPDATE SET user_id = excluded.user_id, platform = excluded.platform`,
-    [req.user.id, pushToken, platform || 'expo'],
+    `INSERT INTO push_tokens (user_id, token, device_type) VALUES (?, ?, ?)
+     ON CONFLICT(token) DO UPDATE SET user_id = excluded.user_id, device_type = excluded.device_type, updated_at = CURRENT_TIMESTAMP`,
+    [req.user.id, pushToken, platform || 'ios'],
     function (err) {
       if (err) {
         console.error("Push token save error:", err);
@@ -574,7 +574,7 @@ router.post("/api/user/settings/language", authenticateToken, (req, res) => {
 
 router.post('/api/track-spark-plus-click', authenticateToken, (req, res) => {
     db.run(
-        `UPDATE users SET spark_plus_clicks = COALESCE(spark_plus_clicks, 0) + 1 WHERE id = ?`,
+        `UPDATE users SET rooka_plus_clicks = COALESCE(rooka_plus_clicks, 0) + 1 WHERE id = ?`,
         [req.user.id],
         function(err) {
             if (err) return res.status(500).json({ error: 'Database error' });

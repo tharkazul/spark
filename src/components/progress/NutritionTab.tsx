@@ -10,7 +10,10 @@ import { NutritionProtocol } from '../../types/physique';
 import { NutritionProtocolCard } from '../dashboard/NutritionProtocolCard';
 
 import { useRouter } from 'expo-router';
+import { PAYWALL_RESULT } from 'react-native-purchases-ui';
+import { useSubscription } from '../../context/SubscriptionStore';
 import { useUser } from '../../context/UserStore';
+import { hasSubscriptionTier } from '../../utils/permissions';
 
 interface TimingCardItem {
   phase: string;
@@ -247,26 +250,8 @@ const NutritionTabComponent: React.FC = () => {
   const { nutrition } = usePhysique();
   const { plan } = usePlan();
   const { user } = useUser();
+  const { isSubscribed, presentPaywall } = useSubscription();
   const router = useRouter();
-
-  if (user?.subscription_tier === 'free') {
-    return (
-      <View className="bg-theme-card border border-theme-border rounded-card p-6 items-center justify-center mt-4">
-        <Ionicons name="lock-closed-outline" size={48} color={theme.tint} />
-        <Text className="text-lg font-extrabold text-theme-text mt-4 text-center">{t('progress.nutritionLocked')}</Text>
-        <Text className="text-sm text-theme-muted mt-2 text-center leading-relaxed font-rajdhani">
-          {t('progress.nutritionLockedSub')}
-        </Text>
-        <TouchableOpacity
-          onPress={() => router.navigate({ pathname: '/profile', params: { subtab: 'account' } })}
-          className="bg-theme-accent-strong px-6 py-3.5 rounded-button w-full mt-6 items-center justify-center"
-          activeOpacity={0.8}
-        >
-          <Text className="text-white font-black text-center font-rajdhani text-base">{t('account.upgradeToRookaPlus')}</Text>
-        </TouchableOpacity>
-      </View>
-    );
-  }
 
   const todayWorkouts = React.useMemo(() => {
     const now = new Date();
@@ -283,6 +268,32 @@ const NutritionTabComponent: React.FC = () => {
   const fuelingItems = React.useMemo(() => {
     return resolveFuelingItems(nutrition, todayWorkouts, theme.tint);
   }, [nutrition, todayWorkouts, theme.tint]);
+
+  const hasAccess = hasSubscriptionTier(user?.subscription_tier) || isSubscribed;
+
+  if (!hasAccess) {
+    return (
+      <View className="bg-theme-card border border-theme-border rounded-card p-6 items-center justify-center mt-4">
+        <Ionicons name="lock-closed-outline" size={48} color={theme.tint} />
+        <Text className="text-lg font-extrabold text-theme-text mt-4 text-center">{t('progress.nutritionLocked')}</Text>
+        <Text className="text-sm text-theme-muted mt-2 text-center leading-relaxed font-rajdhani">
+          {t('progress.nutritionLockedSub')}
+        </Text>
+        <TouchableOpacity
+          onPress={async () => {
+            const res = await presentPaywall('other');
+            if (res === PAYWALL_RESULT.NOT_PRESENTED || res === PAYWALL_RESULT.ERROR) {
+              router.navigate({ pathname: '/(tabs)/profile', params: { subtab: 'profile' } });
+            }
+          }}
+          className="bg-theme-accent-strong px-6 py-3.5 rounded-button w-full mt-6 items-center justify-center"
+          activeOpacity={0.8}
+        >
+          <Text className="text-white font-black text-center font-rajdhani text-base">{t('account.upgradeToRookaPlus')}</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
 
   return (
     <View className="gap-y-4">

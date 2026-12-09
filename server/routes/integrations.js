@@ -48,14 +48,19 @@ router.get("/webhook/strava", (req, res) => {
   if (mode && token) {
     if (mode === "subscribe" && token === VERIFY_TOKEN) {
       console.log("✅ Strava Webhook Verified!");
-      res.json({ "hub.challenge": challenge });
-    } else {
-      res.sendStatus(403);
+      return res.json({ "hub.challenge": challenge });
     }
+    return res.sendStatus(403);
   }
+  return res.sendStatus(400);
 });
 
 router.post("/webhook/strava", (req, res) => {
+  const expectedSubId = process.env.STRAVA_SUBSCRIPTION_ID;
+  if (expectedSubId && String(req.body?.subscription_id || "") !== String(expectedSubId)) {
+    console.warn(`[Strava Webhook] Rejected unexpected subscription_id: ${req.body?.subscription_id}`);
+    return res.sendStatus(403);
+  }
   console.log(
     "📥 STRAVA WEBHOOK INCOMING PAYLOAD:",
     JSON.stringify(req.body, null, 2),

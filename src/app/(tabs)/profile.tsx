@@ -68,7 +68,7 @@ export default function ProfileScreen() {
   useFocusEffect(
     useCallback(() => {
       const rawSubtab = params.subtab;
-      const targetSubtab = rawSubtab === 'goals' ? 'training' : rawSubtab;
+      const targetSubtab = rawSubtab === 'goals' ? 'training' : rawSubtab === 'account' ? 'profile' : rawSubtab;
       if (targetSubtab && TABS.includes(targetSubtab as ProfileSubTab)) {
         const targetTab = targetSubtab as ProfileSubTab;
         const index = TABS.indexOf(targetTab);

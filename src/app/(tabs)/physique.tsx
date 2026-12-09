@@ -15,6 +15,7 @@ import {
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import { useNavigation } from 'expo-router/react-navigation';
 
 import { GoalSubTab } from '../../components/goal/GoalSubTab';
 import { FitnessSubTab } from '../../components/progress/FitnessSubTab';
@@ -137,6 +138,14 @@ export default function ProgressScreen() {
 
   const [isNutritionModalOpen, setIsNutritionModalOpen] = useState(false);
   const [isPagerLocked, setIsPagerLocked] = useState(false);
+  const navigation = useNavigation();
+  const lockPagers = useCallback(
+    (locked: boolean) => {
+      setIsPagerLocked(locked);
+      navigation.setOptions({ swipeEnabled: !locked } as any);
+    },
+    [navigation]
+  );
 
   const handleOpenActivity = (id: string | number) => {
     Haptics.selectionAsync();
@@ -174,7 +183,7 @@ export default function ProgressScreen() {
       </View>
 
       {/* SWIPABLE HORIZONTAL PAGER VIEW */}
-      <PagerLockContext.Provider value={setIsPagerLocked}>
+      <PagerLockContext.Provider value={lockPagers}>
       <Animated.ScrollView
         ref={horizontalScrollViewRef}
         horizontal

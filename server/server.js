@@ -16,6 +16,16 @@ const server = http.createServer(app);
 app.set("trust proxy", "loopback");
 
 app.use(cors());
+app.use((req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  if (req.path === "/admin" || req.path === "/admin.html" || req.path.startsWith("/api/admin")) {
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Content-Security-Policy", "frame-ancestors 'none'; object-src 'none'; base-uri 'self'");
+  }
+  next();
+});
 // Chat, voice transcription and feedback carry base64 images/audio in the JSON
 // body; everything else is small, so the global limit stays tight.
 app.post(["/api/chat", "/api/chat/transcribe", "/api/feedback"], bodyParser.json({ limit: "25mb" }));

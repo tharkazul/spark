@@ -388,10 +388,10 @@ export const healthApi = {
 
 export const chatApi = {
   getHistory: () => apiClient<ChatMessage[] | { history: ChatMessage[]; tokenUsage?: TokenUsage }>('/api/chat/history'),
-  sendMessage: (message: string, imagesBase64?: string[]) =>
+  sendMessage: (message: string, imagesBase64?: string[], replyTo?: { id?: string | number; role: 'user' | 'coach' | 'assistant'; content: string }) =>
     apiClient<{ reply: string; replies?: string[]; mood?: string; planUpdated?: boolean; workouts?: any[]; tokenUsage?: TokenUsage }>('/api/chat', {
       method: 'POST',
-      body: JSON.stringify({ message, imagesBase64 }),
+      body: JSON.stringify({ message, imagesBase64, ...(replyTo ? { replyTo } : {}) }),
     }),
   clearHistory: () =>
     apiClient<{ success: boolean; message?: string }>('/api/chat/clear', {

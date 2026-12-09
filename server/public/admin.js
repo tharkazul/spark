@@ -13,7 +13,13 @@ async function fetchUsage() {
         });
 
         if (!response.ok) {
-            if (response.status === 403 || response.status === 401) {
+            if (response.status === 403) {
+                localStorage.removeItem('nana_token');
+                showLoginModal('This account does not have admin access. Please sign in with an admin account.');
+                return;
+            }
+            if (response.status === 401) {
+                localStorage.removeItem('nana_token');
                 showLoginModal();
                 return;
             }
@@ -37,6 +43,7 @@ const CONNECTIONS = [
     ['strava_connected', 'Strava'],
     ['garmin_connected', 'Garmin'],
     ['suunto_connected', 'Suunto'],
+    ['trainerday_connected', 'TrainerDay'],
     ['apple_health_connected', 'Apple Health'],
     ['apple_watch_connected', 'Apple Watch'],
 ];
@@ -46,6 +53,7 @@ const DEVICES = [
 ];
 const TAG_STYLE = {
     Strava: 'bg-orange-100 text-orange-800', Garmin: 'bg-blue-100 text-blue-800', Suunto: 'bg-red-100 text-red-800',
+    TrainerDay: 'bg-indigo-100 text-indigo-800',
     'Apple Health': 'bg-pink-100 text-pink-800', 'Apple Watch': 'bg-purple-100 text-purple-800',
     iOS: 'bg-gray-800 text-white', Android: 'bg-green-100 text-green-800',
 };
@@ -411,8 +419,23 @@ function showError(msg) {
     }, 4000);
 }
 
-function showLoginModal() {
+function showLoginModal(errorMsg) {
+    const err = document.getElementById('loginError');
+    if (err) {
+        if (errorMsg) {
+            err.innerText = errorMsg;
+            err.classList.remove('hidden');
+        } else {
+            err.classList.add('hidden');
+        }
+    }
     document.getElementById('loginModal').classList.remove('hidden');
+}
+
+function adminLogout() {
+    localStorage.removeItem('nana_token');
+    allUsers = [];
+    showLoginModal();
 }
 
 document.getElementById('loginForm')?.addEventListener('submit', async (e) => {

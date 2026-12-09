@@ -60,6 +60,8 @@ console.log("🔐 Running account security tests...\n");
   const app = express();
   app.use(express.json());
   app.use("/api/auth", require("./routes/auth"));
+  app.use("/api/onboarding", require("./routes/onboarding"));
+  app.use("/", require("./routes/physique"));
   app.use("/", require("./routes/settings"));
   app.use("/", require("./routes/admin"));
   const server = app.listen(0);
@@ -111,11 +113,48 @@ console.log("🔐 Running account security tests...\n");
   assert.strictEqual(r.status, 400, "too short");
   r = await call("POST", "/api/auth/register", null, { username: "x".repeat(41), password: "pw123456" });
   assert.strictEqual(r.status, 400, "too long");
+  r = await call("POST", "/api/auth/register", null, { username: "validname", password: "" });
+  assert.strictEqual(r.status, 400, "empty password refused");
+  r = await call("POST", "/api/auth/register", null, { username: "validname2", password: "123" });
+  assert.strictEqual(r.status, 400, "short password refused");
   r = await call("POST", "/api/auth/register", null, { username: "  Jürgen Müller  ", password: "pw123456" });
   assert.strictEqual(r.status, 201, "unicode letters and spaces are fine");
   r = await call("POST", "/api/auth/register", null, { username: "sanne.de-vries+run@example.com", password: "pw123456" });
   assert.strictEqual(r.status, 201, "an email address works as a username");
-  console.log("  ✓ /register refuses markup characters and keeps email usernames");
+  console.log("  ✓ /register refuses markup characters, empty/short passwords, and keeps email usernames");
+
+  // --- 2b. /api/onboarding/finalize tier safety & DELETE /api/physique/:id biometrics safety ---
+  r = await call("POST", "/api/onboarding/finalize", { id: 101 }, {
+    subscriptionTier: "rooka_plus",
+    force: true,
+    language: "en",
+  });
+  assert.strictEqual(r.status, 200);
+  assert.strictEqual(await tierOf(101), "free", "finalize cannot self-upgrade a free user to rooka_plus");
+
+  r = await call("POST", "/api/onboarding/finalize", { id: 102 }, {
+    subscriptionTier: "free",
+    force: true,
+    language: "en",
+  });
+  assert.strictEqual(r.status, 200);
+  assert.strictEqual(await tierOf(102), "rooka_plus", "finalize preserves an existing rooka_plus subscriber's tier");
+  console.log("  ✓ /api/onboarding/finalize blocks free rooka_plus self-upgrade and preserves existing rooka_plus tier");
+
+  await dbRun(
+    `INSERT INTO biometrics (user_id, date, weight_kg, sleep_minutes, hrv_rmssd, resting_hr)
+     VALUES (102, '2026-12-01', 74.2, 460, 68, 49)`,
+  );
+  await dbRun(`INSERT INTO physique_logs (id, user_id, date, weight_kg) VALUES (555, 102, '2026-12-01', 74.2)`);
+  r = await call("DELETE", "/api/physique/555", { id: 102 });
+  assert.strictEqual(r.status, 200);
+  const bioAfter = (await dbAll(`SELECT weight_kg, sleep_minutes, hrv_rmssd, resting_hr FROM biometrics WHERE user_id = 102 AND date = '2026-12-01'`))[0];
+  assert.ok(bioAfter, "biometrics row is kept when deleting a physique log");
+  assert.strictEqual(bioAfter.weight_kg, null, "deleted physique weight is cleared");
+  assert.strictEqual(bioAfter.sleep_minutes, 460, "watch sleep_minutes preserved");
+  assert.strictEqual(bioAfter.hrv_rmssd, 68, "watch HRV preserved");
+  assert.strictEqual(bioAfter.resting_hr, 49, "watch resting HR preserved");
+  console.log("  ✓ DELETE /api/physique/:id clears weight without deleting watch biometrics");
 
   // --- 3. account deletion ----------------------------------------------------
   await dbRun(`INSERT INTO users (id, username, role) VALUES (201, 'boss', 'admin')`);

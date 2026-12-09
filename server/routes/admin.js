@@ -86,7 +86,7 @@ router.get("/api/admin/usage", authenticateToken, (req, res) => {
             u.last_active_at,
             COALESCE(u.is_test_account, 0) as is_test_account,
             u.last_token_reset_date,
-            u.rooka_plus_clicks,
+            MAX(COALESCE(u.rooka_plus_clicks, 0), (SELECT COUNT(*) FROM app_events e WHERE e.user_id = u.id AND e.name = 'paywall_shown')) as rooka_plus_clicks,
             u.data_request_clicks,
             u.data_requested_at,
             u.data_request_handled_at,
@@ -95,6 +95,10 @@ router.get("/api/admin/usage", authenticateToken, (req, res) => {
             CASE WHEN u.strava_refresh_token IS NOT NULL AND u.strava_refresh_token != '' THEN 1 ELSE 0 END as strava_connected,
             CASE WHEN EXISTS (SELECT 1 FROM garmin_tokens WHERE user_id = u.id) THEN 1 ELSE 0 END as garmin_connected,
             CASE WHEN EXISTS (SELECT 1 FROM suunto_tokens WHERE user_id = u.id) THEN 1 ELSE 0 END as suunto_connected,
+            CASE WHEN EXISTS (SELECT 1 FROM trainerday_tokens WHERE user_id = u.id) THEN 1 ELSE 0 END as trainerday_connected,
+            CASE WHEN EXISTS (SELECT 1 FROM discount_redemptions dr WHERE dr.user_id = u.id AND dr.granted_until IS NOT NULL AND dr.grant_closed_at IS NULL)
+                   AND NOT EXISTS (SELECT 1 FROM revenuecat_events re WHERE re.app_user_id = CAST(u.id AS TEXT) AND re.type IN ('INITIAL_PURCHASE', 'RENEWAL', 'UNCANCELLATION') AND COALESCE(re.store, '') != 'PROMOTIONAL' AND COALESCE(re.environment, 'PRODUCTION') = 'PRODUCTION')
+                 THEN 1 ELSE 0 END as is_free_promo,
             CASE WHEN COALESCE(u.apple_health_connected, 0) = 1
                    OR EXISTS (SELECT 1 FROM activities WHERE user_id = u.id AND healthkit_workout_id IS NOT NULL)
                    OR EXISTS (SELECT 1 FROM biometrics WHERE user_id = u.id AND COALESCE(from_garmin, 0) = 0 AND (sleep_minutes > 0 OR hrv_sdnn > 0 OR steps > 0 OR resting_hr > 0 OR active_calories > 0 OR vo2_max > 0))
@@ -310,7 +314,11 @@ router.post("/api/admin/set-test-account", authenticateToken, (req, res) => {
         if (this.changes === 0) return res.status(404).json({ error: "User not found" });
         res.json({ success: true, userId, isTest: !!isTest });
         auditById(req, isTest ? "mark_test_account" : "unmark_test_account", userId, null);
-        require("../services/usageAnalytics").runRollup().catch((e) => console.error("[Usage] rollup after test-account change failed:", e));
+        const usageAnalytics = require("../services/usageAnalytics");
+        usageAnalytics.runRollup({ days: 2 }).catch((e) => console.error("[Usage] quick rollup after test-account change failed:", e));
+        setTimeout(() => {
+            usageAnalytics.runRollup().catch((e) => console.error("[Usage] full rollup after test-account change failed:", e));
+        }, 250);
     });
 });
 
@@ -318,6 +326,9 @@ router.post("/api/admin/set-tier", authenticateToken, (req, res) => {
 
     const { targetUsername, tier } = req.body;
     if (!targetUsername || !tier) return res.status(400).json({ error: "Missing parameters" });
+    if (!['free', 'rooka_plus', 'premium', 'admin'].includes(tier)) {
+        return res.status(400).json({ error: "Invalid tier" });
+    }
 
     // Set tier, and automatically adjust daily_token_limit so it takes effect immediately
     let limit = 5000; // Free
@@ -338,8 +349,9 @@ router.post("/api/admin/set-tier", authenticateToken, (req, res) => {
                 if (this.changes === 0) return res.status(404).json({ error: "User not found" });
                 audit(req, "set_tier", targetUsername, `${previousTier} → ${tier}`);
 
-                // If upgraded from free to subscriber tier, assign first quest: "Log a single activity"
-                if (previousTier === 'free' && tier !== 'free') {
+                // If upgraded from free to subscriber tier (and quests are enabled), assign first quest
+                const { QUESTS_ENABLED } = require("../services/utils");
+                if (QUESTS_ENABLED && previousTier === 'free' && tier !== 'free') {
                     db.run(`UPDATE user_quests SET status = 'closed' WHERE user_id = ? AND status = 'active'`, [userRow.id], () => {
                         const nowIso = new Date().toISOString().replace("T", " ").substring(0, 19);
                         db.run(
@@ -1011,7 +1023,29 @@ router.get("/api/admin/ai-cost", authenticateToken, async (req, res) => {
       `SELECT COALESCE(subscription_tier, 'free') AS tier, COUNT(*) AS users
          FROM users WHERE deleted_at IS NULL AND COALESCE(is_test_account, 0) = 0 GROUP BY tier`,
     );
-    res.json({ days, from, to: today, trackedFrom, trackingSince: tracking && tracking.first_day, users, totals, daily, tierCounts });
+    const paidRow = await dbGet(
+      `SELECT COUNT(*) AS n
+         FROM users u
+        WHERE u.deleted_at IS NULL
+          AND COALESCE(u.is_test_account, 0) = 0
+          AND u.subscription_tier IN ('rooka_plus', 'premium')
+          AND NOT (
+            EXISTS (SELECT 1 FROM discount_redemptions dr WHERE dr.user_id = u.id AND dr.granted_until IS NOT NULL AND dr.grant_closed_at IS NULL)
+            AND NOT EXISTS (SELECT 1 FROM revenuecat_events re WHERE re.app_user_id = CAST(u.id AS TEXT) AND re.type IN ('INITIAL_PURCHASE', 'RENEWAL', 'UNCANCELLATION') AND COALESCE(re.store, '') != 'PROMOTIONAL' AND COALESCE(re.environment, 'PRODUCTION') = 'PRODUCTION')
+          )`,
+    );
+    res.json({
+      days,
+      from,
+      to: today,
+      trackedFrom,
+      trackingSince: tracking && tracking.first_day,
+      users,
+      totals,
+      daily,
+      tierCounts,
+      paidSubscriberCount: paidRow ? paidRow.n : undefined,
+    });
   } catch (e) {
     console.error("[Admin] ai-cost failed:", e);
     res.status(500).json({ error: "Database error" });

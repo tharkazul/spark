@@ -236,6 +236,19 @@ class OfflineSyncService {
 
     if (type === 'UPDATE_PLAN_WORKOUT') {
       const targetId = String((payload as any)?.id || tempId);
+      // If updating an offline-created workout still waiting to be added, fold edits into ADD_PLAN_WORKOUT
+      const pendingAdd = this.queue.find(
+        (m) => m.type === 'ADD_PLAN_WORKOUT' && m.tempId && String(m.tempId) === targetId
+      );
+      if (pendingAdd) {
+        pendingAdd.payload = {
+          ...(pendingAdd.payload as any),
+          ...((payload as any)?.workout || {}),
+        };
+        pendingAdd.createdAt = Date.now();
+        await this.persistQueue();
+        return pendingAdd as any;
+      }
       // Coalesce with existing pending update for same workout
       const existingUpdate = this.queue.find(
         (m) => m.type === 'UPDATE_PLAN_WORKOUT' && String((m.payload as any)?.id || m.tempId) === targetId
@@ -362,10 +375,9 @@ class OfflineSyncService {
             this.queue.shift();
             await this.persistQueue();
           } else {
-            // Move item to back of queue to avoid blocking other mutations
-            this.queue.shift();
-            this.queue.push(item);
+            // Pause flush until the next heartbeat pass instead of spinning retries with zero backoff
             await this.persistQueue();
+            break;
           }
         }
       }

@@ -168,18 +168,26 @@ async function sendWaitlistNotificationEmail({ email, notes }) {
     }
     const transporter = getTransporter();
     const from = process.env.EMAIL_FROM || `rooka System <${user}>`;
+    const cleanSubjEmail = String(email || "").replace(/[\r\n]+/g, " ").trim();
+    const esc = (s) =>
+      String(s ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
     const mailOptions = {
       from,
       to: "rutger@rooka.io",
-      replyTo: email,
-      subject: `[rooka Waitlist] New TestFlight Beta Inquiry: ${email}`,
-      text: `A new inquiry was received on rooka.io!\n\nEmail: ${email}\nNotes: ${notes || "None"}\nTimestamp: ${new Date().toISOString()}\n`,
+      replyTo: cleanSubjEmail,
+      subject: `[rooka Waitlist] New TestFlight Beta Inquiry: ${cleanSubjEmail}`,
+      text: `A new inquiry was received on rooka.io!\n\nEmail: ${cleanSubjEmail}\nNotes: ${notes || "None"}\nTimestamp: ${new Date().toISOString()}\n`,
       html: `
         <div style="font-family: -apple-system, BlinkMacSystemFont, sans-serif; padding: 24px; background: #17171A; color: #F5F5F7; border-radius: 12px; border: 1px solid #2D2E33;">
           <h2 style="color: #FF5F3B; margin-top: 0;">New rooka TestFlight Beta Inquiry</h2>
-          <p><strong>Applicant Email:</strong> <a href="mailto:${email}" style="color: #38BDF8;">${email}</a></p>
-          <p><strong>Notes:</strong> ${notes || "Website TestFlight Request"}</p>
-          <p><strong>Timestamp:</strong> ${new Date().toLocaleString()}</p>
+          <p><strong>Applicant Email:</strong> <a href="mailto:${encodeURIComponent(cleanSubjEmail)}" style="color: #38BDF8;">${esc(cleanSubjEmail)}</a></p>
+          <p><strong>Notes:</strong> ${esc(notes || "Website TestFlight Request")}</p>
+          <p><strong>Timestamp:</strong> ${esc(new Date().toLocaleString())}</p>
         </div>
       `,
     };

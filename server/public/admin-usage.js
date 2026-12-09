@@ -18,7 +18,7 @@ const FUNNEL_LABELS = {
     onboarding_welcome: 'Onboarding: welcome',
     onboarding_language: 'Onboarding: language',
     onboarding_coach_style: 'Onboarding: coach style',
-    onboarding_coach_gender: 'Onboarding: coach gender',
+    onboarding_coach_gender: 'Onboarding: athlete gender',
     onboarding_goal: 'Onboarding: goal',
     onboarding_completed: 'Finished onboarding',
     ai_allowed: 'Allowed the AI coach',
@@ -98,7 +98,8 @@ function renderUsage(data) {
 
     const today = data.daily.find((d) => d.day === data.today);
     const week = data.weekly.find((w) => w.week === weekStartOf(data.today));
-    const avg = data.daily.length ? data.daily.reduce((s, d) => s + d.users, 0) / data.daily.length : 0;
+    const calendarDays = data.collecting_since ? fillDays(data.daily, rangeStart(data), data.today) : [];
+    const avg = calendarDays.length ? data.daily.reduce((s, d) => s + d.users, 0) / calendarDays.length : 0;
     document.getElementById('usageKpiToday').textContent = today ? today.users : 0;
     document.getElementById('usageKpiWeek').textContent = week ? week.users : 0;
     document.getElementById('usageKpiAvg').textContent = avg ? avg.toFixed(1) : 0;
@@ -247,7 +248,7 @@ function renderRetention(cohorts) {
         return;
     }
     const maxWeeks = Math.max(...cohorts.map((c) => c.weeks.length));
-    const head = Array.from({ length: maxWeeks }, (_, k) => `<th class="px-2 py-1 text-center font-medium">${k === 0 ? 'Week 1' : k + 1}</th>`).join('');
+    const head = Array.from({ length: maxWeeks }, (_, k) => `<th class="px-2 py-1 text-center font-medium">${k === 0 ? 'Signup wk' : `+${k}w`}</th>`).join('');
     const rows = cohorts.map((c) => {
         const cells = Array.from({ length: maxWeeks }, (_, k) => {
             const w = c.weeks[k];

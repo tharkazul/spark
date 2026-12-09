@@ -161,7 +161,7 @@ export const MyLogSubTab: React.FC<MyLogSubTabProps> = ({ onOpenActivityModal })
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
                 const res = await presentPaywall('my_log');
                 if (res === PAYWALL_RESULT.NOT_PRESENTED || res === PAYWALL_RESULT.ERROR) {
-                  router.navigate({ pathname: '/profile', params: { subtab: 'account' } });
+                  router.navigate({ pathname: '/(tabs)/profile', params: { subtab: 'profile' } });
                 }
               }}
               activeOpacity={0.8}

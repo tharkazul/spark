@@ -3,17 +3,34 @@ const { GoogleGenAI } = require("@google/genai");
 const db = require("./db");
 
 // --- GEMINI MODEL REGISTRY ---
-// One model on one key. The usage meter in generateWithFallback prices cached
-// input at 3.8 Flash rates, so revisit it before adding other models here.
+// Primary model + automatic fallback so a momentary 429/503 on 3.8 Flash (or key 2)
+// degrades gracefully instead of dropping the athlete's coach reply or weekly plan.
 const geminiConfigs = [
-  {
-    name: "Primary (Key 2)",
+  process.env.GEMINI_API_KEY2 && {
+    name: "Primary (Key 2 · 3.8 Flash)",
     model: "gemini-3.8-flash",
     apiKey: process.env.GEMINI_API_KEY2,
   },
-];
+  process.env.GEMINI_API_KEY &&
+    process.env.GEMINI_API_KEY !== process.env.GEMINI_API_KEY2 && {
+      name: "Secondary Key (Key 1 · 3.8 Flash)",
+      model: "gemini-3.8-flash",
+      apiKey: process.env.GEMINI_API_KEY,
+    },
+  process.env.GEMINI_API_KEY2 && {
+    name: "Fallback Model (Key 2 · 2.5 Flash)",
+    model: "gemini-2.5-flash",
+    apiKey: process.env.GEMINI_API_KEY2,
+  },
+  process.env.GEMINI_API_KEY &&
+    process.env.GEMINI_API_KEY !== process.env.GEMINI_API_KEY2 && {
+      name: "Fallback Model (Key 1 · 2.5 Flash)",
+      model: "gemini-2.5-flash",
+      apiKey: process.env.GEMINI_API_KEY,
+    },
+].filter(Boolean);
 
-if (!process.env.GEMINI_API_KEY2) {
+if (geminiConfigs.length === 0) {
   console.error("❌ GEMINI_API_KEY2 is not set: every AI call will fail.");
 }
 
@@ -331,6 +348,15 @@ async function generateImage(prompt, options = {}) {
 
         if (result?.usageMetadata) {
           recordDailyTokenUsage(result.usageMetadata);
+          if (options && options.userId) {
+            const charged = result.usageMetadata.totalTokenCount || 0;
+            recordUserTokenUsage(options.userId, result.usageMetadata, charged);
+            db.run(
+              `UPDATE users SET daily_token_usage = daily_token_usage + ? WHERE id = ?`,
+              [charged, options.userId],
+              () => {},
+            );
+          }
         }
         const candidate = result.candidates?.[0];
         for (const part of candidate?.content?.parts || []) {
@@ -353,7 +379,7 @@ async function generateImage(prompt, options = {}) {
   throw lastError || new Error("Unable to generate image at this time.");
 }
 
-async function transcribeAudio(audioBase64, mimeType = "audio/m4a", language = "en") {
+async function transcribeAudio(audioBase64, mimeType = "audio/m4a", language = "en", userId = null) {
   if (!audioBase64) {
     throw new Error("No audio payload provided for transcription.");
   }
@@ -366,6 +392,7 @@ async function transcribeAudio(audioBase64, mimeType = "audio/m4a", language = "
     cleanData = parts[1];
   }
 
+  const safeLang = /^[a-zA-Z-]{2,10}$/.test(String(language || "")) ? String(language) : "their spoken language";
   const candidateModels = ["gemini-2.5-flash", "gemini-3.8-flash"];
 
   for (const config of geminiConfigs) {
@@ -374,9 +401,9 @@ async function transcribeAudio(audioBase64, mimeType = "audio/m4a", language = "
 
     for (const modelName of candidateModels) {
       try {
-        console.log(`🎙️ Transcribing audio using ${modelName} (hint: ${language})...`);
+        console.log(`🎙️ Transcribing audio using ${modelName} (hint: ${safeLang})...`);
         const prompt = `You are a speech-to-text audio transcription engine for athletic coaching notes.
-Transcribe the user's spoken words verbatim in ${language || "their spoken language"}.
+Transcribe the user's spoken words verbatim in ${safeLang}.
 Rules:
 1. Output ONLY the exact transcribed text spoken by the user.
 2. Do NOT add preamble, conversational remarks, quotes, timestamps, or labels.
@@ -401,6 +428,15 @@ Rules:
 
         if (response?.usageMetadata) {
           recordDailyTokenUsage(response.usageMetadata);
+          if (userId) {
+            const charged = response.usageMetadata.totalTokenCount || 0;
+            recordUserTokenUsage(userId, response.usageMetadata, charged);
+            db.run(
+              `UPDATE users SET daily_token_usage = daily_token_usage + ? WHERE id = ?`,
+              [charged, userId],
+              () => {},
+            );
+          }
         }
         const text = (response.text || "").trim();
         console.log(`✅ Audio transcription complete: "${text}"`);

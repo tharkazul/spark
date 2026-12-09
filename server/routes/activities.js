@@ -50,9 +50,11 @@ const {
   canHideRookaLink,
   canAccessQuests,
   canEditWorkouts,
+  getEffectiveTokenLimit,
   STRAVA_SHARE_SPORTS,
   STRAVA_SHARE_FLAGS
 } = require('../services/utils');
+const { userLimits } = require('../services/rateLimit');
 const muscleLoad = require('../services/muscleLoad');
 const { garminAttribution } = require('../services/garminIngest');
 const { reconcilePendingBenchmarks } = require('../services/benchmarks');
@@ -1123,11 +1125,11 @@ router.post("/api/micro-plan/restore/:id", authenticateToken, (req, res) => {
   );
 });
 
-router.post("/api/generate-plan", authenticateToken, requireAiConsent, async (req, res) => {
+router.post("/api/generate-plan", authenticateToken, requireAiConsent, userLimits.racePlan, async (req, res) => {
   const { targetDate } = req.body;
 
   db.get(
-    `SELECT coach_tone, coach_name, coach_context, athlete_context, gender, training_availability, current_ctl, current_atl, training_phase, cycle_tracking_enabled, language, long_term_memory, detail_level FROM users WHERE id = ?`,
+    `SELECT coach_tone, coach_name, coach_context, athlete_context, gender, training_availability, current_ctl, current_atl, training_phase, cycle_tracking_enabled, language, long_term_memory, detail_level, daily_token_usage, daily_token_limit, token_bonus, token_bonus_until, subscription_tier, rooka_start_date, created_at FROM users WHERE id = ?`,
     [req.user.id],
     async (err, user) => {
       if (err) {
@@ -1138,6 +1140,9 @@ router.post("/api/generate-plan", authenticateToken, requireAiConsent, async (re
         return res
           .status(500)
           .json({ error: "Failed to load athlete context." });
+      }
+      if (user && (user.daily_token_usage || 0) >= getEffectiveTokenLimit(user)) {
+        return res.status(429).json({ error: "Daily coach allowance reached. Try again tomorrow." });
       }
       if (!user) {
         user = {
@@ -1404,7 +1409,7 @@ router.post("/api/generate-plan", authenticateToken, requireAiConsent, async (re
                       systemPrompt,
                       null,
                       null,
-                      null,
+                      req.user.id,
                       "personal",
                       false,
                       { language: user.language },

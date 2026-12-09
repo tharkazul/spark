@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode, useCallback, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, ReactNode, useCallback, useMemo } from 'react';
 import { useStableFns } from '../hooks/useStableFns';
 import { translate as tr } from '../locales/i18n';
 import { Platform, Alert } from 'react-native';
@@ -128,73 +128,85 @@ export const SubscriptionStore: React.FC<{ children: ReactNode }> = ({ children 
   const offerOffering = ownHeld?.offering ?? null;
   const offerIntroEligibility = ownHeld?.introEligibility ?? NO_ELIGIBILITY;
 
-  // Initialize RevenueCat and listen to customer info updates
+  // Configure RevenueCat and register a single customerInfoUpdateListener once per mount.
+  const refreshUserRef = useRef(refreshUser);
+  refreshUserRef.current = refreshUser;
+  const prevUserIdRef = useRef<string | number | undefined>(undefined);
+
   useEffect(() => {
+    if (Platform.OS === 'web') {
+      setLoading(false);
+      return;
+    }
     let isMounted = true;
+    let listener: ((updatedInfo: CustomerInfo) => void) | null = null;
 
-    async function init() {
-      if (Platform.OS === 'web') {
-        setLoading(false);
-        refreshDiscount();
-        return;
+    (async () => {
+      await initializeRevenueCat();
+      const [info, offering] = await Promise.all([getCustomerInfo(), getOfferings()]);
+      if (!isMounted) return;
+      setCustomerInfo(info);
+      setCurrentOffering(offering);
+      setLoading(false);
+      if (hasRookaEntitlement(info)) {
+        syncSubscriptionWithBackend(true).then(() => refreshUserRef.current?.());
       }
 
-      await initializeRevenueCat(user?.id);
-
-      if (user?.id) {
-        await identifyUserInRevenueCat(user.id);
-      }
-
-      const [info, offering] = await Promise.all([
-        getCustomerInfo(),
-        getOfferings(),
-      ]);
-
-      if (isMounted) {
-        setCustomerInfo(info);
-        setCurrentOffering(offering);
-        setLoading(false);
-        // After RevenueCat is configured, so a store-offer code's offering can load.
-        refreshDiscount();
-        if (hasRookaEntitlement(info)) {
-          syncSubscriptionWithBackend(true).then(() => {
-            refreshUser?.();
-          });
-        }
-      }
-
-      // Add real-time listener for purchases/renewals/cancellations
-      const customerInfoUpdateListener = (updatedInfo: CustomerInfo) => {
+      listener = (updatedInfo: CustomerInfo) => {
         if (!isMounted) return;
         setCustomerInfo(updatedInfo);
-        const active = hasRookaEntitlement(updatedInfo);
-        if (active) {
-          syncSubscriptionWithBackend(true).then(() => {
-            refreshUser?.();
-          });
+        if (hasRookaEntitlement(updatedInfo)) {
+          syncSubscriptionWithBackend(true).then(() => refreshUserRef.current?.());
         }
       };
+      Purchases.addCustomerInfoUpdateListener(listener);
+    })();
 
-      Purchases.addCustomerInfoUpdateListener(customerInfoUpdateListener);
+    return () => {
+      isMounted = false;
+      if (listener && typeof Purchases.removeCustomerInfoUpdateListener === 'function') {
+        Purchases.removeCustomerInfoUpdateListener(listener);
+      }
+    };
+  }, []);
 
-      return () => {
-        // CustomerInfoUpdateListener cleanup happens natively
-      };
+  // Sync RevenueCat identity & held discount whenever user.id transitions.
+  useEffect(() => {
+    let isMounted = true;
+    const currentId = user?.id;
+    const prevId = prevUserIdRef.current;
+    prevUserIdRef.current = currentId;
+
+    if (Platform.OS === 'web') {
+      if (currentId != null) refreshDiscount();
+      return;
     }
 
-    init();
+    (async () => {
+      await initializeRevenueCat();
+      if (currentId != null) {
+        const loggedInInfo = await identifyUserInRevenueCat(currentId);
+        const [info, offering] = await Promise.all([
+          loggedInInfo ? Promise.resolve(loggedInInfo) : getCustomerInfo(),
+          getOfferings(),
+        ]);
+        if (!isMounted) return;
+        setCustomerInfo(info);
+        if (offering) setCurrentOffering(offering);
+        refreshDiscount();
+        if (hasRookaEntitlement(info)) {
+          syncSubscriptionWithBackend(true).then(() => refreshUserRef.current?.());
+        }
+      } else if (prevId != null) {
+        const anonInfo = await resetUserInRevenueCat();
+        if (isMounted && anonInfo) setCustomerInfo(anonInfo);
+      }
+    })();
 
     return () => {
       isMounted = false;
     };
-  }, [user?.id]);
-
-  // Handle user authentication changes
-  useEffect(() => {
-    if (!user?.id) {
-      resetUserInRevenueCat();
-    }
-  }, [user?.id]);
+  }, [user?.id, refreshDiscount]);
 
   const isSubscribed = hasRookaEntitlement(customerInfo);
 

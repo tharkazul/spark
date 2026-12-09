@@ -34,12 +34,13 @@ const USER_UPLOADS = [
     ["../secure_uploads/chat_images", "img_"],
     ["../routes/secure_uploads/chat_images", "img_"],
     ["../secure_uploads/feedback", "fb_"],
+    ["../exports", "rooka-data-", "-"],
 ];
 
 function removeUserUploads(userId) {
-    for (const [relDir, prefix] of USER_UPLOADS) {
+    for (const [relDir, prefix, sep = "_"] of USER_UPLOADS) {
         const dir = path.join(__dirname, relDir);
-        const ownPrefix = `${prefix}${userId}_`;
+        const ownPrefix = `${prefix}${userId}${sep}`;
         let names;
         try {
             names = fs.readdirSync(dir);
@@ -68,44 +69,51 @@ async function eraseAccount(userId) {
         }
     }
 
-    await new Promise((resolve, reject) => {
-        db.serialize(() => {
-            db.run("BEGIN TRANSACTION");
+    const releaseTx = typeof db.beginSerializedTransaction === "function"
+        ? await db.beginSerializedTransaction("erase_account")
+        : null;
+    try {
+        await new Promise((resolve, reject) => {
+            db.serialize(() => {
+                if (!releaseTx) db.run("BEGIN TRANSACTION");
 
-            TABLES_WITH_USER_ID.forEach(table => {
-                db.run(`DELETE FROM ${table} WHERE user_id = ?`, [userId], function(err) {
-                    if (err && !err.message.includes("no such table")) {
-                        console.error(`Error deleting from ${table}:`, err.message);
-                    }
+                TABLES_WITH_USER_ID.forEach(table => {
+                    db.run(`DELETE FROM ${table} WHERE user_id = ?`, [userId], function(err) {
+                        if (err && !err.message.includes("no such table")) {
+                            console.error(`Error deleting from ${table}:`, err.message);
+                        }
+                    });
                 });
-            });
 
-            db.run(`DELETE FROM connections WHERE user_id = ? OR friend_id = ?`, [userId, userId], function(err) {
-                if (err && !err.message.includes("no such table")) console.error("Error deleting connections:", err.message);
-            });
+                db.run(`DELETE FROM connections WHERE user_id = ? OR friend_id = ?`, [userId, userId], function(err) {
+                    if (err && !err.message.includes("no such table")) console.error("Error deleting connections:", err.message);
+                });
 
-            db.run(`DELETE FROM event_invitations WHERE inviter_id = ? OR invitee_id = ?`, [userId, userId], function(err) {
-                if (err && !err.message.includes("no such table")) console.error("Error deleting event_invitations:", err.message);
-            });
+                db.run(`DELETE FROM event_invitations WHERE inviter_id = ? OR invitee_id = ?`, [userId, userId], function(err) {
+                    if (err && !err.message.includes("no such table")) console.error("Error deleting event_invitations:", err.message);
+                });
 
-            // The event ids stay so RevenueCat retries are still recognised; only the link to the athlete goes.
-            db.run(`UPDATE revenuecat_events SET app_user_id = NULL WHERE app_user_id = ?`, [String(userId)], function(err) {
-                if (err && !err.message.includes("no such table")) console.error("Error unlinking revenuecat_events:", err.message);
-            });
+                // The event ids stay so RevenueCat retries are still recognised; only the link to the athlete goes.
+                db.run(`UPDATE revenuecat_events SET app_user_id = NULL WHERE app_user_id = ?`, [String(userId)], function(err) {
+                    if (err && !err.message.includes("no such table")) console.error("Error unlinking revenuecat_events:", err.message);
+                });
 
-            db.run(`DELETE FROM users WHERE id = ?`, [userId], function (err) {
-                if (err) {
-                    console.error("Error deleting user:", err.message);
-                    db.run("ROLLBACK");
-                    return reject(err);
-                }
-                db.run("COMMIT", function(err) {
-                    if (err) return reject(err);
-                    resolve();
+                db.run(`DELETE FROM users WHERE id = ?`, [userId], function (err) {
+                    if (err) {
+                        console.error("Error deleting user:", err.message);
+                        db.run("ROLLBACK", () => reject(err));
+                        return;
+                    }
+                    db.run("COMMIT", function(commitErr) {
+                        if (commitErr) return reject(commitErr);
+                        resolve();
+                    });
                 });
             });
         });
-    });
+    } finally {
+        if (releaseTx) releaseTx();
+    }
 
     removeUserUploads(userId);
 }

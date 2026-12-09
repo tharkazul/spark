@@ -17,14 +17,17 @@ export const tokenStorage = {
         }
         return null;
       }
-      // Check AsyncStorage first
-      let token = await AsyncStorage.getItem(TOKEN_KEY);
+      // Prefer encrypted SecureStore; seamlessly migrate any existing plaintext AsyncStorage token
+      let token = await SecureStore.getItemAsync(TOKEN_KEY).catch(() => null);
       if (!token) {
-        // Fallback: migrate from SecureStore if present
-        token = await SecureStore.getItemAsync(TOKEN_KEY).catch(() => null);
+        token = await AsyncStorage.getItem(TOKEN_KEY);
         if (token) {
-          await AsyncStorage.setItem(TOKEN_KEY, token).catch(() => {});
-          await SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => {});
+          const savedSecurely = await SecureStore.setItemAsync(TOKEN_KEY, token)
+            .then(() => true)
+            .catch(() => false);
+          if (savedSecurely) {
+            await AsyncStorage.removeItem(TOKEN_KEY).catch(() => {});
+          }
         }
       }
       return token;
@@ -42,7 +45,14 @@ export const tokenStorage = {
         }
         return;
       }
-      await AsyncStorage.setItem(TOKEN_KEY, token);
+      const savedSecurely = await SecureStore.setItemAsync(TOKEN_KEY, token)
+        .then(() => true)
+        .catch(() => false);
+      if (savedSecurely) {
+        await AsyncStorage.removeItem(TOKEN_KEY).catch(() => {});
+      } else {
+        await AsyncStorage.setItem(TOKEN_KEY, token);
+      }
     } catch (error) {
       console.error('Error saving auth token:', error);
     }

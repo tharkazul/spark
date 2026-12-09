@@ -30,10 +30,15 @@ function detectClubSport(text) {
   return null;
 }
 
-/** The club sport a plan entry stands for, from its title or details. */
+/**
+ * The club sport a plan entry stands for, from its title.
+ * Only `description` is checked — `details` is free-text coaching advice that can
+ * legitimately mention another day's sport ("keep legs fresh for Sunday hockey",
+ * "with hockey on winter break...") without making this entry a club session.
+ */
 function planClubSport(entry) {
   if (!entry) return null;
-  return detectClubSport(entry.description) || detectClubSport(entry.details);
+  return detectClubSport(entry.description);
 }
 
 /**

@@ -16,6 +16,7 @@ db.serialize(() => {
   db.run(`PRAGMA journal_mode=WAL`, (err) => {
     if (err) console.error("Could not enable WAL mode:", err.message);
   });
+  db.run(`PRAGMA synchronous=NORMAL`);
   db.run(`PRAGMA busy_timeout=5000`);
 
   db.run(`CREATE TABLE IF NOT EXISTS users (
@@ -619,6 +620,11 @@ db.serialize(() => {
               );
             }
           },
+        );
+        db.run(
+          `CREATE INDEX IF NOT EXISTS idx_activities_user_date
+             ON activities(user_id, start_date DESC)`,
+          () => {},
         );
       },
     );

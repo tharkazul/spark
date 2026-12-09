@@ -41,6 +41,8 @@ import { ConnectionRequestCard } from '../../components/chat/ConnectionRequestCa
 import { EventInviteCard } from '../../components/chat/EventInviteCard';
 import { MarkdownText, hasRenderableText } from '../../components/chat/MarkdownText';
 import { ProposalCard } from '../../components/chat/ProposalCard';
+import { QuotedReplyBubble, ReplyComposerBar, formatReplyPreviewText } from '../../components/chat/ReplyPreview';
+import { SwipeableMessageRow } from '../../components/chat/SwipeableMessageRow';
 import { WorkoutPill } from '../../components/chat/WorkoutPill';
 import { WorkoutDebriefCard } from '../../components/chat/WorkoutDebriefCard';
 import { CoachChatSkeleton } from '../../components/skeletons/CoachChatSkeleton';
@@ -50,6 +52,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import { getLocaleTag } from '../../locales/i18n';
 import { usePhysique } from '../../context/PhysiqueStore';
 import { usePlan } from '../../context/PlanStore';
+import { PAYWALL_RESULT } from 'react-native-purchases-ui';
 import { useSubscription } from '../../context/SubscriptionStore';
 import { useTabBar } from '../../context/TabBarContext';
 import { useUser } from '../../context/UserStore';
@@ -65,7 +68,7 @@ import { audioRecordingService } from '../../services/audioRecordingService';
 // better. The recording code stays for a real voice conversation with the coach later.
 const VOICE_NOTES_ENABLED = false;
 import { confirmFeedback, looksLikeFeedback, submitFeedback } from '../../utils/feedback';
-import { ChatMessage, ProposedWorkoutItem } from '../../types/chat';
+import { ChatMessage, ProposedWorkoutItem, ReplyReference } from '../../types/chat';
 import { getCoachAvatarSource, getCoachDisplayName, resolveChatImageUrl } from '../../utils/avatarUtils';
 import { canAccessQuests, hasSubscriptionTier } from '../../utils/permissions';
 
@@ -185,6 +188,9 @@ const MessageRow = React.memo(({
   onExpandImage,
   onSelectWorkout,
   onResend,
+  onReply,
+  onPressQuotedReply,
+  canReply = true,
 }: {
   item: ChatMessage;
   isFirstInRun: boolean;
@@ -201,6 +207,9 @@ const MessageRow = React.memo(({
   onExpandImage: (source: any) => void;
   onSelectWorkout?: (workout: ProposedWorkoutItem) => void;
   onResend: (id: string | number) => void;
+  onReply?: (msg: ChatMessage) => void;
+  onPressQuotedReply?: (targetId: string | number) => void;
+  canReply?: boolean;
 }) => {
   const createdWorkouts = useMemo(() => {
     if (item.payload_json?.type === 'created_workout' && Array.isArray((item.payload_json as any).workouts)) {
@@ -220,20 +229,35 @@ const MessageRow = React.memo(({
 
   const isUser = item.role === 'user';
   const avatarSrc = getCoachAvatarSource(coachTone, item.mood, user);
+  const coachName = getCoachDisplayName(user);
   const router = useRouter();
   const { t } = useLanguage();
+  const replyPayload = item.payload_json?.type === 'reply' ? item.payload_json.replyTo : null;
+  const nonReplyableCard =
+    item.payload_json?.type === 'ai_consent' ||
+    item.payload_json?.type === 'app_update' ||
+    item.payload_json?.type === 'event_invite' ||
+    (item.payload_json as any)?.type === 'connection_request' ||
+    (item.payload_json as any)?.type === 'connection_accepted';
+  const swipeEnabled = canReply && !nonReplyableCard && (hasText || hasImages) && !!onReply;
+  const handleSwipeReply = useCallback(() => {
+    onReply?.(item);
+  }, [onReply, item]);
 
   const isUpgradePrompt = useMemo(() => {
     if (isUser || !item.content) return false;
     const lower = item.content.toLowerCase();
     return (
       lower.includes('run out of tokens') ||
+      lower.includes('run out of coach messages') ||
       lower.includes('upgrade page') ||
       lower.includes('subtab=account')
     );
   }, [isUser, item.content]);
+  const { presentPaywall } = useSubscription();
 
   return (
+    <SwipeableMessageRow isUser={isUser} enabled={swipeEnabled} onReply={handleSwipeReply}>
     <View className={`max-w-[85%] ${isUser ? 'self-end' : 'self-start'} ${isLastInRun ? 'mb-4' : 'mb-1'}`}>
       {!isUser && isFirstInRun && (
         <View className="flex-row items-center mb-1.5 ml-1">
@@ -244,7 +268,7 @@ const MessageRow = React.memo(({
               resizeMode="cover"
             />
           </TouchableOpacity>
-          <Text className="text-theme-accent-text font-bold text-xs mr-2 font-rajdhani">{getCoachDisplayName(user)}</Text>
+          <Text className="text-theme-accent-text font-bold text-xs mr-2 font-rajdhani">{coachName}</Text>
         </View>
       )}
 
@@ -255,6 +279,19 @@ const MessageRow = React.memo(({
             : 'bg-theme-card border border-theme-border rounded-bl-[6px]'
         }`}
       >
+        {replyPayload ? (
+          <QuotedReplyBubble
+            replyTo={replyPayload}
+            isUserBubble={isUser}
+            coachName={coachName}
+            onPress={
+              replyPayload.id !== undefined && onPressQuotedReply
+                ? () => onPressQuotedReply(replyPayload.id!)
+                : undefined
+            }
+          />
+        ) : null}
+
         {item.images && item.images.length > 0 ? (
           <View className="mb-2 flex-row flex-wrap gap-2">
             {item.images.map((imgUri, imgIdx) => {
@@ -283,12 +320,15 @@ const MessageRow = React.memo(({
         {isUpgradePrompt && (
           <TouchableOpacity
             activeOpacity={0.85}
-            onPress={() => {
+            onPress={async () => {
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              router.navigate({
-                pathname: '/(tabs)/profile',
-                params: { subtab: 'account' },
-              });
+              const res = await presentPaywall('out_of_messages');
+              if (res === PAYWALL_RESULT.NOT_PRESENTED || res === PAYWALL_RESULT.ERROR) {
+                router.navigate({
+                  pathname: '/(tabs)/profile',
+                  params: { subtab: 'profile' },
+                });
+              }
             }}
             className="mt-3 py-2 px-3.5 bg-theme-accent-strong rounded-button flex-row items-center justify-center self-start"
           >
@@ -361,6 +401,7 @@ const MessageRow = React.memo(({
         </TouchableOpacity>
       )}
     </View>
+    </SwipeableMessageRow>
   );
 });
 
@@ -426,6 +467,8 @@ export default function CoachScreen() {
   const INPUT_MAX_HEIGHT = 110;
   const [inputHeight, setInputHeight] = useState(INPUT_MIN_HEIGHT);
   const [selectedImages, setSelectedImages] = useState<string[]>([]);
+  const [pendingImageCount, setPendingImageCount] = useState(0);
+  const [replyingTo, setReplyingTo] = useState<ReplyReference | null>(null);
   const [isRecording, setIsRecording] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [recordDurationMs, setRecordDurationMs] = useState(0);
@@ -593,7 +636,7 @@ export default function CoachScreen() {
   }, []);
 
   const dailyUsage = tokenUsage?.daily_token_usage || 0;
-  const dailyLimit = tokenUsage?.daily_token_limit || (hasSubscriptionTier(user?.subscription_tier) ? 500000 : 100000);
+  const dailyLimit = tokenUsage?.daily_token_limit || (hasSubscriptionTier(user?.subscription_tier) ? 50000 : 5000);
   const remainingTokens = Math.max(0, dailyLimit - dailyUsage);
   const remainingPercent = Math.round((remainingTokens / dailyLimit) * 100);
   const showTokenWarning = remainingPercent <= 10;
@@ -624,35 +667,35 @@ export default function CoachScreen() {
       });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
+        const validAssets = result.assets.filter((a) => !!a.uri);
+        if (validAssets.length === 0) return;
+
+        // Show skeleton loading tiles right away while images are resized and base64-encoded.
+        setPendingImageCount((prev) => prev + validAssets.length);
         const ImageManipulator = getImageManipulator();
-        const processedUris: string[] = [];
 
-        for (const asset of result.assets) {
-          if (!asset.uri) continue;
-          if (ImageManipulator && typeof ImageManipulator.manipulateAsync === 'function') {
-            try {
-              const manipulated = await ImageManipulator.manipulateAsync(
-                asset.uri,
-                [{ resize: { width: 1600 } }],
-                { compress: 0.7, format: ImageManipulator.SaveFormat?.JPEG || 'jpeg', base64: true }
-              );
+        for (const asset of validAssets) {
+          let finalUri = asset.uri;
+          try {
+            if (ImageManipulator && typeof ImageManipulator.manipulateAsync === 'function') {
+              try {
+                const manipulated = await ImageManipulator.manipulateAsync(
+                  asset.uri,
+                  [{ resize: { width: 1600 } }],
+                  { compress: 0.7, format: ImageManipulator.SaveFormat?.JPEG || 'jpeg', base64: true }
+                );
 
-              if (manipulated?.base64) {
-                processedUris.push(`data:image/jpeg;base64,${manipulated.base64}`);
-              } else {
-                processedUris.push(asset.uri);
+                if (manipulated?.base64) {
+                  finalUri = `data:image/jpeg;base64,${manipulated.base64}`;
+                }
+              } catch (manipErr) {
+                console.warn('Image manipulation failed for asset, using uri:', manipErr);
               }
-            } catch (manipErr) {
-              console.warn('Image manipulation failed for asset, using uri:', manipErr);
-              processedUris.push(asset.uri);
             }
-          } else {
-            processedUris.push(asset.uri);
+            setSelectedImages((prev) => [...prev, finalUri]);
+          } finally {
+            setPendingImageCount((prev) => Math.max(0, prev - 1));
           }
-        }
-
-        if (processedUris.length > 0) {
-          setSelectedImages((prev) => [...prev, ...processedUris]);
         }
       }
     } catch (error) {
@@ -802,13 +845,14 @@ export default function CoachScreen() {
   const handleSend = async (textOverride?: string) => {
     const rawText = textOverride !== undefined ? textOverride : inputText;
     const textToSend = rawText.trim();
-    if ((!textToSend && selectedImages.length === 0) || sending || feedbackBusyRef.current) return;
+    if ((!textToSend && selectedImages.length === 0) || sending || pendingImageCount > 0 || feedbackBusyRef.current) return;
 
     if (textToSend && checkSelfHarmCrisis(textToSend)) {
       return;
     }
 
     const imagesToSend = [...selectedImages];
+    const replyToSend = replyingTo;
 
     // Feedback for the rooka team skips the coach: ask first, then email it.
     // The draft stays in the field until it's sent, so a failure loses nothing.
@@ -833,11 +877,15 @@ export default function CoachScreen() {
     setInputText('');
     setInputHeight(INPUT_MIN_HEIGHT);
     setSelectedImages([]);
+    setReplyingTo(null);
     setIsRecording(false);
 
-    track('coach_message_sent', { kind: imagesToSend.length > 0 ? 'photo' : dictatedRef.current ? 'voice' : 'text' });
+    track('coach_message_sent', {
+      kind: imagesToSend.length > 0 ? 'photo' : dictatedRef.current ? 'voice' : 'text',
+      ...(replyToSend ? { is_reply: true } : {}),
+    });
     dictatedRef.current = false;
-    sendMessage(textToSend, imagesToSend.length > 0 ? imagesToSend : undefined);
+    sendMessage(textToSend, imagesToSend.length > 0 ? imagesToSend : undefined, replyToSend || undefined);
 
     isPinnedToBottom.current = true;
     scrollToBottom(true);
@@ -857,6 +905,44 @@ export default function CoachScreen() {
     setSelectedPillWorkout(w);
     setIsWorkoutModalOpen(true);
   }, []);
+
+  const handleReplyToMessage = useCallback(
+    (msg: ChatMessage) => {
+      const cleaned = formatReplyPreviewText(msg.content);
+      const fallback = msg.images && msg.images.length > 0 ? t('coach.photoAttachment', 'Photo') : '';
+      const content = cleaned || fallback;
+      if (!content) return;
+      setReplyingTo({
+        id: msg.id,
+        role: msg.role === 'user' ? 'user' : 'coach',
+        content,
+      });
+      setTimeout(() => {
+        inputRef.current?.focus();
+      }, 60);
+    },
+    [t]
+  );
+
+  const handleScrollToMessage = useCallback(
+    (targetId: string | number) => {
+      const targetStr = String(targetId);
+      const baseTarget = targetStr.split('-')[0];
+      const index = flatItems.findIndex((entry) => {
+        if (entry.type !== 'message') return false;
+        const idStr = String(entry.data.id ?? '');
+        return idStr === targetStr || (baseTarget && /^\d+$/.test(baseTarget) && idStr.split('-')[0] === baseTarget);
+      });
+      if (index === -1) return;
+      Haptics.selectionAsync();
+      try {
+        flatListRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 });
+      } catch (_) {
+        // Fallback handled by onScrollToIndexFailed
+      }
+    },
+    [flatItems]
+  );
 
   const renderItem: any = useCallback(({ item }: { item: ChatListItem }) => {
     if (item.type === 'thinking') {
@@ -907,9 +993,12 @@ export default function CoachScreen() {
         onExpandImage={(source) => setPreviewImage(source)}
         onSelectWorkout={handleSelectWorkout}
         onResend={resendMessage}
+        onReply={handleReplyToMessage}
+        onPressQuotedReply={handleScrollToMessage}
+        canReply={aiEnabled && !isOutOfTokens}
       />
     );
-  }, [user, avatarSource, t, authToken, handleSelectWorkout, acceptProposal, rejectProposal, acceptInvite, declineInvite, acceptConnection, declineConnection, resendMessage]);
+  }, [user, avatarSource, t, authToken, handleSelectWorkout, acceptProposal, rejectProposal, acceptInvite, declineInvite, acceptConnection, declineConnection, resendMessage, handleReplyToMessage, handleScrollToMessage, aiEnabled, isOutOfTokens]);
 
   const primaryWorkout = todayWorkouts[0] || null;
   const primaryWorkoutDuration = useMemo(() => {
@@ -1536,6 +1625,12 @@ export default function CoachScreen() {
               className="flex-1"
               onViewableItemsChanged={onViewableItemsChanged.current}
               viewabilityConfig={viewabilityConfig.current}
+              onScrollToIndexFailed={(info) => {
+                flatListRef.current?.scrollToOffset({
+                  offset: Math.max(0, info.averageItemLength * info.index),
+                  animated: true,
+                });
+              }}
             />
           )}
 
@@ -1587,6 +1682,16 @@ export default function CoachScreen() {
             </View>
           ) : (
           <>
+          {replyingTo ? (
+            <ReplyComposerBar
+              replyTo={replyingTo}
+              coachName={getCoachDisplayName(user)}
+              onCancel={() => {
+                Haptics.selectionAsync();
+                setReplyingTo(null);
+              }}
+            />
+          ) : null}
           <View className="bg-theme-card rounded-[24px] px-3 py-1.5 border border-theme-border flex-row items-end gap-2 min-h-[48px]">
             {/* Attach button: pinned to the top edge, so it moves up as the text grows */}
             {!isRecording && !isTranscribing && (
@@ -1630,8 +1735,8 @@ export default function CoachScreen() {
               </View>
             ) : (
               <View className="flex-1 justify-center py-1">
-                {selectedImages.length > 0 ? (
-                  <View className="mb-2 flex-row gap-2">
+                {selectedImages.length > 0 || pendingImageCount > 0 ? (
+                  <View className="mb-2 flex-row flex-wrap gap-2">
                     {selectedImages.map((imgUri, idx) => (
                       <View key={`thumb-${idx}`} className="relative">
                         <TouchableOpacity activeOpacity={0.85} onPress={() => setPreviewImage(imgUri)}>
@@ -1643,6 +1748,15 @@ export default function CoachScreen() {
                         >
                           <Ionicons name="close" size={10} color="white" />
                         </TouchableOpacity>
+                      </View>
+                    ))}
+                    {Array.from({ length: pendingImageCount }).map((_, idx) => (
+                      <View
+                        key={`pending-thumb-${idx}`}
+                        style={{ width: 44, height: 44, borderRadius: 8 }}
+                        className="bg-theme-bg border border-theme-border items-center justify-center"
+                      >
+                        <ActivityIndicator size="small" color={theme.tint} />
                       </View>
                     ))}
                   </View>
@@ -1704,7 +1818,7 @@ export default function CoachScreen() {
 
             {/* Right Action Button */}
             <View className="pb-1">
-              {isTranscribing ? (
+              {isTranscribing || pendingImageCount > 0 ? (
                 <View className="w-9 h-9 rounded-full bg-theme-bg border border-theme-border items-center justify-center">
                   <ActivityIndicator size="small" color={theme.tint} />
                 </View>

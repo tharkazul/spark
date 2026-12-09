@@ -190,16 +190,13 @@ export const ActivityStore: React.FC<{ children: ReactNode }> = ({ children }) =
     hydrateCache();
     refreshActivities();
 
-    const unsubActivity = wsService.subscribeToEvent('activity_synced', () => refreshActivities());
-    const unsubStrava = wsService.subscribeToEvent('strava_sync_complete', () => refreshActivities());
-    const unsubGarmin = wsService.subscribeToEvent('garmin_sync_complete', () => refreshActivities());
+    // 'activity_synced', 'strava_sync_complete' and 'garmin_sync_complete' all alias to 'sync_complete' in websocket.ts
+    const unsubSync = wsService.subscribeToEvent('sync_complete', () => refreshActivities());
     const unsubOfflineSync = offlineSync.onSyncComplete(() => refreshActivities());
 
     return () => {
       isMounted = false;
-      unsubActivity();
-      unsubStrava();
-      unsubGarmin();
+      unsubSync();
       unsubOfflineSync();
     };
   }, [isAuthenticated, userId, refreshActivities]);

@@ -78,6 +78,17 @@ export interface WorkoutDebriefPayload {
   whats_next: string;
 }
 
+export interface ReplyReference {
+  id?: string | number;
+  role: 'user' | 'coach' | 'assistant';
+  content: string;
+}
+
+export interface ReplyPayload {
+  type: 'reply';
+  replyTo: ReplyReference;
+}
+
 export type ChatPayload =
   | AiConsentPayload
   | AppUpdatePayload
@@ -85,7 +96,8 @@ export type ChatPayload =
   | WorkoutProposalPayload
   | ConnectionRequestPayload
   | CreatedWorkoutPayload
-  | WorkoutDebriefPayload;
+  | WorkoutDebriefPayload
+  | ReplyPayload;
 
 export interface ChatMessage {
   id: string | number;

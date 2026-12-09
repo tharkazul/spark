@@ -36,6 +36,9 @@ router.post("/register", ...authLimits.register, async (req, res) => {
   if (nameError) {
     return res.status(400).json({ error: nameError });
   }
+  if (typeof password !== "string" || password.length < 6 || password.length > 200) {
+    return res.status(400).json({ error: "Password must be at least 6 characters long." });
+  }
 
   try {
     const hashedPassword = await bcrypt.hash(password, 10);
@@ -121,7 +124,7 @@ router.post("/login", ...authLimits.login, (req, res) => {
 });
 
 // Sign In with Apple
-router.post("/apple", async (req, res) => {
+router.post("/apple", ...authLimits.oauth, async (req, res) => {
   const { identityToken, user: appleUserId, fullName } = req.body;
 
   if (!identityToken) {
@@ -147,16 +150,18 @@ router.post("/apple", async (req, res) => {
       return res.status(401).json({ error: "Invalid Apple identity token." });
     }
 
-    // Only trust an email Apple signed; the request body's email is unverified.
-    const cleanEmail = (payload.email || "").trim().toLowerCase() || null;
+    // Only trust an email Apple signed and verified; the request body's email is unverified.
+    const appleEmailVerified = payload.email_verified === undefined || String(payload.email_verified) === "true";
+    const cleanEmail = appleEmailVerified ? (payload.email || "").trim().toLowerCase() || null : null;
 
-    // Check if user already exists by apple_id or email
+    // Check if user already exists by apple_id or verified email
     db.get(
       `SELECT * FROM users 
-       WHERE (apple_id = ? OR (email IS NOT NULL AND LOWER(email) = ?)) 
+       WHERE (apple_id = ? OR (? IS NOT NULL AND email IS NOT NULL AND LOWER(email) = ?)) 
          AND deleted_at IS NULL 
+       ORDER BY (apple_id = ?) DESC, id ASC
        LIMIT 1`,
-      [sub, cleanEmail],
+      [sub, cleanEmail, cleanEmail, sub],
       async (err, existingUser) => {
         if (err) {
           console.error("Apple auth lookup error:", err);
@@ -164,9 +169,15 @@ router.post("/apple", async (req, res) => {
         }
 
         if (existingUser) {
-          // Link apple_id or email if not previously populated
+          // Link apple_id or email if not previously populated. If matching an unverified
+          // pre-onboarding password account by email alone, rotate password_hash to block pre-account takeover.
           if (!existingUser.apple_id) {
-            db.run(`UPDATE users SET apple_id = ? WHERE id = ?`, [sub, existingUser.id]);
+            if (!existingUser.google_id && !existingUser.onboarding_completed && (existingUser.login_count || 0) <= 1) {
+              const rotatedHash = await bcrypt.hash(crypto.randomBytes(32).toString("hex"), 10);
+              db.run(`UPDATE users SET apple_id = ?, password_hash = ? WHERE id = ?`, [sub, rotatedHash, existingUser.id]);
+            } else {
+              db.run(`UPDATE users SET apple_id = ? WHERE id = ?`, [sub, existingUser.id]);
+            }
           }
           if (!existingUser.email && cleanEmail) {
             db.run(`UPDATE users SET email = ? WHERE id = ?`, [cleanEmail, existingUser.id]);
@@ -273,8 +284,13 @@ router.post("/apple", async (req, res) => {
   }
 });
 
+const DEFAULT_GOOGLE_CLIENT_IDS = [
+  "226225996905-91f8dpuh4hn6rvpqgkfo36mcdc9n22rd.apps.googleusercontent.com",
+  "226225996905-cmhh8e7hdon643oliukl5bl7vta26hf6.apps.googleusercontent.com",
+];
+
 // Sign In with Google
-router.post("/google", async (req, res) => {
+router.post("/google", ...authLimits.oauth, async (req, res) => {
   const { idToken } = req.body;
 
   if (!idToken) {
@@ -294,29 +310,32 @@ router.post("/google", async (req, res) => {
       return res.status(400).json({ error: "Invalid or expired Google identity token." });
     }
 
-    // Verify token audience if configured
-    const allowedClientIds = (process.env.GOOGLE_CLIENT_IDS || "")
+    // Always verify token audience against configured or built-in Rooka Google OAuth client IDs
+    const configuredIds = (process.env.GOOGLE_CLIENT_IDS || process.env.GOOGLE_CLIENT_ID || "")
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
+    const allowedClientIds = configuredIds.length > 0 ? configuredIds : DEFAULT_GOOGLE_CLIENT_IDS;
 
-    if (allowedClientIds.length > 0 && !allowedClientIds.includes(payload.aud)) {
+    if (!allowedClientIds.includes(payload.aud)) {
       console.warn(`Google token audience mismatch. Received: ${payload.aud}`);
       return res.status(400).json({ error: "Untrusted Google token audience." });
     }
 
     const sub = payload.sub;
-    const cleanEmail = (payload.email || "").trim().toLowerCase() || null;
+    const googleEmailVerified = String(payload.email_verified) === "true";
+    const cleanEmail = googleEmailVerified ? (payload.email || "").trim().toLowerCase() || null : null;
     const googleName = (payload.name || payload.given_name || "").trim();
     const pictureUrl = payload.picture || null;
 
-    // Check if user already exists by google_id or email
+    // Check if user already exists by google_id or verified email
     db.get(
       `SELECT * FROM users 
-       WHERE (google_id = ? OR (email IS NOT NULL AND LOWER(email) = ?)) 
+       WHERE (google_id = ? OR (? IS NOT NULL AND email IS NOT NULL AND LOWER(email) = ?)) 
          AND deleted_at IS NULL 
+       ORDER BY (google_id = ?) DESC, id ASC
        LIMIT 1`,
-      [sub, cleanEmail],
+      [sub, cleanEmail, cleanEmail, sub],
       async (err, existingUser) => {
         if (err) {
           console.error("Google auth lookup error:", err);
@@ -326,7 +345,12 @@ router.post("/google", async (req, res) => {
         if (existingUser) {
           // Link google_id or profile picture if not previously populated
           if (!existingUser.google_id) {
-            db.run(`UPDATE users SET google_id = ? WHERE id = ?`, [sub, existingUser.id]);
+            if (!existingUser.apple_id && !existingUser.onboarding_completed && (existingUser.login_count || 0) <= 1) {
+              const rotatedHash = await bcrypt.hash(crypto.randomBytes(32).toString("hex"), 10);
+              db.run(`UPDATE users SET google_id = ?, password_hash = ? WHERE id = ?`, [sub, rotatedHash, existingUser.id]);
+            } else {
+              db.run(`UPDATE users SET google_id = ? WHERE id = ?`, [sub, existingUser.id]);
+            }
           }
           if (!existingUser.email && cleanEmail) {
             db.run(`UPDATE users SET email = ? WHERE id = ?`, [cleanEmail, existingUser.id]);
@@ -433,7 +457,7 @@ router.post("/google", async (req, res) => {
 const { sendPasswordResetEmail, sendWaitlistNotificationEmail } = require("../services/emailService");
 
 // Waitlist / Beta Signup endpoint
-router.post("/waitlist", (req, res) => {
+router.post("/waitlist", ...authLimits.waitlist, (req, res) => {
   const { email, notes } = req.body;
   if (!email || !email.includes("@")) {
     return res.status(400).json({ error: "A valid email address is required." });

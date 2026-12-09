@@ -86,7 +86,7 @@ router.get("/api/admin/survey", authenticateToken, adminOnly, async (req, res) =
         ORDER BY r.created_at DESC, r.id DESC`,
     );
     const users = await dbAll(
-      `SELECT id, COALESCE(NULLIF(created_at, ''), rooka_start_date) AS created_at, COALESCE(is_test_account, 0) AS is_test_account FROM users`,
+      `SELECT id, COALESCE(NULLIF(created_at, ''), rooka_start_date) AS created_at, COALESCE(is_test_account, 0) AS is_test_account FROM users WHERE deleted_at IS NULL`,
     );
     // Who has been offered each survey: everyone for the first, accounts old enough for the rest.
     const eligible = {};

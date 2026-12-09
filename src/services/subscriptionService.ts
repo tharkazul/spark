@@ -56,6 +56,9 @@ export async function initializeRevenueCat(appUserID?: string | number): Promise
     console.log('[RevenueCat] Web platform detected, skipping native RevenueCat SDK init.');
     return;
   }
+  if (isConfigured) {
+    return;
+  }
 
   const apiKey = Platform.OS === 'ios'
     ? (USE_TEST_STORE ? REVENUECAT_TEST_KEY : REVENUECAT_APPLE_KEY)
@@ -111,6 +114,8 @@ export async function identifyUserInRevenueCat(userId: string | number): Promise
 export async function resetUserInRevenueCat(): Promise<CustomerInfo | null> {
   if (!isConfigured || Platform.OS === 'web') return null;
   try {
+    const isAnon = typeof Purchases.isAnonymous === 'function' ? await Purchases.isAnonymous() : false;
+    if (isAnon) return null;
     const customerInfo = await Purchases.logOut();
     return customerInfo;
   } catch (error) {

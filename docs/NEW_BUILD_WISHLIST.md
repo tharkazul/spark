@@ -22,6 +22,7 @@ It does when any of these change:
 | 2 | [Camera for meal photos in chat](#2-camera-for-meal-photos-in-chat) | Camera permission (comes with 1) | Planned |
 | 3 | [Voice conversation with the coach](#3-voice-conversation-with-the-coach) | Probably none; check when designed | Idea |
 | 4 | [Home screen widget](#4-home-screen-widget) | `expo-widgets` (iOS), Android widget library or SDK 58 | Idea |
+| 5 | [Android Health Connect](#5-android-health-connect) | `react-native-health-connect`, Health Connect permissions | Planned |
 
 ### 1. Barcode scanner for food
 
@@ -54,6 +55,14 @@ Today's session at a glance on the home screen: the session (sport, title, minut
 - **Android:** `expo-widgets` only supports Android from SDK 58 (Jetpack Compose, snapshots only, so it can't switch day by itself at midnight). The other options are `react-native-android-widget` (its Expo support is unverified) or doing Android in the release after the SDK upgrade. Decide before 1.2.0. iOS first is the low-risk path.
 - **Later, same module:** a Live Activity on the lock screen during a workout (iOS).
 - **Estimate:** iOS 2–3 days, Android another 2 days.
+
+### 5. Android Health Connect
+
+Parity with Apple HealthKit on Android so athletes with Pixel Watch, Samsung Galaxy Watch, Fitbit, Polar, COROS, Oura or Whoop can sync workouts and recovery metrics (sleep, HRV, resting heart rate and weight) into rooka without needing a Garmin watch.
+
+- **Native:** add `react-native-health-connect` + config plugin, Android `READ_SLEEP`, `READ_HEART_RATE`, `READ_HEART_RATE_VARIABILITY`, `READ_RESTING_HEART_RATE`, `READ_EXERCISE`, `READ_WEIGHT` permissions and the required Health Connect rationale activity.
+- **Play Console:** complete the Health Connect declaration form and update Data Safety before submitting `1.2.0`.
+- **Estimate:** 2–3 days.
 
 ## Adding to the list
 

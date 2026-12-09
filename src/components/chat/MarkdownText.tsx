@@ -5,6 +5,8 @@ import { Colors, accentAlpha } from '@/constants/theme';
 import { View, Text, StyleSheet, Platform, useColorScheme, TouchableOpacity, ActivityIndicator, Linking } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { PAYWALL_RESULT } from 'react-native-purchases-ui';
+import { useSubscription } from '../../context/SubscriptionStore';
 import Markdown from 'react-native-markdown-display';
 import FitImage from 'react-native-fit-image';
 import { API_BASE_URL } from '../../constants/api';
@@ -130,6 +132,7 @@ export const MarkdownText: React.FC<MarkdownTextProps> = React.memo(({ content, 
   const scheme = useColorScheme();
   const isDark = scheme === 'dark';
   const router = useRouter();
+  const { presentPaywall } = useSubscription();
 
   const displayContent = useMemo(() => {
     if (!content) return '';
@@ -156,15 +159,22 @@ export const MarkdownText: React.FC<MarkdownTextProps> = React.memo(({ content, 
     if (!url) return false;
 
     const lower = url.toLowerCase();
-    if (
-      lower.includes('subtab=account') ||
-      lower.includes('profile') ||
-      lower.includes('account') ||
-      lower.includes('upgrade')
-    ) {
+    if (lower.includes('subtab=account') || lower.includes('upgrade')) {
+      presentPaywall('coach')
+        .then((res) => {
+          if (res === PAYWALL_RESULT.NOT_PRESENTED || res === PAYWALL_RESULT.ERROR) {
+            router.navigate({ pathname: '/(tabs)/profile', params: { subtab: 'profile' } });
+          }
+        })
+        .catch(() => {
+          router.navigate({ pathname: '/(tabs)/profile', params: { subtab: 'profile' } });
+        });
+      return false;
+    }
+    if (lower.includes('profile') || lower.includes('account')) {
       router.navigate({
         pathname: '/(tabs)/profile',
-        params: { subtab: 'account' },
+        params: { subtab: 'profile' },
       });
       return false;
     }
@@ -180,7 +190,7 @@ export const MarkdownText: React.FC<MarkdownTextProps> = React.memo(({ content, 
     }
 
     return false;
-  }, [onLinkPress, router]);
+  }, [onLinkPress, presentPaywall, router]);
 
   const defaultCoachColor = isDark ? '#F8FAFC' : '#0F172A';
   const textColor = textColorOverride || (isUser ? '#FFFFFF' : defaultCoachColor);

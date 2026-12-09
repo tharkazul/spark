@@ -8,7 +8,7 @@
     <!-- Pre-compiled Tailwind for this page (see README) instead of
          cdn.tailwindcss.com, which is an in-browser compiler and warns that it
          should not be used in production. Regenerate after adding new classes. -->
-    <link rel="stylesheet" href="/admin.css?v=tools-1">
+    <link rel="stylesheet" href="/admin.css?v=tools-2">
     <style>
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -91,8 +91,11 @@
 
     <div class="max-w-[1800px] mx-auto px-4 sm:px-6 py-8">
         <header class="flex justify-between items-center mb-8">
-            <h1 class="text-3xl font-bold">Rooka Admin Dashboard new</h1>
-            <a href="/" class="text-blue-600 hover:underline">← Back to App</a>
+            <h1 class="text-3xl font-bold">Rooka Admin Dashboard</h1>
+            <div class="flex items-center gap-4">
+                <a href="/" class="text-blue-600 hover:underline">← Back to Website</a>
+                <button type="button" onclick="adminLogout()" class="text-sm bg-white border border-gray-300 px-3 py-1 rounded hover:bg-gray-50 shadow-sm transition text-gray-700">Log out</button>
+            </div>
         </header>
 
         <!-- Views: the existing dashboard, and usage statistics (admin-usage.js) -->
@@ -669,7 +672,7 @@
 
             <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
                 <h2 class="text-lg font-semibold">Retention</h2>
-                <p class="text-xs text-gray-500 mb-4">Per sign-up week: the share of athletes active in week 1, 2, 3… after their own sign-up. Lighter cells are weeks still running.</p>
+                <p class="text-xs text-gray-500 mb-4">Per sign-up week: Signup wk is days 0–6 (including sign-up day); +1w, +2w… are the share active in weeks 1, 2… after sign-up. Lighter cells are weeks still running.</p>
                 <div id="usageRetention" class="overflow-x-auto"></div>
             </section>
 
@@ -857,11 +860,11 @@
     <!-- Version query busts the Cloudflare/browser cache for this script.
          Bump it whenever admin.js changes, otherwise a fresh admin.html can be
          paired with a stale admin.js and the new sections never populate. -->
-    <script src="/admin.js?v=tools-1"></script>
-    <script src="/admin-usage.js?v=tools-1"></script>
-    <script src="/admin-users.js?v=tools-1"></script>
-    <script src="/admin-survey.js?v=tools-1"></script>
-    <script src="/admin-tools.js?v=tools-1"></script>
+    <script src="/admin.js?v=tools-2"></script>
+    <script src="/admin-usage.js?v=tools-2"></script>
+    <script src="/admin-users.js?v=tools-2"></script>
+    <script src="/admin-survey.js?v=tools-2"></script>
+    <script src="/admin-tools.js?v=tools-2"></script>
 </body>
 
 </html>
