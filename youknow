@@ -53,3 +53,174 @@ eas build --platform android --profile preview
 eas build --platform ios --profile production --auto-submit 
 npx eas build -p android --profile production
 eas update --channel production --message "Fix paywall button"
+
+Where the “what changed” text comes from: releaseNotes.ts. It ships with the new code, so the message describes the update the user just loaded. Fill it in before each update, for example:
+
+export const UPDATE_NOTES = { en: "The Unlock with rooka+ button now opens the paywall.", nl: "De knop Ontgrendel met rooka+ opent nu de betaalpagina." };
+
+Leave it null for a generic “rooka is running the newest version.”
+
+Analyzed mcp_config.json:L1-14
+Analyzed mcp_servers.md:L1-93
+Ran inspect Antigravity config and iOS dev tools
+Ran check idb installation, Python, and Xcode runtimes
+Ran check project paths, global customizations, and watch pairings
+Ran inspect active iOS project structure and scripts
+Ran check rooka gitignore, ios folder, and untracked local files
+Ran check recently modified project folders and local env/db files
+Ran check EmpCo project folder
+Ran check Expo plugins and iOS config in rooka
+
+Based on your current Mac's setup (including your global [mcp_config.json](file:///Users/rutgervandenberg/.gemini/config/mcp_config.json) and your Expo/iOS project in [rooka](file:///Users/rutgervandenberg/Documents/rooka)), here is everything to check and install on the new Mac so both the **iOS Simulator** and **Antigravity** work identically.
+
+*(Quick note on yesterday's `ios-simulator` error on this Mac: it failed because [mcp_config.json](file:///Users/rutgervandenberg/.gemini/config/mcp_config.json) originally pointed to `/opt/homebrew/bin/npx`, while Node on this Mac is installed via `nvm` at `~/.nvm/versions/node/v26.3.0/bin/npx`. Your config on this Mac is now updated and loaded—if it ever stalls, restart `ios-simulator` from the **Customizations** tab.)*
+
+---
+
+### 0. Before Switching Laptops (Not Covered by `git pull`)
+Checking [rooka](file:///Users/rutgervandenberg/Documents/rooka) and its [.gitignore](file:///Users/rutgervandenberg/Documents/rooka/.gitignore) on this laptop showed three things that won't transfer automatically via GitHub:
+1. **Uncommitted edits**: `git status` in [rooka](file:///Users/rutgervandenberg/Documents/rooka) currently shows 7 modified files under `server/` — commit and push them first.
+2. **Gitignored secrets & local DBs**: Copy `server/.env` (and any local `.db` SQLite files you need, e.g. `server/rooka_native.db`) securely via 1Password/AirDrop.
+3. **Gitignored `ios/` folder**: `ios/` is generated via Expo Prebuild, so you will regenerate it on the new laptop with `npx expo run:ios`.
+
+---
+
+### 1. Xcode & iOS Simulator Runtimes
+**Check:**
+```bash
+xcode-select -p                  # Must be /Applications/Xcode.app/Contents/Developer
+xcodebuild -version              # Full Xcode (this Mac uses Xcode 26.6)
+xcrun simctl runtime list        # Verify an iOS runtime shows "(Ready)"
+xcrun simctl list devices available
+```
+
+**Install / Fix (if missing):**
+1. Install **Xcode** from the Mac App Store, then run:
+   ```bash
+   sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+   sudo xcodebuild -license accept
+   sudo xcodebuild -runFirstLaunch
+   xcodebuild -downloadPlatform iOS
+   # Optional — you also have watchOS 26.5 + paired Watch simulators on this Mac:
+   xcodebuild -downloadPlatform watchOS
+   ```
+
+---
+
+### 2. Homebrew, CocoaPods & CLI Utilities
+`npx expo run:ios` requires **CocoaPods** (`pod`) to build native modules (`@kingstinct/react-native-healthkit`, Apple Sign-In, Google Sign-In).
+
+**Check:**
+```bash
+brew --version
+pod --version
+gh --version
+```
+
+**Install (if missing):**
+```bash
+# Homebrew (if not installed)
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+
+# CocoaPods, GitHub CLI, and cloudflared (all installed on this Mac)
+brew install cocoapods gh cloudflared
+```
+
+---
+
+### 3. Node.js, `npx` & Global Expo CLI Tools
+**Check:**
+```bash
+which node npm npx
+node -v && npm -v
+eas --version
+```
+
+**Install (if missing):**
+```bash
+# Option A (Recommended for simpler MCP paths — puts npx at /opt/homebrew/bin/npx):
+brew install node
+
+# Option B (Matches this laptop's nvm setup):
+curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash
+# Restart terminal, then:
+nvm install 26   # (this laptop runs v26.3.0; `nvm install --lts` also works)
+
+# Global npm tools installed on this laptop:
+npm install -g eas-cli @expo/ngrok
+```
+
+---
+
+### 4. Facebook `idb` & `idb_companion` (Required by `ios-simulator` MCP)
+`ios-simulator-mcp` needs **both** `idb_companion` and the Python `idb` CLI in `/opt/homebrew/bin` (or `PATH`) so Antigravity can inspect UI elements, tap, swipe, type, and take screenshots.
+
+**Check:**
+```bash
+which idb_companion
+which idb
+idb list-targets
+```
+
+**Install (if missing):**
+```bash
+# 1. Companion daemon via Homebrew
+brew tap facebook/fb
+brew install idb-companion
+
+# 2. Python CLI client (via pipx so macOS PEP 668 doesn't block global pip)
+brew install pipx
+pipx install fb-idb
+# If Python 3.12+ complains about missing pkg_resources:
+pipx inject fb-idb setuptools
+
+# 3. Symlink idb into /opt/homebrew/bin so Antigravity's MCP process always finds it
+ln -sf "$(which idb || echo "$HOME/.local/bin/idb")" /opt/homebrew/bin/idb
+```
+
+---
+
+### 5. Antigravity MCP Config & Plugins (`~/.gemini/config` is not in Git)
+1. **Generate `~/.gemini/config/mcp_config.json` using the new laptop's actual `npx` path** (prevents the `fork/exec .../npx: no such file or directory` error even if your username or Node version differs):
+   ```bash
+   mkdir -p ~/.gemini/config
+   NPX_PATH="$(which npx)"
+   NODE_BIN_DIR="$(dirname "$NPX_PATH")"
+
+   cat <<EOF > ~/.gemini/config/mcp_config.json
+   {
+     "mcpServers": {
+       "ios-simulator": {
+         "command": "$NPX_PATH",
+         "args": ["-y", "ios-simulator-mcp"],
+         "env": {
+           "PATH": "$NODE_BIN_DIR:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+         }
+       }
+     }
+   }
+   EOF
+   ```
+   Then open Antigravity -> **Customizations** tab and restart **`ios-simulator`**.
+
+2. **Re-add your Antigravity plugins** from the **Customizations / Plugins** tab (installed on this Mac under `~/.gemini/config/plugins/`):
+   - **Dev / Mobile / Web**: `firebase`, `flutter`, `android-cli-plugin`, `chrome-devtools-plugin`, `modern-web-guidance-plugin`, `google-antigravity-sdk`
+   - **Science** *(if needed on that Mac)*: `chemistry`, `genomics`, `science-overview`, `scientific-literature`, `structural-biology`
+
+---
+
+### 6. First Build & Sanity Check After `git clone`
+From your cloned repo directory (see scripts in [package.json](file:///Users/rutgervandenberg/Documents/rooka/package.json)):
+```bash
+# 1. Install JS packages & run postinstall patches
+npm install
+
+# 2. Boot Simulator and build native iOS dev client (runs prebuild + pod install + xcodebuild)
+open -a Simulator
+npx expo run:ios
+
+# 3. Confirm Simulator + IDB see the booted device for Antigravity
+xcrun simctl list devices booted
+idb list-targets
+```
+*(Tip: On a new Mac, open `ios/*.xcworkspace` in Xcode once under **Signing & Capabilities** to sign in with your Apple ID / select your Development Team if `npx expo run:ios` prompts for code signing.)*
