@@ -9,7 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const multer = require('multer');
-const { imageUploadOptions } = require("../services/imageUpload");
+const { imageUploadOptions, isValidImageBuffer, MAX_IMAGE_BYTES } = require("../services/imageUpload");
 
 const physiqueStorage = multer.diskStorage({
   destination: (req, file, cb) => {
@@ -245,11 +245,16 @@ router.post("/api/chat", authenticateToken, requireAiConsent, async (req, res) =
         if (matches && matches.length === 3) {
           const ext = matches[1].toLowerCase() === "jpeg" ? "jpg" : matches[1].toLowerCase();
           const base64Data = matches[2];
+          const buffer = Buffer.from(base64Data, "base64");
+          if (buffer.length > MAX_IMAGE_BYTES || !isValidImageBuffer(buffer)) {
+            console.warn(`[Chat] Rejected invalid or oversized image upload from user ${req.user.id}`);
+            continue;
+          }
           const fileName = `img_${req.user.id}_${crypto.randomUUID()}.${ext}`;
           const dir = path.join(__dirname, "../secure_uploads/chat_images");
           if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
           const savePath = path.join(dir, fileName);
-          fs.writeFileSync(savePath, base64Data, "base64");
+          fs.writeFileSync(savePath, buffer);
           imagePathsDB.push(`/api/images/chat/${fileName}`);
           base64DataArray.push(base64Data);
         }
@@ -1365,18 +1370,32 @@ Current activity streak: ${gamification.streak} days. Bonus rooka points earned:
                                             parsedData.data
                                           ) {
                                             const act = parsedData.data;
+                                            // Clamp AI-logged metrics to realistic bounds and always compute rooka_score
+                                            // server-side so prompt injection cannot mint arbitrary points.
+                                            const rawMin = Number(act.moving_time_min);
+                                            const safeMovingMin = Number.isFinite(rawMin)
+                                              ? Math.min(1440, Math.max(1, rawMin))
+                                              : 30;
+                                            const rawDist = Number(act.distance_km);
+                                            const safeDistanceKm = Number.isFinite(rawDist)
+                                              ? Math.min(500, Math.max(0, rawDist))
+                                              : 0;
+                                            const rawHr = Number(act.average_heartrate);
+                                            const safeAvgHr =
+                                              Number.isFinite(rawHr) && rawHr > 0
+                                                ? Math.min(240, rawHr)
+                                                : null;
                                             // Use negative ID to avoid collision with real Strava IDs
                                             const manualId = -Date.now();
                                             const startDate =
                                               new Date().toISOString();
                                             const rookaScore =
-                                              act.rooka_score ||
-                                              (await calculateRookaScoreZoned({
+                                              await calculateRookaScoreZoned({
                                                 userId: req.user.id,
-                                                movingTimeMin: act.moving_time_min,
-                                                avgHr: act.average_heartrate,
+                                                movingTimeMin: safeMovingMin,
+                                                avgHr: safeAvgHr,
                                                 sport: act.sport_type,
-                                              }));
+                                              });
 
                                             await new Promise((resolveInsert) => {
                                               db.run(
@@ -1384,10 +1403,10 @@ Current activity streak: ${gamification.streak} days. Bonus rooka points earned:
                                                 [
                                                   manualId,
                                                   req.user.id,
-                                                  act.name || "Manual Workout",
-                                                  act.sport_type || "Workout",
-                                                  act.distance_km || 0,
-                                                  act.moving_time_min || 0,
+                                                  String(act.name || "Manual Workout").slice(0, 120),
+                                                  String(act.sport_type || "Workout").slice(0, 40),
+                                                  safeDistanceKm,
+                                                  safeMovingMin,
                                                   startDate,
                                                   rookaScore,
                                                   JSON.stringify(act.sets || []),

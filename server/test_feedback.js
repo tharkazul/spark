@@ -51,7 +51,8 @@ console.log("💬 Running feedback tests...\n");
       body: JSON.stringify(body),
     }).then(async (r) => ({ status: r.status, body: await r.json() }));
 
-  const png = "data:image/png;base64," + Buffer.from("fake-png").toString("base64");
+  const realPngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52]);
+  const png = "data:image/png;base64," + realPngBytes.toString("base64");
   const ok = await post({ message: "Feedback: the <b>plan</b> tab is slow", imagesBase64: [png], platform: "ios", osVersion: "19.0", appVersion: "1.1.0" });
   assert.strictEqual(ok.status, 200);
   assert.strictEqual(sent.length, 1, "one email sent");
@@ -62,7 +63,7 @@ console.log("💬 Running feedback tests...\n");
   assert.ok(mail.html.includes("&lt;b&gt;plan&lt;/b&gt;"), "message is escaped in HTML");
   assert.ok(mail.text.includes("ios · OS 19.0 · v1.1.0"));
   assert.strictEqual(mail.attachments.length, 1);
-  assert.strictEqual(fs.readFileSync(mail.attachments[0].path, "utf8"), "fake-png", "attachment is the uploaded image");
+  assert.ok(fs.readFileSync(mail.attachments[0].path).equals(realPngBytes), "attachment is the uploaded image");
   const [row] = await dbAll(`SELECT * FROM feedback`);
   assert.strictEqual(row.emailed, 1);
   assert.strictEqual(JSON.parse(row.image_paths).length, 1);
@@ -70,9 +71,10 @@ console.log("💬 Running feedback tests...\n");
 
   assert.strictEqual((await post({ message: "  " })).status, 400);
   assert.strictEqual((await post({ message: "hi", imagesBase64: ["data:text/html;base64,PGI+"] })).status, 400);
+  assert.strictEqual((await post({ message: "hi", imagesBase64: ["data:image/png;base64," + Buffer.from("<script>alert(1)</script>").toString("base64")] })).status, 400);
   assert.strictEqual((await post({ message: "hi", imagesBase64: Array(6).fill(png) })).status, 400);
   assert.strictEqual(sent.length, 1, "nothing emailed for rejected feedback");
-  console.log("✅ Empty feedback, non-images and too many images are refused");
+  console.log("✅ Empty feedback, non-images (including disguised PNGs) and too many images are refused");
 
   nodemailer.createTransport = () => ({ sendMail: async () => { throw new Error("SMTP down"); } });
   const down = await post({ message: "feedback while SMTP is down" });

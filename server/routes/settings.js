@@ -5,7 +5,7 @@ const router = express.Router();
 const path = require("path");
 const fs = require("fs");
 const multer = require("multer");
-const { imageUploadOptions } = require("../services/imageUpload");
+const { imageUploadOptions, verifyUploadedImage } = require("../services/imageUpload");
 const db = require("../services/db");
 const { authenticateToken } = require("../services/auth");
 const { setAiConsent } = require("../services/aiConsent");
@@ -126,6 +126,7 @@ router.post(
   "/api/settings/profile-picture",
   authenticateToken,
   uploadProfile.single("photo"),
+  verifyUploadedImage,
   (req, res) => {
     if (!req.file) return res.status(400).json({ error: "No file uploaded" });
 
@@ -172,6 +173,7 @@ router.post(
   "/api/settings/coach-avatar",
   authenticateToken,
   uploadCoachAvatar.single("photo"),
+  verifyUploadedImage,
   handleCoachAvatarUpload
 );
 
@@ -179,6 +181,7 @@ router.post(
   "/api/user/settings/coach-avatar",
   authenticateToken,
   uploadCoachAvatar.single("photo"),
+  verifyUploadedImage,
   handleCoachAvatarUpload
 );
 

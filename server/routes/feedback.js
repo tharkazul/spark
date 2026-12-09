@@ -15,6 +15,7 @@ const db = require("../services/db");
 const { authenticateToken } = require("../services/auth");
 const { userLimits } = require("../services/rateLimit");
 const { sendFeedbackEmail } = require("../services/emailService");
+const { isValidImageBuffer } = require("../services/imageUpload");
 
 const MAX_MESSAGE_LENGTH = 5000;
 const MAX_IMAGES = 5;
@@ -45,6 +46,7 @@ router.post("/api/feedback", authenticateToken, userLimits.feedback, async (req,
     if (!match) return res.status(400).json({ error: "Unsupported image." });
     const buffer = Buffer.from(match[2], "base64");
     if (buffer.length > MAX_IMAGE_BYTES) return res.status(400).json({ error: "Image too large." });
+    if (!isValidImageBuffer(buffer)) return res.status(400).json({ error: "Uploaded file is not a valid image." });
     decoded.push({ ext: match[1] === "jpg" ? "jpeg" : match[1], buffer });
   }
 

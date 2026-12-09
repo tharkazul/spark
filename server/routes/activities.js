@@ -797,6 +797,22 @@ router.post("/api/activities", authenticateToken, async (req, res) => {
           ? parseInt(total_elevation_gain, 10)
           : 0;
     const finalAvgHr = average_heartrate ? parseFloat(average_heartrate) : 0;
+
+    // Validate realistic physiological bounds so negative or absurdly huge values
+    // cannot corrupt stats or inflate Rooka points / leaderboards.
+    if (!Number.isFinite(finalMovingTimeMin) || finalMovingTimeMin < 1 || finalMovingTimeMin > 1440) {
+      return res.status(400).json({ error: "Duration must be between 1 and 1440 minutes." });
+    }
+    if (!Number.isFinite(finalDistanceKm) || finalDistanceKm < 0 || finalDistanceKm > 500) {
+      return res.status(400).json({ error: "Distance must be between 0 and 500 km." });
+    }
+    if (!Number.isFinite(finalElevation) || finalElevation < 0 || finalElevation > 15000) {
+      return res.status(400).json({ error: "Elevation gain must be between 0 and 15000 m." });
+    }
+    if (!Number.isFinite(finalAvgHr) || finalAvgHr < 0 || finalAvgHr > 240) {
+      return res.status(400).json({ error: "Average heart rate must be between 0 and 240 bpm." });
+    }
+
     const finalStartDate = start_date || new Date().toISOString();
     const manualId = -Date.now();
 

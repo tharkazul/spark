@@ -62,6 +62,7 @@ console.log("🔐 Running account security tests...\n");
   app.use("/api/auth", require("./routes/auth"));
   app.use("/api/onboarding", require("./routes/onboarding"));
   app.use("/", require("./routes/physique"));
+  app.use("/", require("./routes/activities"));
   app.use("/", require("./routes/settings"));
   app.use("/", require("./routes/admin"));
   const server = app.listen(0);
@@ -261,6 +262,66 @@ console.log("🔐 Running account security tests...\n");
   } finally {
     for (const file of createdFiles) fs.rmSync(file, { force: true });
     for (const dir of createdDirs.reverse()) fs.rmSync(dir, { recursive: true, force: true });
+  }
+
+  // --- 5. Image magic-byte validation -----------------------------------------
+  {
+    const { detectImageFormat, isValidImageBuffer, verifyUploadedImage } = require("./services/imageUpload");
+    const pngBuf = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
+    const jpgBuf = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01]);
+    const gifBuf = Buffer.from("GIF89a\x01\x00\x01\x00\x00\x00", "binary");
+    const webpBuf = Buffer.from("RIFF\x24\x00\x00\x00WEBP", "binary");
+    const heicBuf = Buffer.from("\x00\x00\x00\x18ftypheic", "binary");
+    const htmlBuf = Buffer.from("<html><script>alert(1)</script></html>");
+
+    assert.strictEqual(detectImageFormat(pngBuf), "png");
+    assert.strictEqual(detectImageFormat(jpgBuf), "jpeg");
+    assert.strictEqual(detectImageFormat(gifBuf), "gif");
+    assert.strictEqual(detectImageFormat(webpBuf), "webp");
+    assert.strictEqual(detectImageFormat(heicBuf), "heic");
+    assert.strictEqual(isValidImageBuffer(htmlBuf), false);
+
+    // verifyUploadedImage deletes spoofed file on disk and returns 400
+    const spoofPath = path.join(tmpDir, "spoofed.png");
+    fs.writeFileSync(spoofPath, htmlBuf);
+    let status = 200;
+    let nextCalled = false;
+    verifyUploadedImage(
+      { file: { path: spoofPath } },
+      { status: (s) => { status = s; return { json: () => {} }; } },
+      () => { nextCalled = true; },
+    );
+    assert.strictEqual(status, 400);
+    assert.strictEqual(nextCalled, false);
+    await new Promise((r) => setTimeout(r, 50));
+    assert.ok(!fs.existsSync(spoofPath), "spoofed upload file should be deleted");
+    console.log("  ✓ image magic-byte check accepts JPEG/PNG/GIF/WebP/HEIC and deletes spoofed uploads");
+  }
+
+  // --- 6. Manual activity bounds validation -----------------------------------
+  {
+    const badPayloads = [
+      { sport_type: "Run", moving_time_min: -30, distance_km: 5 },
+      { sport_type: "Run", moving_time_min: 99999, distance_km: 5 },
+      { sport_type: "Run", moving_time_min: 30, distance_km: -5 },
+      { sport_type: "Run", moving_time_min: 30, distance_km: 1000 },
+      { sport_type: "Run", moving_time_min: 30, elevation_m: -100 },
+      { sport_type: "Run", moving_time_min: 30, average_heartrate: 350 },
+    ];
+    for (const payload of badPayloads) {
+      const res = await call("POST", "/api/activities", { id: 101, subscription_tier: "free", role: "user" }, payload);
+      assert.strictEqual(res.status, 400, `Expected 400 for ${JSON.stringify(payload)}, got ${res.status}`);
+    }
+    const okAct = await call("POST", "/api/activities", { id: 101, subscription_tier: "free", role: "user" }, {
+      name: "Easy 5K",
+      sport_type: "Run",
+      moving_time_min: 30,
+      distance_km: 5,
+      elevation_m: 40,
+      average_heartrate: 145,
+    });
+    assert.strictEqual(okAct.status, 200, JSON.stringify(okAct.body));
+    console.log("  ✓ POST /api/activities rejects negative/absurd metrics and accepts realistic workouts");
   }
 
   server.close();
