@@ -224,3 +224,22 @@ xcrun simctl list devices booted
 idb list-targets
 ```
 *(Tip: On a new Mac, open `ios/*.xcworkspace` in Xcode once under **Signing & Capabilities** to sign in with your Apple ID / select your Development Team if `npx expo run:ios` prompts for code signing.)*
+
+mkdir -p ~/.gemini/config && node -e '
+const fs = require("fs"), os = require("os"), path = require("path"), cp = require("child_process");
+const npx = cp.execSync("which npx").toString().trim();
+const out = path.join(os.homedir(), ".gemini/config/mcp_config.json");
+const cfg = {
+  mcpServers: {
+    "ios-simulator": {
+      command: npx,
+      args: ["-y", "ios-simulator-mcp"],
+      env: {
+        PATH: path.dirname(npx) + ":/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+      }
+    }
+  }
+};
+fs.writeFileSync(out, JSON.stringify(cfg, null, 2) + "\n");
+console.log("Saved to " + out + ":\n" + fs.readFileSync(out, "utf8"));
+'
