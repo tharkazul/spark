@@ -11,6 +11,7 @@ import { DayAgenda } from '../../types/dashboard';
 import { BodyStatus, Season } from '../../types/season';
 import { detectSubSport } from '../../utils/disciplineConfig';
 import { calculateWorkoutDurationMinutes } from '../../utils/format';
+import { getActivityDurationMins } from '../../utils/dayActuals';
 import { formatHours, phaseLabel } from '../goal/seasonFormat';
 import { getSportColorKey, getSportGlyph } from '../ui/SportMedallion';
 
@@ -34,6 +35,10 @@ interface DayPart {
   sub: string | null;
   mins: number;
   done: boolean;
+  /** Planned minutes contributed by this block (0 for unplanned activities). */
+  plannedMins: number;
+  /** Actual done minutes contributed by this block. */
+  doneMins: number;
 }
 
 const isRest = (type?: string) => String(type || '').toUpperCase() === 'REST';
@@ -61,12 +66,47 @@ function dayParts(day: DayAgenda): DayPart[] {
     const sub = detectSubSport(rawSport, w.title);
     const sport = getSportColorKey(rawSport, w.title);
     const mins = calculateWorkoutDurationMinutes(w);
+    const actualMins = w.matchedActivity ? getActivityDurationMins(w.matchedActivity) : (w.isCompleted ? mins : 0);
     const last = parts[parts.length - 1];
     if (last && last.sport === sport && last.sub === sub) {
       last.mins += mins;
+      last.plannedMins += mins;
+      last.doneMins += actualMins;
       last.done = last.done && Boolean(w.isCompleted);
     } else {
-      parts.push({ sport, rawSport, title: w.title, sub, mins, done: Boolean(w.isCompleted) });
+      parts.push({
+        sport,
+        rawSport,
+        title: w.title,
+        sub,
+        mins,
+        done: Boolean(w.isCompleted),
+        plannedMins: mins,
+        doneMins: actualMins,
+      });
+    }
+  }
+  for (const act of day.unplannedActivities || []) {
+    const rawSport = String(act.sport_type || act.type || 'RUN');
+    const sub = detectSubSport(rawSport, act.name);
+    const sport = getSportColorKey(rawSport, act.name);
+    const actualMins = Math.max(10, getActivityDurationMins(act));
+    const exactMins = getActivityDurationMins(act);
+    const last = parts[parts.length - 1];
+    if (last && last.sport === sport && last.sub === sub && last.done) {
+      last.mins += actualMins;
+      last.doneMins += exactMins;
+    } else {
+      parts.push({
+        sport,
+        rawSport,
+        title: act.name,
+        sub,
+        mins: actualMins,
+        done: true,
+        plannedMins: 0,
+        doneMins: exactMins,
+      });
     }
   }
   if (parts.length === 2 && parts[0].sport === 'RUN' && parts[1].sport === 'BIKE') parts.reverse();
@@ -104,8 +144,8 @@ export function HomeWeekHero({ week, streak, season, bodyGoal, onPressDay, onPre
     return { day, parts, total: parts.reduce((sum, p) => sum + p.mins, 0) };
   });
   const longestDay = Math.max(0, ...days.map((d) => d.total));
-  const plannedMins = days.reduce((sum, d) => sum + d.total, 0);
-  const doneMins = days.reduce((sum, d) => sum + d.parts.reduce((s, p) => s + (p.done ? p.mins : 0), 0), 0);
+  const plannedMins = days.reduce((sum, d) => sum + d.parts.reduce((s, p) => s + p.plannedMins, 0), 0);
+  const doneMins = days.reduce((sum, d) => sum + d.parts.reduce((s, p) => s + p.doneMins, 0), 0);
 
   const sizeFor = (mins: number) =>
     mins > 0 && longestDay > 0

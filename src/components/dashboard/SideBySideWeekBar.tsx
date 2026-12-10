@@ -7,6 +7,7 @@ import { SportType } from '../../types/dashboard';
 import { SportMedallion } from '../ui/SportMedallion';
 import { useLanguage } from '../../context/LanguageContext';
 import { getLocalizedDayAbbr } from './DetailedDayCard';
+import { isRestDayHonored } from '../../utils/dayActuals';
 
 interface SideBySideWeekBarProps {
   agenda: DayAgenda[];
@@ -30,12 +31,13 @@ function WeekStrip({ agenda, selectedDayIndex, onSelectDay }: WeekStripProps) {
         const isRest = (sport?: SportType | string) => String(sport || '').toUpperCase() === 'REST';
         const activeWorkouts = (day.workouts || []).filter((w) => !isRest(w.type));
         const hasActiveWorkouts = activeWorkouts.length > 0;
+        const loggedActivities = day.loggedActivities || [];
+        const hasLoggedActivities = loggedActivities.length > 0;
         const isCompleted = hasActiveWorkouts && activeWorkouts.every((w) => w.isCompleted);
         const isMissed = day.isPast && hasActiveWorkouts && !isCompleted;
-        // Only completed (past) days that the plan scheduled as rest get a check; today is still in
-        // progress and unplanned days were never committed rest (same rule as the streak).
-        const hasPlannedRest = (day.workouts || []).some((w) => isRest(w.type));
-        const isRestHonored = !hasActiveWorkouts && hasPlannedRest && Boolean(day.isPast) && !isToday;
+        // Only completed (past) days that the plan scheduled as rest AND had zero logged activities get a check.
+        const isRestHonored = isRestDayHonored(day);
+        const hasUnplannedOnRest = !hasActiveWorkouts && hasLoggedActivities;
 
         // The day number from the localized date: "Oct 21" in English, "21 okt" in Dutch.
         const dayNumber = (day.dateStr.match(/\d+/) || [''])[0];
@@ -59,13 +61,13 @@ function WeekStrip({ agenda, selectedDayIndex, onSelectDay }: WeekStripProps) {
               isSelected ? 'bg-theme-card dark:bg-theme-border' : 'bg-theme-inset'
             } ${isToday ? 'border-[1.5px] border-theme-accent' : 'border border-transparent'}`}
           >
-            {/* Top-Right Status Badge (Green check if completed workout or honored rest day, warning dot if missed) */}
+            {/* Top-Right Status Badge (Green check if completed workout or honored rest day, warning dot if missed or unplanned on rest) */}
             {(isCompleted || isRestHonored) && (
               <View className="absolute top-1 right-1 z-10">
                 <Ionicons name="checkmark-circle" size={13} color="#10B981" />
               </View>
             )}
-            {isMissed && (
+            {(isMissed || hasUnplannedOnRest) && (
               <View className="absolute top-1.5 right-1.5 z-10 w-1.5 h-1.5 rounded-full bg-semantic-warning" />
             )}
 
@@ -100,6 +102,21 @@ function WeekStrip({ agenda, selectedDayIndex, onSelectDay }: WeekStripProps) {
                     <View className="absolute -top-1 -right-1.5 rounded-full px-1 py-0.2 bg-theme-text">
                       <Text className="text-[9px] font-bold font-rajdhani text-theme-card">
                         +{activeWorkouts.length - 1}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+              ) : hasUnplannedOnRest ? (
+                <View className="flex-row items-center justify-center">
+                  <SportMedallion
+                    sport={String(loggedActivities[0].sport_type || loggedActivities[0].type || 'RUN')}
+                    title={loggedActivities[0].name}
+                    size={28}
+                  />
+                  {loggedActivities.length > 1 && (
+                    <View className="absolute -top-1 -right-1.5 rounded-full px-1 py-0.2 bg-theme-text">
+                      <Text className="text-[9px] font-bold font-rajdhani text-theme-card">
+                        +{loggedActivities.length - 1}
                       </Text>
                     </View>
                   )}

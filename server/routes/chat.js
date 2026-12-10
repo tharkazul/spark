@@ -574,6 +574,13 @@ router.post("/api/chat", authenticateToken, requireAiConsent, async (req, res) =
                       `SELECT * FROM micro_plan WHERE user_id = ? AND date >= date(?, '-2 days') ORDER BY date ASC LIMIT 20`,
                       [req.user.id, todayStr],
                       async (err, planRows) => {
+                        const loggedPlanDates =
+                          planRows && planRows.length > 0
+                            ? await constraintsService.getDatesWithLoggedActivity(
+                                req.user.id,
+                                planRows.map((p) => p.date),
+                              )
+                            : new Set();
                         const planText =
                           planRows && planRows.length > 0
                             ? planRows
@@ -585,6 +592,12 @@ router.post("/api/chat", authenticateToken, requireAiConsent, async (req, res) =
                                     line += ` [added by the athlete themselves: kept unless you output this date with the same sport or Rest]`;
                                   } else if (p.origin === 'chat') {
                                     line += ` [agreed with the athlete in chat]`;
+                                  }
+                                  if (
+                                    constraintsService.canonicalSport(p.sport) !== "Rest" &&
+                                    (p.date < todayStr || loggedPlanDates.has(p.date))
+                                  ) {
+                                    line += ` [already past or activity logged on this date: keep as historical record, do NOT overwrite to Rest]`;
                                   }
                                   if (p.method) line += ` [method: ${p.method}]`;
                                   if (p.details && p.details.trim()) {
@@ -1069,11 +1082,52 @@ Current activity streak: ${gamification.streak} days. Bonus rooka points earned:
                                           );
 
                                           if (Array.isArray(parsedData)) {
-                                            const planData = parsedData;
+                                            const rawAffectedDates = [
+                                              ...new Set(
+                                                parsedData.map((day) => day.date).filter(Boolean),
+                                              ),
+                                            ];
+                                            // Guardrail: never let the coach retroactively overwrite a past day
+                                            // or a day where the athlete already logged an activity into a Rest day.
+                                            const loggedOnAffected = await constraintsService.getDatesWithLoggedActivity(
+                                              req.user.id,
+                                              rawAffectedDates,
+                                            );
+                                            const existingActiveDates = new Set(
+                                              (
+                                                await new Promise((resolveRows) => {
+                                                  if (rawAffectedDates.length === 0) return resolveRows([]);
+                                                  db.all(
+                                                    `SELECT date, sport FROM micro_plan WHERE user_id = ? AND date IN (${rawAffectedDates.map(() => "?").join(",")})`,
+                                                    [req.user.id, ...rawAffectedDates],
+                                                    (rowsErr, rows) => resolveRows(rowsErr || !rows ? [] : rows),
+                                                  );
+                                                })
+                                              )
+                                                .filter((r) => constraintsService.canonicalSport(r.sport) !== "Rest")
+                                                .map((r) => r.date),
+                                            );
+                                            const protectedRestDates = new Set(
+                                              rawAffectedDates.filter((dateStr) => {
+                                                const sameDay = parsedData.filter((d) => d.date === dateStr);
+                                                const isRestOnlyReplacement = sameDay.every(
+                                                  (d) => constraintsService.canonicalSport(d.sport) === "Rest",
+                                                );
+                                                if (!isRestOnlyReplacement) return false;
+                                                if (!existingActiveDates.has(dateStr)) return false;
+                                                return dateStr < todayStr || loggedOnAffected.has(dateStr);
+                                              }),
+                                            );
+                                            if (protectedRestDates.size > 0) {
+                                              console.log(
+                                                `[Chat] Preserved existing planned workout(s) on already-logged/past date(s) for user ${req.user.id}: ${[...protectedRestDates].join(", ")}`,
+                                              );
+                                            }
+                                            const planData = parsedData.filter((day) => !protectedRestDates.has(day.date));
                                             createdWorkouts = planData;
                                             const affectedDates = [
                                               ...new Set(
-                                                planData.map((day) => day.date),
+                                                planData.map((day) => day.date).filter(Boolean),
                                               ),
                                             ];
 

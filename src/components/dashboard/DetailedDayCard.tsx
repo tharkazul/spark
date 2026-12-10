@@ -11,11 +11,14 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { SportType, WorkoutItem } from '../../types/dashboard';
+import type { Activity } from '../../types/activity';
 import { Card } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { Chip } from '../ui/Chip';
 import { SportMedallion } from '../ui/SportMedallion';
 import { DayAgenda } from './MicroPlanAgendaCard';
+import { MatchedActualStrip, UnplannedActivityCard } from './ActualActivityStrip';
+import { formatActualSummary, isRestDayHonored } from '../../utils/dayActuals';
 import { sportColor } from '../../constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { calculateWorkoutDurationMinutes, formatDuration } from '../../utils/format';
@@ -62,6 +65,8 @@ interface DetailedDayCardProps {
   onAddWorkout: (dayName: string, dateStr: string) => void;
   /** Opens the workout sheet; `edit` opens it straight in edit mode instead of to read. */
   onSelectWorkout: (workout: WorkoutItem, options?: { edit?: boolean }) => void;
+  /** Opens the logged activity detail view when tapping an actual/unplanned activity strip. */
+  onSelectActivity?: (activity: Activity) => void;
   onDeleteWorkout: (workoutId: string) => void;
   onInvitePartner: (workout: WorkoutItem) => void;
   hasAnyDevices?: boolean;
@@ -96,6 +101,7 @@ export function DetailedDayCard({
   onAdaptPress,
   onAddWorkout,
   onSelectWorkout,
+  onSelectActivity,
   onDeleteWorkout,
   onInvitePartner,
   hasAnyDevices = false,
@@ -116,14 +122,16 @@ export function DetailedDayCard({
 
   const isRest = (sport?: SportType | string) => String(sport || '').toUpperCase() === 'REST';
   const activeWorkouts = (day.workouts || []).filter((w) => !isRest(w.type));
+  const loggedActivities = day.loggedActivities || [];
+  const unplannedActivities = day.unplannedActivities || [];
+  const hasLoggedActivities = loggedActivities.length > 0;
   const isRestDay = activeWorkouts.length === 0;
-  // A rest day only counts as "honored" once it is over, and only if the plan actually scheduled
-  // rest (a REST entry). Days with no plan at all are not rest days the athlete committed to.
-  const hasPlannedRest = (day.workouts || []).some((w) => isRest(w.type));
-  const isRestExecuted = isRestDay && hasPlannedRest && Boolean(day.isPast) && !day.isToday;
-  // Today's rest is still in progress: show a neutral "on track" state instead of a green check.
+  // A rest day only counts as "honored" once it is over, if the plan actually scheduled
+  // rest (a REST entry), AND if no activity was logged on that day.
+  const isRestExecuted = isRestDayHonored(day);
+  // Today's rest is still in progress: show a neutral "on track" state only while no activity is logged.
   const isRestToday = isRestDay && Boolean(day.isToday);
-  const showRestOnTrack = isRestToday && !weekHasMissed;
+  const showRestOnTrack = isRestToday && !hasLoggedActivities && !weekHasMissed;
 
   // Primary active workout for collapsed summary
   const primaryWorkout = activeWorkouts[0];
@@ -132,6 +140,10 @@ export function DetailedDayCard({
   // 1. COLLAPSED REST DAY ROW (96pt)
   // -------------------------------------------------------------
   if (!isExpanded && isRestDay) {
+    const firstUnplanned = unplannedActivities[0] || loggedActivities[0];
+    const firstUnplannedSummary = firstUnplanned ? formatActualSummary(firstUnplanned) : null;
+    const totalUnplannedPoints = loggedActivities.reduce((sum, a) => sum + Math.round(Number(a.rooka_score) || 0), 0);
+
     return (
       <Card
         variant="default"
@@ -152,7 +164,7 @@ export function DetailedDayCard({
               )}
             </View>
             <View className="flex-1">
-              <View className="flex-row items-center gap-2">
+              <View className="flex-row items-center gap-2 flex-wrap">
                 <Text className="text-base font-bold text-theme-text">
                   {getLocalizedDayName(day.dayName, t)} {day.dateStr}
                 </Text>
@@ -167,6 +179,13 @@ export function DetailedDayCard({
                     </Text>
                   </View>
                 )}
+                {hasLoggedActivities && (
+                  <View className="flex-row items-center gap-1 bg-semantic-warning/15 px-2 py-0.5 rounded-full">
+                    <Text className="text-[9px] font-extrabold uppercase text-semantic-warning">
+                      {t('dashboard.unplannedBadge', 'UNPLANNED')}
+                    </Text>
+                  </View>
+                )}
                 {showRestOnTrack && (
                   <View className="flex-row items-center gap-1 bg-theme-accent/15 px-2 py-0.5 rounded-full">
                     <Ionicons name="time-outline" size={10} color={theme.tint} />
@@ -177,7 +196,11 @@ export function DetailedDayCard({
                 )}
               </View>
               <Text numberOfLines={1} className="text-xs text-theme-muted mt-0.5">
-                {isRestExecuted
+                {hasLoggedActivities && firstUnplanned
+                  ? `${t('common.restDay', 'Rest Day')} + ${firstUnplanned.name || firstUnplanned.sport_type}${
+                      firstUnplannedSummary?.durationText ? ` (${firstUnplannedSummary.durationText})` : ''
+                    }${loggedActivities.length > 1 ? ` +${loggedActivities.length - 1}` : ''}`
+                  : isRestExecuted
                   ? t('dashboard.restDayHonoredSummary', 'Rest day completed')
                   : isRestToday
                   ? t('dashboard.restDayTodayDetails', 'Rest today. Aim for good sleep and some gentle mobility.')
@@ -186,19 +209,26 @@ export function DetailedDayCard({
             </View>
           </View>
 
-          <Button
-            variant="ghost"
-            size="sm"
-            label={t('common.add', 'Add')}
-            rightIcon={!canEdit ? <RookaPlusBadge /> : undefined}
-            onPress={() => {
-              if (!canEdit) {
-                onUpgradePress?.();
-              } else {
-                onAddWorkout(day.dayName, day.dateStr);
-              }
-            }}
-          />
+          {hasLoggedActivities && totalUnplannedPoints > 0 ? (
+            <View className="flex-row items-center gap-2">
+              <Chip variant="points" size="sm" label={totalUnplannedPoints} />
+              <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
+            </View>
+          ) : (
+            <Button
+              variant="ghost"
+              size="sm"
+              label={t('common.add', 'Add')}
+              rightIcon={!canEdit ? <RookaPlusBadge /> : undefined}
+              onPress={() => {
+                if (!canEdit) {
+                  onUpgradePress?.();
+                } else {
+                  onAddWorkout(day.dayName, day.dateStr);
+                }
+              }}
+            />
+          )}
         </View>
       </Card>
     );
@@ -324,57 +354,83 @@ export function DetailedDayCard({
 
       {/* Workouts List / Rest Day Content */}
       {isRestDay ? (
-        <View className="py-4 items-center justify-center">
-          <View className="w-12 h-12 rounded-full bg-theme-inset items-center justify-center mb-2 relative">
-            <Ionicons name="moon" size={24} color={isRestExecuted ? "#10B981" : "#94A3B8"} />
-            {isRestExecuted && (
-              <View className="absolute -top-1 -right-1 bg-white dark:bg-theme-card rounded-full">
-                <Ionicons name="checkmark-circle" size={18} color="#10B981" />
-              </View>
-            )}
-          </View>
-          <View className="flex-row items-center gap-1.5">
-            <Text className="text-base font-bold text-theme-text">
-              {t('common.restDay', 'Rest Day')}
+        <View className="py-4">
+          <View className="items-center justify-center">
+            <View className="w-12 h-12 rounded-full bg-theme-inset items-center justify-center mb-2 relative">
+              <Ionicons name="moon" size={24} color={isRestExecuted ? "#10B981" : "#94A3B8"} />
+              {isRestExecuted && (
+                <View className="absolute -top-1 -right-1 bg-white dark:bg-theme-card rounded-full">
+                  <Ionicons name="checkmark-circle" size={18} color="#10B981" />
+                </View>
+              )}
+            </View>
+            <View className="flex-row items-center gap-1.5 flex-wrap justify-center">
+              <Text className="text-base font-bold text-theme-text">
+                {t('common.restDay', 'Rest Day')}
+              </Text>
+              {isRestExecuted && (
+                <View className="flex-row items-center gap-1 bg-semantic-success-bg px-2 py-0.5 rounded-full">
+                  <Ionicons name="checkmark-circle" size={11} color="#10B981" />
+                  <Text className="text-[10px] font-extrabold text-semantic-success-text">
+                    {t('dashboard.restHonored', 'HONORED')}
+                  </Text>
+                </View>
+              )}
+              {hasLoggedActivities && (
+                <View className="flex-row items-center gap-1 bg-semantic-warning/15 px-2 py-0.5 rounded-full">
+                  <Text className="text-[10px] font-extrabold uppercase text-semantic-warning">
+                    {t('dashboard.unplannedBadge', 'UNPLANNED')}
+                  </Text>
+                </View>
+              )}
+              {showRestOnTrack && (
+                <View className="flex-row items-center gap-1 bg-theme-accent/15 px-2 py-0.5 rounded-full">
+                  <Ionicons name="time-outline" size={11} color={theme.tint} />
+                  <Text className="text-[10px] font-extrabold text-theme-accent">
+                    {t('dashboard.restOnTrack', 'ON TRACK')}
+                  </Text>
+                </View>
+              )}
+            </View>
+            <Text className="text-xs text-theme-muted text-center max-w-[260px] mt-1">
+              {hasLoggedActivities
+                ? t('dashboard.restDayActiveDetails', 'Planned as a rest day — activity logged below.')
+                : isRestExecuted
+                ? t('dashboard.restDayHonoredDetails', 'Great recovery discipline! Rest allows your muscle fibers to repair and cardiovascular adaptations to consolidate.')
+                : isRestToday
+                ? t('dashboard.restDayTodayDetails', 'Rest today. Aim for good sleep and some gentle mobility.')
+                : t('dashboard.restDayDetails', 'Aim for 8 hours of sleep and adequate hydration to prepare for upcoming workouts.')}
             </Text>
-            {isRestExecuted && (
-              <View className="flex-row items-center gap-1 bg-semantic-success-bg px-2 py-0.5 rounded-full">
-                <Ionicons name="checkmark-circle" size={11} color="#10B981" />
-                <Text className="text-[10px] font-extrabold text-semantic-success-text">
-                  {t('dashboard.restHonored', 'HONORED')}
-                </Text>
-              </View>
-            )}
-            {showRestOnTrack && (
-              <View className="flex-row items-center gap-1 bg-theme-accent/15 px-2 py-0.5 rounded-full">
-                <Ionicons name="time-outline" size={11} color={theme.tint} />
-                <Text className="text-[10px] font-extrabold text-theme-accent">
-                  {t('dashboard.restOnTrack', 'ON TRACK')}
-                </Text>
-              </View>
-            )}
           </View>
-          <Text className="text-xs text-theme-muted text-center max-w-[260px] mt-1">
-            {isRestExecuted
-              ? t('dashboard.restDayHonoredDetails', 'Great recovery discipline! Rest allows your muscle fibers to repair and cardiovascular adaptations to consolidate.')
-              : isRestToday
-              ? t('dashboard.restDayTodayDetails', 'Rest today. Aim for good sleep and some gentle mobility.')
-              : t('dashboard.restDayDetails', 'Aim for 8 hours of sleep and adequate hydration to prepare for upcoming workouts.')}
-          </Text>
-          <Button
-            variant="ghost"
-            size="sm"
-            label={t('dashboard.addWorkoutBtn', '+ Add Workout')}
-            rightIcon={!canEdit ? <RookaPlusBadge /> : undefined}
-            className="mt-3"
-            onPress={() => {
-              if (!canEdit) {
-                onUpgradePress?.();
-              } else {
-                onAddWorkout(day.dayName, day.dateStr);
-              }
-            }}
-          />
+
+          {loggedActivities.length > 0 && (
+            <View className="mt-3.5 gap-y-2">
+              {loggedActivities.map((act) => (
+                <UnplannedActivityCard
+                  key={String(act.id)}
+                  activity={act}
+                  onPress={onSelectActivity}
+                />
+              ))}
+            </View>
+          )}
+
+          <View className="items-center">
+            <Button
+              variant="ghost"
+              size="sm"
+              label={t('dashboard.addWorkoutBtn', '+ Add Workout')}
+              rightIcon={!canEdit ? <RookaPlusBadge /> : undefined}
+              className="mt-3"
+              onPress={() => {
+                if (!canEdit) {
+                  onUpgradePress?.();
+                } else {
+                  onAddWorkout(day.dayName, day.dateStr);
+                }
+              }}
+            />
+          </View>
         </View>
       ) : (
         <View className="pt-2">
@@ -470,6 +526,16 @@ export function DetailedDayCard({
                   </View>
                 </View>
 
+                {/* Matched Actual Activity Metrics (Planned vs Actual) */}
+                {workout.matchedActivity ? (
+                  <View className="mt-2.5">
+                    <MatchedActualStrip
+                      activity={workout.matchedActivity}
+                      onPress={onSelectActivity}
+                    />
+                  </View>
+                ) : null}
+
                 {/* Structure Bar (if structured steps exist) */}
                 {workout.steps && workout.steps.length > 0 && (
                   <View className="mt-2.5">
@@ -558,6 +624,19 @@ export function DetailedDayCard({
               </View>
             );
           })}
+
+          {/* Extra / Unplanned Activities logged on this day */}
+          {unplannedActivities.length > 0 && (
+            <View className="pt-3 mt-1 border-t border-theme-border/40 gap-y-2">
+              {unplannedActivities.map((act) => (
+                <UnplannedActivityCard
+                  key={String(act.id)}
+                  activity={act}
+                  onPress={onSelectActivity}
+                />
+              ))}
+            </View>
+          )}
 
           {/* Footer: Add Workout button */}
           <View className="pt-1.5 items-center">

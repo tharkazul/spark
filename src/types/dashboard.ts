@@ -1,3 +1,5 @@
+import type { Activity } from './activity';
+
 export type SportType = 'RUN' | 'BIKE' | 'SWIM' | 'STRENGTH' | 'MOBILITY' | 'REST';
 
 export interface WorkoutStep {
@@ -32,6 +34,8 @@ export interface WorkoutItem {
   isStructured: boolean;
   steps?: WorkoutStep[];
   isCompleted: boolean;
+  /** The synced/logged activity matched to this planned workout, when done or attempted. */
+  matchedActivity?: Activity;
   actualMetrics?: string | {
     avgHr?: number;
     maxHr?: number;
@@ -77,6 +81,10 @@ export interface DayAgenda {
   isToday?: boolean;
   isPast?: boolean;
   workouts: WorkoutItem[];
+  /** All visible logged activities on this date (matched + unplanned). */
+  loggedActivities?: Activity[];
+  /** Logged activities on this date that did not match a planned workout (e.g. a jog on a rest day). */
+  unplannedActivities?: Activity[];
 }
 
 export interface TrainingPhaseDetail {

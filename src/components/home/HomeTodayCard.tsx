@@ -15,7 +15,9 @@ import { WorkoutStructureBar } from '../dashboard/WorkoutStructureBar';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '@/hooks/use-theme';
 import { DayAgenda, WorkoutItem } from '../../types/dashboard';
+import type { Activity } from '../../types/activity';
 import { calculateWorkoutDurationMinutes, formatDuration } from '../../utils/format';
+import { MatchedActualStrip, UnplannedActivityCard } from '../dashboard/ActualActivityStrip';
 
 interface HomeTodayCardProps {
   today?: DayAgenda;
@@ -24,6 +26,7 @@ interface HomeTodayCardProps {
   weatherIcon?: string;
   hasAnyDevices: boolean;
   onSelectWorkout: (workout: WorkoutItem) => void;
+  onSelectActivity?: (activity: Activity) => void;
   onSendToDevice: (workout: WorkoutItem) => void;
   onAdapt: () => void;
   onOpenTomorrow: () => void;
@@ -44,6 +47,7 @@ export function HomeTodayCard({
   weatherIcon,
   hasAnyDevices,
   onSelectWorkout,
+  onSelectActivity,
   onSendToDevice,
   onAdapt,
   onOpenTomorrow,
@@ -54,6 +58,8 @@ export function HomeTodayCard({
   const [openMethod, setOpenMethod] = useState<TrainingMethodKey | null>(null);
 
   const sessions = (today?.workouts || []).filter((w) => !isRest(w.type));
+  const unplannedToday = today?.unplannedActivities || [];
+  const hasLoggedToday = (today?.loggedActivities || []).length > 0;
   const tomorrowSessions = (tomorrow?.workouts || []).filter((w) => !isRest(w.type));
   const tomorrowFirst = tomorrowSessions[0];
   const tomorrowDuration = tomorrowFirst ? formatDuration(calculateWorkoutDurationMinutes(tomorrowFirst)) : '';
@@ -104,88 +110,134 @@ export function HomeTodayCard({
       {/* Sessions, or the rest day */}
       <View className="px-4 pt-2.5 pb-3 gap-y-3">
         {sessions.length === 0 ? (
-          <View className="flex-row items-center gap-3">
-            <View className="w-10 h-10 rounded-full bg-theme-inset items-center justify-center">
-              <Ionicons name="moon" size={18} color="#94A3B8" />
+          <View className="gap-y-2.5">
+            <View className="flex-row items-center gap-3">
+              <View className="w-10 h-10 rounded-full bg-theme-inset items-center justify-center">
+                <Ionicons name="moon" size={18} color="#94A3B8" />
+              </View>
+              <View className="flex-1">
+                <View className="flex-row items-center gap-1.5">
+                  <Text className="text-base font-bold text-theme-text">{t('home.tomorrowRest')}</Text>
+                  {hasLoggedToday && (
+                    <View className="px-1.5 py-0.5 rounded-full bg-semantic-warning/15">
+                      <Text className="text-[9px] font-extrabold uppercase text-semantic-warning">
+                        {t('dashboard.unplannedBadge', 'UNPLANNED')}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+                <Text className="text-xs text-theme-muted mt-0.5" numberOfLines={2}>
+                  {hasLoggedToday
+                    ? t('dashboard.restDayActiveDetails', 'Planned as a rest day — activity logged below.')
+                    : t('dashboard.restDayTodayDetails', 'Rest today. Aim for good sleep and some gentle mobility.')}
+                </Text>
+              </View>
             </View>
-            <View className="flex-1">
-              <Text className="text-base font-bold text-theme-text">{t('home.tomorrowRest')}</Text>
-              <Text className="text-xs text-theme-muted mt-0.5" numberOfLines={2}>
-                {t('dashboard.restDayTodayDetails', 'Rest today. Aim for good sleep and some gentle mobility.')}
-              </Text>
-            </View>
+            {unplannedToday.map((act) => (
+              <UnplannedActivityCard
+                key={String(act.id)}
+                activity={act}
+                compact
+                onPress={onSelectActivity}
+              />
+            ))}
           </View>
         ) : (
-          sessions.map((workout) => (
-            <View key={workout.id}>
-              <View className="flex-row items-center gap-3">
-                <TouchableOpacity
-                  onPress={() => {
-                    Haptics.selectionAsync();
-                    onSelectWorkout(workout);
-                  }}
-                  activeOpacity={0.8}
-                  accessibilityRole="button"
-                  className="flex-1 flex-row items-center gap-3"
-                >
-                  <SportMedallion sport={workout.type} title={workout.title} size={44} />
-                  <View className="flex-1">
-                    <Text className="text-base font-bold text-theme-text leading-snug" numberOfLines={1}>
-                      {workout.title}
-                    </Text>
-                    <View className="flex-row items-center gap-2 mt-1">
-                      <Text className="text-sm font-bold text-theme-muted font-rajdhani">
-                        {formatDuration(calculateWorkoutDurationMinutes(workout))}
-                      </Text>
-                      <Chip variant="points" size="sm" label={Math.round(workout.rookaPoints || 0)} />
-                      {isMethodKey(workout.method) ? (
-                        <MethodChip method={workout.method} onPress={() => setOpenMethod(workout.method as TrainingMethodKey)} />
-                      ) : null}
-                      {workout.isCompleted ? (
-                        <View className="flex-row items-center gap-1 bg-semantic-success-bg px-2 py-0.5 rounded-full">
-                          <Ionicons name="checkmark-circle" size={11} color="#10B981" />
-                          <Text className="text-[10px] font-extrabold text-semantic-success-text">
-                            {t('common.doneUpper', 'DONE')}
-                          </Text>
-                        </View>
-                      ) : (
-                        <TouchableOpacity
-                          onPress={() => {
-                            Haptics.selectionAsync();
-                            setWhyWorkout(workout);
-                          }}
-                          activeOpacity={0.7}
-                          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                          className="flex-row items-center gap-1 px-2 py-0.5 rounded-full border border-theme-border"
-                        >
-                          <Ionicons name="sparkles" size={10} color={theme.textSecondary} />
-                          <Text className="text-[11px] font-bold text-theme-text">{t('whyWorkout.titleShort')}</Text>
-                        </TouchableOpacity>
-                      )}
-                    </View>
-                  </View>
-                </TouchableOpacity>
-
-                {hasAnyDevices && !workout.isCompleted && (
+          <>
+            {sessions.map((workout) => (
+              <View key={workout.id}>
+                <View className="flex-row items-center gap-3">
                   <TouchableOpacity
-                    onPress={() => onSendToDevice(workout)}
-                    activeOpacity={0.75}
+                    onPress={() => {
+                      Haptics.selectionAsync();
+                      onSelectWorkout(workout);
+                    }}
+                    activeOpacity={0.8}
                     accessibilityRole="button"
-                    accessibilityLabel={t('dashboard.sendToDevice', 'Send to device')}
-                    className="w-10 h-10 rounded-full bg-theme-accent-strong items-center justify-center"
+                    className="flex-1 flex-row items-center gap-3"
                   >
-                    <Ionicons name="watch-outline" size={18} color="#FFFFFF" />
+                    <SportMedallion sport={workout.type} title={workout.title} size={44} />
+                    <View className="flex-1">
+                      <Text className="text-base font-bold text-theme-text leading-snug" numberOfLines={1}>
+                        {workout.title}
+                      </Text>
+                      <View className="flex-row items-center gap-2 mt-1">
+                        <Text className="text-sm font-bold text-theme-muted font-rajdhani">
+                          {formatDuration(calculateWorkoutDurationMinutes(workout))}
+                        </Text>
+                        <Chip variant="points" size="sm" label={Math.round(workout.rookaPoints || 0)} />
+                        {isMethodKey(workout.method) ? (
+                          <MethodChip method={workout.method} onPress={() => setOpenMethod(workout.method as TrainingMethodKey)} />
+                        ) : null}
+                        {workout.isCompleted ? (
+                          <View className="flex-row items-center gap-1 bg-semantic-success-bg px-2 py-0.5 rounded-full">
+                            <Ionicons name="checkmark-circle" size={11} color="#10B981" />
+                            <Text className="text-[10px] font-extrabold text-semantic-success-text">
+                              {t('common.doneUpper', 'DONE')}
+                            </Text>
+                          </View>
+                        ) : (
+                          <TouchableOpacity
+                            onPress={() => {
+                              Haptics.selectionAsync();
+                              setWhyWorkout(workout);
+                            }}
+                            activeOpacity={0.7}
+                            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                            className="flex-row items-center gap-1 px-2 py-0.5 rounded-full border border-theme-border"
+                          >
+                            <Ionicons name="sparkles" size={10} color={theme.textSecondary} />
+                            <Text className="text-[11px] font-bold text-theme-text">{t('whyWorkout.titleShort')}</Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                    </View>
                   </TouchableOpacity>
+
+                  {hasAnyDevices && !workout.isCompleted && (
+                    <TouchableOpacity
+                      onPress={() => onSendToDevice(workout)}
+                      activeOpacity={0.75}
+                      accessibilityRole="button"
+                      accessibilityLabel={t('dashboard.sendToDevice', 'Send to device')}
+                      className="w-10 h-10 rounded-full bg-theme-accent-strong items-center justify-center"
+                    >
+                      <Ionicons name="watch-outline" size={18} color="#FFFFFF" />
+                    </TouchableOpacity>
+                  )}
+                </View>
+
+                {workout.matchedActivity ? (
+                  <View className="mt-2">
+                    <MatchedActualStrip
+                      activity={workout.matchedActivity}
+                      compact
+                      onPress={onSelectActivity}
+                    />
+                  </View>
+                ) : null}
+
+                {workout.steps && workout.steps.length > 0 && (
+                  <View className="mt-2.5">
+                    <WorkoutStructureBar steps={workout.steps} sport={workout.type} />
+                  </View>
                 )}
               </View>
+            ))}
 
-              {workout.steps && workout.steps.length > 0 && (
-                <View className="mt-2.5">
-                  <WorkoutStructureBar steps={workout.steps} sport={workout.type} />
-                </View>
-              )}
-            </View>
-          ))
+            {unplannedToday.length > 0 && (
+              <View className="gap-y-2 pt-2 border-t border-theme-border/40">
+                {unplannedToday.map((act) => (
+                  <UnplannedActivityCard
+                    key={String(act.id)}
+                    activity={act}
+                    compact
+                    onPress={onSelectActivity}
+                  />
+                ))}
+              </View>
+            )}
+          </>
         )}
       </View>
 

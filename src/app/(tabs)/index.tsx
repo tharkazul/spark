@@ -31,6 +31,7 @@ import { PagerLockContext } from '../../context/PagerLockContext';
 import { useSeason } from '../../context/SeasonStore';
 import { TrainingMethodBanner } from '../../components/training/TrainingMethodBanner';
 import { normalizeSportType } from '../../utils/disciplineConfig';
+import { getVisibleDayActivities, matchDayActivities } from '../../utils/dayActuals';
 import { calculateActivityStreak } from '../../utils/gamification';
 import { useTabBarInset } from '../../hooks/useTabBarInset';
 import { useReviewPrompt } from '../../hooks/useReviewPrompt';
@@ -443,6 +444,7 @@ export default function PlanningHomeScreen() {
       const isToday = dateYYYYMMDD === todayYYYYMMDD;
       const isPast = dayDate < todayMidnight;
 
+      const dayActivities = getVisibleDayActivities(activities, dateYYYYMMDD);
       let workouts: WorkoutItem[] = [];
 
       if (plan && plan.length > 0) {
@@ -475,18 +477,7 @@ export default function PlanningHomeScreen() {
             rookaPoints: w.target_rooka || 0,
             sparkPoints: w.target_spark || 0,
             isStructured: parsedSteps.length > 0,
-            isCompleted: (() => {
-              if (w.isCompleted) return true;
-              // Plans use rooka's sport types (BIKE, STRENGTH) while synced activities keep
-              // the provider's name (Ride, WeightTraining), so compare sport families.
-              const planSport = normalizeSportType(w.sport || (w as any).type || 'RUN');
-              if (planSport === 'REST') return false;
-              const actsOnDay = activities.filter((a) => {
-                const d = a.start_date_local || a.start_date || (a as any).date;
-                return d?.startsWith(dateYYYYMMDD);
-              });
-              return actsOnDay.some((a) => normalizeSportType(a.sport_type || (a as any).type) === planSport);
-            })(),
+            isCompleted: Boolean(w.isCompleted),
             actualMetrics: w.actualMetrics,
             executionScore: w.executionScore,
             steps: parsedSteps,
@@ -502,6 +493,17 @@ export default function PlanningHomeScreen() {
         });
       }
 
+      const { matchedByWorkoutId, unplannedActivities } = matchDayActivities(workouts, dayActivities);
+      workouts = workouts.map((w) => {
+        const matched = matchedByWorkoutId[w.id];
+        if (!matched) return w;
+        return {
+          ...w,
+          isCompleted: true,
+          matchedActivity: matched,
+        };
+      });
+
       return {
         dayName,
         dateStr,
@@ -509,6 +511,8 @@ export default function PlanningHomeScreen() {
         isToday,
         isPast,
         workouts,
+        loggedActivities: dayActivities,
+        unplannedActivities,
       };
     });
 
@@ -881,6 +885,7 @@ export default function PlanningHomeScreen() {
                 weatherIcon={weatherForecast[todayYYYYMMDD]?.icon}
                 hasAnyDevices={hasAnyDevices}
                 onSelectWorkout={(workout) => handleSelectWorkoutForEdit(workout, undefined, 'today_card')}
+                onSelectActivity={(act) => router.push({ pathname: '/activity/[id]', params: { id: String(act.id) } })}
                 onSendToDevice={handleSendSingleWorkout}
                 onAdapt={openAdapt}
                 onOpenTomorrow={handleOpenTomorrow}
@@ -1093,6 +1098,7 @@ export default function PlanningHomeScreen() {
                         onAdaptPress={openAdapt}
                         onAddWorkout={(dayName, dateStr) => handleOpenAddModal(dayName, dateStr)}
                         onSelectWorkout={(workout, options) => handleSelectWorkoutForEdit(workout, options, 'agenda')}
+                        onSelectActivity={(act) => router.push({ pathname: '/activity/[id]', params: { id: String(act.id) } })}
                         onDeleteWorkout={handleDeleteWorkout}
                         onInvitePartner={handleInvitePartner}
                         hasAnyDevices={hasAnyDevices}

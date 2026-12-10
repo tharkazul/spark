@@ -137,6 +137,33 @@ const reply = (plan) => "Strong week ahead.\n```json\n" + JSON.stringify(plan) +
   assert.ok(!memory.mentionsLifeEvent("I will run tomorrow"));
   console.log("✅ life-event trigger works across languages");
 
+  // 7. repairStoredPlan never erases a planned workout on a day where the athlete already logged an activity
+  //    (e.g. cut-short 4x4 run followed by logging a medication/illness constraint).
+  await run(`INSERT INTO micro_plan (user_id, date, sport, description, source, origin) VALUES (1, '2026-10-19', 'Run', '4x4 Norwegian splits', 'coach', 'weekly_job')`);
+  await run(`INSERT INTO activities (id, user_id, name, sport_type, moving_time_min, distance_km, start_date, rooka_score) VALUES (9901, 1, 'Cut-short 4x4', 'Run', 18, 3.1, '2026-10-19T08:30:00Z', 20)`);
+  await constraints.applyConstraintDirective(
+    1,
+    {
+      type: "log_constraint",
+      data: {
+        kind: "illness",
+        start_date: "2026-10-19",
+        end_date: "2026-10-20",
+        allowed_sports: [],
+        note: "Medication reaction",
+      },
+    },
+    "2026-10-19"
+  );
+  await run(`INSERT INTO micro_plan (user_id, date, sport, description, source, origin) VALUES (1, '2026-10-20', 'Run', 'Easy run', 'coach', 'weekly_job')`);
+  const medChanges = await constraints.repairStoredPlan(1, "2026-10-19", "2026-10-20", "en");
+  assert.ok(!medChanges.some((c) => c.date === "2026-10-19"), "logged day must NOT be overwritten to Rest");
+  assert.ok(medChanges.some((c) => c.date === "2026-10-20" && c.to === "Rest"), "unattempted next day IS turned to Rest");
+  const monRows = await all(`SELECT sport, description FROM micro_plan WHERE user_id = 1 AND date = '2026-10-19'`);
+  assert.strictEqual(monRows[0].sport, "Run");
+  assert.strictEqual(monRows[0].description, "4x4 Norwegian splits");
+  console.log("✅ repairStoredPlan preserves already-logged workouts while still resting upcoming days");
+
   console.log("\n🎉 Coach memory tests passed");
   db.close(() => {
     fs.rmSync(dbFile, { force: true });

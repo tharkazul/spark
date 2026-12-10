@@ -6,16 +6,9 @@ import { View, Text, TouchableOpacity, ActivityIndicator, useColorScheme, Image 
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { Chip } from '../ui/Chip';
-import { WorkoutItem } from '../../types/dashboard';
+import { DayAgenda, WorkoutItem } from '../../types/dashboard';
 
-export interface DayAgenda {
-  dayName: string; // e.g. 'MON', 'TUE'
-  dateStr: string; // e.g. 'Aug 3'
-  fullDate?: string; // e.g. '2026-10-01'
-  isToday?: boolean;
-  isPast?: boolean;
-  workouts: WorkoutItem[];
-}
+export type { DayAgenda };
 
 interface MicroPlanAgendaCardProps {
   weekRangeLabel: string; // e.g. 'Aug 3 - Aug 9'

@@ -429,9 +429,47 @@ async function applyConstraintDirective(userId, directive, todayStr) {
 }
 
 /**
+ * Returns the Set of YYYY-MM-DD dates (among `dates`) on which the athlete has
+ * already logged at least one visible (non-hidden) activity. Checks both UTC
+ * prefix and Europe/Amsterdam local date so late-evening sessions match safely.
+ */
+async function getDatesWithLoggedActivity(userId, dates) {
+  const result = new Set();
+  if (!userId || !Array.isArray(dates) || dates.length === 0) return result;
+  const sorted = [...new Set(dates.filter(Boolean))].sort();
+  if (sorted.length === 0) return result;
+  const minDate = addDays(sorted[0], -1);
+  const maxDate = addDays(sorted[sorted.length - 1], 1);
+  const rows = await all(
+    `SELECT start_date FROM activities
+     WHERE user_id = ?
+       AND (is_hidden IS NULL OR is_hidden = 0)
+       AND substr(start_date, 1, 10) >= ?
+       AND substr(start_date, 1, 10) <= ?`,
+    [userId, minDate, maxDate]
+  );
+  const dateSet = new Set(sorted);
+  for (const r of rows) {
+    if (!r.start_date) continue;
+    const utcDay = String(r.start_date).slice(0, 10);
+    if (dateSet.has(utcDay)) result.add(utcDay);
+    try {
+      const parsed = new Date(r.start_date);
+      if (!isNaN(parsed.getTime())) {
+        const amsDay = parsed.toLocaleDateString("en-CA", { timeZone: "Europe/Amsterdam" });
+        if (dateSet.has(amsDay)) result.add(amsDay);
+      }
+    } catch (_) {}
+  }
+  return result;
+}
+
+/**
  * Repairs the coach-written rows (not the athlete's own sessions) already stored in
  * micro_plan for [fromDate, toDate], so logging a constraint fixes the calendar at once
  * even if the coach forgot to re-send the week.
+ * Days on which the athlete already logged an activity are left untouched so an
+ * attempted or cut-short session is never retroactively erased into a Rest day.
  * @returns {Promise<Array<{date, from, to, kind}>>} the changes made
  */
 async function repairStoredPlan(userId, fromDate, toDate, lang) {
@@ -446,7 +484,10 @@ async function repairStoredPlan(userId, fromDate, toDate, lang) {
   const violations = findViolations(rows, constraints);
   if (violations.length === 0) return [];
 
-  const badDates = [...new Set(violations.map((v) => v.date))];
+  const loggedDates = await getDatesWithLoggedActivity(userId, violations.map((v) => v.date));
+  const badDates = [...new Set(violations.map((v) => v.date))].filter((d) => !loggedDates.has(d));
+  if (badDates.length === 0) return [];
+
   const dayRows = rows.filter((r) => badDates.includes(r.date));
   const { plan: repairedDays, changes } = repairPlan(dayRows, constraints, lang);
 
@@ -494,6 +535,7 @@ module.exports = {
   formatConstraintsForPrompt,
   getConstraintsForRange,
   getCurrentAndUpcomingConstraints,
+  getDatesWithLoggedActivity,
   applyConstraintDirective,
   repairStoredPlan,
   describeChangesForChat,
