@@ -50,6 +50,15 @@ const reply = (plan) => "Re-planned.\n```json\n" + JSON.stringify(plan) + "\n```
   assert.strictEqual(rm.sundayOf("2026-11-25"), "2026-11-29");
   assert.strictEqual(rm.sundayOf("2026-11-29"), "2026-11-29");
   assert.strictEqual(rm.affectsThisWeek(rm.raceChanges(sat, fri), "2026-11-25"), true);
+  assert.strictEqual(rm.affectsThisWeek([{ name: "x", from: "2026-11-25", to: "2027-02-20" }], "2026-11-25"), true, "moving today's race away clears today");
+  assert.deepStrictEqual(
+    rm.raceChanges(
+      [{ name: "Gouda 5k", date: "2026-12-14", goal_type: "race" }],
+      [{ name: "Gouda Night 5k", date: "2026-12-16", goal_type: "race" }],
+    ),
+    [{ name: "Gouda Night 5k", from: "2026-12-14", to: "2026-12-16" }],
+    "renaming and moving a single race pairs from -> to",
+  );
   assert.strictEqual(rm.affectsThisWeek([{ name: "x", from: "2026-12-05", to: "2026-12-06" }], "2026-11-25"), true, "next week's race shapes this week's end");
   assert.strictEqual(rm.affectsThisWeek([{ name: "x", from: "2027-04-10", to: "2027-04-17" }], "2026-11-25"), false, "a spring race doesn't");
   assert.strictEqual(rm.affectsThisWeek([{ name: "x", from: "2026-11-20", to: null }], "2026-11-25"), false, "a race in the past doesn't");
@@ -117,6 +126,92 @@ const reply = (plan) => "Re-planned.\n```json\n" + JSON.stringify(plan) + "\n```
   const after = await all(`SELECT date, description FROM micro_plan WHERE user_id = 1 ORDER BY date`);
   assert.deepStrictEqual(after, plan, "a failed replan never swaps in the generic week");
   ok("No change means no AI call; a failed AI call leaves the plan as it was");
+
+  // --- ROO-24 Case A: Moving a race OFF today (from === today, +2 days) unlocks today ---
+  await run(`DELETE FROM micro_plan WHERE user_id = 1`);
+  await run(`DELETE FROM milestones WHERE user_id = 1`);
+  await run(`INSERT INTO milestones (user_id, name, date, goal_type, is_main) VALUES (1, 'Gouda 5k', '2026-12-16', 'race', 1)`);
+  const raceWeek = [
+    ["2026-12-14", "Run", "Race: Gouda 5k", "chat"],
+    ["2026-12-15", "Rest", "Post-race rest", "weekly_job"],
+    ["2026-12-16", "Run", "Easy jog", "weekly_job"],
+    ["2026-12-17", "Run", "Easy run", "weekly_job"],
+    ["2026-12-18", "Strength", "Core", "weekly_job"],
+    ["2026-12-19", "Run", "Long run", "weekly_job"],
+    ["2026-12-20", "Rest", "Rest", "weekly_job"],
+  ];
+  for (const [date, sport, description, origin] of raceWeek) {
+    await run(
+      `INSERT INTO micro_plan (user_id, date, sport, description, source, origin) VALUES (1, ?, ?, ?, 'coach', ?)`,
+      [date, sport, description, origin],
+    );
+  }
+  calls.length = 0;
+  replies = [
+    reply([
+      day("2026-12-14", "Run", "Easy shakeout"),
+      day("2026-12-15", "Run", "Openers: 3 x 1 min"),
+      day("2026-12-16", "Run", "Race: Gouda 5k"),
+      day("2026-12-17", "Rest", "Recovery"),
+      day("2026-12-18", "Run", "Easy jog"),
+      day("2026-12-19", "Run", "Aerobic run"),
+      day("2026-12-20", "Rest", "Rest"),
+    ]),
+  ];
+  const mondayBaseline = [{ name: "Gouda 5k", date: "2026-12-14", goal_type: "race" }];
+  const mondayMorning = new Date("2026-12-14T09:15:00+01:00");
+  const movedFromToday = await rm._check(1, mondayBaseline, { now: mondayMorning });
+  assert.ok(movedFromToday && movedFromToday.success, "moving today's race +2 days replans today too");
+  const afterMondayMove = await all(`SELECT date, description FROM micro_plan WHERE user_id = 1 ORDER BY date`);
+  assert.strictEqual(afterMondayMove[0].description, "Easy shakeout", "old race on Monday (today) is replaced even if origin=chat");
+  assert.strictEqual(afterMondayMove[2].description, "Race: Gouda 5k", "new race lands on Wednesday (+2 days)");
+  ok("Moving a race off today (+2 days) replaces today's stale race workout");
+
+  // --- ROO-24 Case B & ROO-23: Sunday evening AFTER 20:00 weekly plan was already written ---
+  await run(`DELETE FROM micro_plan WHERE user_id = 1`);
+  await run(`DELETE FROM chat_history WHERE user_id = 1`);
+  // Simulate Sunday 11:00 BEFORE next week is planned -> skipped
+  calls.length = 0;
+  const sundayMorning = new Date("2026-12-13T11:00:00+01:00");
+  const skippedBeforeCron = await rm._check(1, mondayBaseline, { now: sundayMorning });
+  assert.strictEqual(skippedBeforeCron.skipped, true, "Sunday morning before 20:00 cron skips next week");
+  assert.strictEqual(calls.length, 0);
+
+  // Now simulate Sunday 20:20 AFTER the 20:00 cron already wrote Dec 14-20 with old race date Dec 14
+  for (const [date, sport, description] of raceWeek) {
+    await run(
+      `INSERT INTO micro_plan (user_id, date, sport, description, source, origin) VALUES (1, ?, ?, ?, 'coach', 'weekly_job')`,
+      [date, sport, description],
+    );
+  }
+  replies = [
+    "Good morning, handsome. I re-planned next week around Wednesday.\n```json\n" +
+      JSON.stringify([
+        day("2026-12-14", "Rest", "Taper rest"),
+        day("2026-12-15", "Run", "Openers"),
+        day("2026-12-16", "Run", "Race: Gouda 5k"),
+        day("2026-12-17", "Rest", "Post-race recovery"),
+        day("2026-12-18", "Run", "Easy jog"),
+        day("2026-12-19", "Run", "Aerobic run"),
+        day("2026-12-20", "Rest", "Rest"),
+      ]) +
+      "\n```",
+  ];
+  const sundayEvening = new Date("2026-12-13T20:20:00+01:00");
+  const replannedNextWeek = await rm._check(1, mondayBaseline, { now: sundayEvening });
+  assert.ok(replannedNextWeek && replannedNextWeek.success, "Sunday evening after 20:00 cron replans next week");
+  assert.ok(
+    calls[0].systemPrompt.includes("CURRENT MOMENT (Europe/Amsterdam): Sunday 2026-12-13 at 20:20 (evening)."),
+    "planner prompt receives exact Sunday evening timestamp",
+  );
+  const sundayPlan = await all(`SELECT date, description FROM micro_plan WHERE user_id = 1 ORDER BY date`);
+  assert.strictEqual(sundayPlan[0].description, "Taper rest", "Dec 14 no longer holds the old race");
+  assert.strictEqual(sundayPlan[2].description, "Race: Gouda 5k", "Dec 16 holds the moved race");
+  const sundayChat = await all(`SELECT content, payload_json FROM chat_history WHERE user_id = 1 AND role = 'coach'`);
+  assert.strictEqual(sundayChat.length, 1);
+  assert.ok(sundayChat[0].content.startsWith("Good evening, handsome."), "evening plan share never says Good morning");
+  assert.strictEqual(JSON.parse(sundayChat[0].payload_json).type, "weekly_replan");
+  ok("Sunday evening race move recalibrates already-written next week and sanitizes evening greeting");
 
   console.log("🎉 Race move replan tests passed");
   process.exit(0);

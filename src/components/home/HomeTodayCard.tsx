@@ -1,7 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import React, { useState } from 'react';
-import { Text, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Text, TouchableOpacity, View } from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSequence,
+  withSpring,
+} from 'react-native-reanimated';
 
 import { Card } from '../ui/Card';
 import { Chip } from '../ui/Chip';
@@ -25,11 +32,69 @@ interface HomeTodayCardProps {
   weatherTemp?: string;
   weatherIcon?: string;
   hasAnyDevices: boolean;
+  syncingWorkoutId?: string | null;
+  syncedWorkoutIds?: Record<string, boolean>;
   onSelectWorkout: (workout: WorkoutItem) => void;
   onSelectActivity?: (activity: Activity) => void;
-  onSendToDevice: (workout: WorkoutItem) => void;
+  onSendToDevice: (workout: WorkoutItem) => Promise<boolean | void> | void;
   onAdapt: () => void;
   onOpenTomorrow: () => void;
+}
+
+function SendToWatchPulseButton({
+  isSyncing,
+  isSynced,
+  accessibilityLabel,
+  onPress,
+}: {
+  isSyncing: boolean;
+  isSynced: boolean;
+  accessibilityLabel: string;
+  onPress: () => void;
+}) {
+  const reducedMotion = useReducedMotion();
+  const scale = useSharedValue(1);
+  const wasSyncedRef = useRef(isSynced);
+
+  useEffect(() => {
+    if (isSynced && !wasSyncedRef.current && !reducedMotion) {
+      scale.value = withSequence(
+        withSpring(1.18, { damping: 12, stiffness: 360 }),
+        withSpring(1, { damping: 14, stiffness: 260 })
+      );
+    }
+    wasSyncedRef.current = isSynced;
+  }, [isSynced, reducedMotion, scale]);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+  }));
+
+  return (
+    <Animated.View style={animatedStyle}>
+      <TouchableOpacity
+        onPress={onPress}
+        disabled={isSyncing || isSynced}
+        activeOpacity={0.75}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: isSyncing || isSynced, busy: isSyncing }}
+        accessibilityLabel={accessibilityLabel}
+        className={`w-11 h-11 rounded-full items-center justify-center ${
+          isSynced
+            ? 'bg-semantic-success-bg border border-semantic-success/30'
+            : 'bg-theme-accent-strong'
+        }`}
+      >
+        {isSyncing ? (
+          <ActivityIndicator size="small" color="#FFFFFF" />
+        ) : isSynced ? (
+          <Ionicons name="checkmark-circle" size={20} color="#10B981" />
+        ) : (
+          <Ionicons name="watch-outline" size={18} color="#FFFFFF" />
+        )}
+      </TouchableOpacity>
+    </Animated.View>
+  );
 }
 
 const isRest = (type?: string) => String(type || '').toUpperCase() === 'REST';
@@ -46,6 +111,8 @@ export function HomeTodayCard({
   weatherTemp,
   weatherIcon,
   hasAnyDevices,
+  syncingWorkoutId = null,
+  syncedWorkoutIds = {},
   onSelectWorkout,
   onSelectActivity,
   onSendToDevice,
@@ -195,15 +262,16 @@ export function HomeTodayCard({
                   </TouchableOpacity>
 
                   {hasAnyDevices && !workout.isCompleted && (
-                    <TouchableOpacity
+                    <SendToWatchPulseButton
+                      isSyncing={syncingWorkoutId === workout.id}
+                      isSynced={Boolean(workout.isSynced || syncedWorkoutIds[workout.id])}
+                      accessibilityLabel={
+                        workout.isSynced || syncedWorkoutIds[workout.id]
+                          ? t('dashboard.onDevice', 'On device ✓')
+                          : t('dashboard.sendToDevice', 'Send to device')
+                      }
                       onPress={() => onSendToDevice(workout)}
-                      activeOpacity={0.75}
-                      accessibilityRole="button"
-                      accessibilityLabel={t('dashboard.sendToDevice', 'Send to device')}
-                      className="w-10 h-10 rounded-full bg-theme-accent-strong items-center justify-center"
-                    >
-                      <Ionicons name="watch-outline" size={18} color="#FFFFFF" />
-                    </TouchableOpacity>
+                    />
                   )}
                 </View>
 

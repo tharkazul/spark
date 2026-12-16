@@ -107,13 +107,32 @@ router.get("/api/admin/usage", authenticateToken, (req, res) => {
                    OR EXISTS (SELECT 1 FROM activities WHERE user_id = u.id AND (LOWER(name) LIKE '%apple watch%' OR LOWER(linked_activity_name) LIKE '%apple watch%'))
                    OR EXISTS (SELECT 1 FROM biometrics WHERE user_id = u.id AND COALESCE(from_garmin, 0) = 0 AND (hrv_sdnn > 0 OR sleep_deep_minutes > 0 OR sleep_rem_minutes > 0 OR sleep_core_minutes > 0))
                  THEN 1 ELSE 0 END as apple_watch_connected,
-            -- Phone platform: from push-notification registration (Platform.OS) or usage-analytics events (last 90 days).
-            CASE WHEN EXISTS (SELECT 1 FROM push_tokens WHERE user_id = u.id AND device_type = 'ios')
+            -- Phone platform: from X-App-Platform header, push-notification registration (Platform.OS), or usage-analytics events (last 90 days).
+            CASE WHEN u.app_platform = 'ios'
+                   OR EXISTS (SELECT 1 FROM push_tokens WHERE user_id = u.id AND device_type = 'ios')
                    OR EXISTS (SELECT 1 FROM app_events WHERE user_id = u.id AND platform = 'ios')
                  THEN 1 ELSE 0 END as ios_device,
-            CASE WHEN EXISTS (SELECT 1 FROM push_tokens WHERE user_id = u.id AND device_type = 'android')
+            CASE WHEN u.app_platform = 'android'
+                   OR EXISTS (SELECT 1 FROM push_tokens WHERE user_id = u.id AND device_type = 'android')
                    OR EXISTS (SELECT 1 FROM app_events WHERE user_id = u.id AND platform = 'android')
                  THEN 1 ELSE 0 END as android_device,
+            COALESCE(
+                NULLIF(u.app_version, ''),
+                (
+                    SELECT CASE
+                             WHEN e.update_id IS NOT NULL AND e.update_id != ''
+                             THEN e.app_version || ' · ' || substr(e.update_id, 1, 7)
+                             ELSE e.app_version
+                           END
+                      FROM app_events e
+                     WHERE e.user_id = u.id
+                       AND e.app_version IS NOT NULL
+                       AND e.app_version != ''
+                       AND e.app_version != '?'
+                     ORDER BY e.id DESC
+                     LIMIT 1
+                )
+            ) as app_version,
             (SELECT COUNT(*) FROM activities WHERE user_id = u.id) as activities_count
         FROM users u
         WHERE u.deleted_at IS NULL
@@ -861,7 +880,7 @@ router.get("/api/admin/user/:id/detail", authenticateToken, async (req, res) => 
               u.daily_token_usage, u.common_token_usage, u.daily_token_limit, u.last_token_reset_date,
               u.token_bonus, u.token_bonus_until,
               u.rooka_plus_clicks, u.data_request_clicks, u.data_requested_at, u.data_request_handled_at,
-              u.onboarding_completed, u.deleted_at,
+              u.onboarding_completed, u.deleted_at, u.app_platform, u.app_version,
               (SELECT COUNT(*) FROM activities WHERE user_id = u.id) AS activities_count,
               (SELECT MAX(start_date) FROM activities WHERE user_id = u.id) AS last_activity_at,
               ${connectionColumns()}
@@ -941,6 +960,22 @@ router.get("/api/admin/user/:id/detail", authenticateToken, async (req, res) => 
         cached_tokens: t.cached_tokens || 0,
         output_tokens: t.output_tokens || 0,
       });
+    }
+
+    if (user.app_platform && user.app_version) {
+      const existingDevice = devices.find((d) => d.platform === user.app_platform);
+      if (existingDevice) {
+        existingDevice.app_version = user.app_version;
+        if (user.last_active_at && (!existingDevice.last_seen || user.last_active_at > existingDevice.last_seen)) {
+          existingDevice.last_seen = user.last_active_at;
+        }
+      } else {
+        devices.push({
+          platform: user.app_platform,
+          app_version: user.app_version,
+          last_seen: user.last_active_at || null,
+        });
+      }
     }
 
     res.json({ user, connections, days, devices, recentEvents, failures, subscription, audit: auditRows, notes, today });
@@ -1144,6 +1179,326 @@ router.post("/api/admin/data-request-handled", authenticateToken, (req, res) => 
   });
 });
 
+// --- Needs Attention athlete triage (ROO-3) ----------------------------------------------
+
+function parseAdminTimestamp(value) {
+  if (!value) return null;
+  const s = String(value).trim();
+  if (!s) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    const t = Date.parse(`${s}T00:00:00Z`);
+    return Number.isFinite(t) ? t : null;
+  }
+  const iso = /[zZ]|[+-]\d\d:?\d\d$/.test(s) ? s : `${s.replace(" ", "T")}Z`;
+  const t = Date.parse(iso);
+  return Number.isFinite(t) ? t : null;
+}
+
+function datePrefixOf(value) {
+  if (!value) return null;
+  const m = String(value).trim().match(/^(\d{4}-\d{2}-\d{2})/);
+  return m ? m[1] : null;
+}
+
+const TRIAGE_CONNECTIONS = [
+  ["strava_connected", "Strava"],
+  ["garmin_connected", "Garmin"],
+  ["suunto_connected", "Suunto"],
+  ["trainerday_connected", "TrainerDay"],
+  ["apple_health_connected", "Apple Health"],
+  ["apple_watch_connected", "Apple Watch"],
+];
+
+function computeNeedsAttention(userRows = [], outOfMessageEvents = [], options = {}) {
+  const now = typeof options.now === "number" ? options.now : Date.now();
+  const includeTest = !!options.includeTest;
+  const HOUR_MS = 3600 * 1000;
+  const DAY_MS = 86400 * 1000;
+  const RECENT_OOM_WINDOW_MS = 14 * DAY_MS;
+
+  const eligibleUsers = (userRows || []).filter((u) => {
+    if (!u || u.deleted_at) return false;
+    if (u.role === "admin" || u.subscription_tier === "admin") return false;
+    if (!includeTest && Number(u.is_test_account) === 1) return false;
+    return true;
+  });
+
+  const stuckSignups = [];
+  const silentAthletes = [];
+  const userById = new Map();
+
+  for (const u of eligibleUsers) {
+    userById.set(Number(u.id), u);
+    const signupRaw = u.created_at || u.rooka_start_date || null;
+    const signupMs = parseAdminTimestamp(signupRaw);
+    const ageHours = signupMs !== null ? (now - signupMs) / HOUR_MS : null;
+
+    const hasWatch = Boolean(u.garmin_connected || u.suunto_connected || u.apple_watch_connected);
+    const connections = TRIAGE_CONNECTIONS.filter(([col]) => Number(u[col]) === 1).map(([, label]) => label);
+    const activitiesCount = Number(u.activities_count) || 0;
+    const chatCount = Number(u.chat_count) || 0;
+
+    const baseInfo = {
+      id: Number(u.id),
+      username: u.username,
+      email: u.email || null,
+      subscription_tier: u.subscription_tier || "free",
+      language: u.language || "en",
+      is_test_account: Number(u.is_test_account) ? 1 : 0,
+      app_platform: u.app_platform || (u.ios_device ? "ios" : u.android_device ? "android" : null),
+      app_version: u.app_version || null,
+      created_at: signupRaw,
+      signup_age_hours: ageHours !== null ? Math.max(0, Math.floor(ageHours)) : null,
+      signup_age_days: ageHours !== null ? Math.max(0, Math.floor(ageHours / 24)) : null,
+      activities_count: activitiesCount,
+      chat_count: chatCount,
+      rooka_plus_clicks: Number(u.rooka_plus_clicks) || 0,
+      has_watch: hasWatch,
+      connections,
+    };
+
+    // 1. Stuck signups: >48h old with 0 watch connections OR 0 workouts logged
+    if (ageHours !== null && ageHours >= 48 && (!hasWatch || activitiesCount === 0)) {
+      const reason =
+        !hasWatch && activitiesCount === 0
+          ? "no_watch_no_workouts"
+          : !hasWatch
+            ? "no_watch"
+            : "no_workouts";
+      stuckSignups.push({
+        ...baseInfo,
+        last_active_at: u.last_active_at || null,
+        reason,
+      });
+    }
+
+    // 2. Silent active athletes: previously active (logged workout or sent coach chat), inactive in app >7d
+    const previouslyActive = activitiesCount > 0 || chatCount > 0;
+    if (previouslyActive) {
+      const candidates = [
+        { raw: u.last_active_at, ms: parseAdminTimestamp(u.last_active_at) },
+        { raw: u.last_event_at, ms: parseAdminTimestamp(u.last_event_at) },
+        { raw: u.last_chat_at, ms: parseAdminTimestamp(u.last_chat_at) },
+      ].filter((c) => c.ms !== null);
+      candidates.sort((a, b) => b.ms - a.ms);
+      const latestSeen = candidates[0] || (signupMs !== null ? { raw: signupRaw, ms: signupMs } : null);
+      if (latestSeen && now - latestSeen.ms > 7 * DAY_MS) {
+        silentAthletes.push({
+          ...baseInfo,
+          last_active_at: latestSeen.raw,
+          last_activity_at: u.last_activity_at || null,
+          silent_days: Math.floor((now - latestSeen.ms) / DAY_MS),
+        });
+      }
+    }
+  }
+
+  stuckSignups.sort((a, b) => (a.signup_age_hours ?? 1e9) - (b.signup_age_hours ?? 1e9) || a.id - b.id);
+  silentAthletes.sort((a, b) => a.silent_days - b.silent_days || a.id - b.id);
+
+  // 3. Free users hitting out_of_messages_shown on Day 2+ within the last 14 days
+  const oomByUser = new Map();
+  for (const ev of outOfMessageEvents || []) {
+    const uid = Number(ev.user_id);
+    const u = userById.get(uid);
+    if (!u) continue;
+    if ((u.subscription_tier || "free") !== "free") continue;
+
+    const evMs = parseAdminTimestamp(ev.created_at) ?? parseAdminTimestamp(ev.day);
+    if (evMs === null) continue;
+    if (now - evMs > RECENT_OOM_WINDOW_MS || evMs > now + DAY_MS) continue;
+
+    const signupRaw = u.created_at || u.rooka_start_date || null;
+    const signupDay = datePrefixOf(u.rooka_start_date) || datePrefixOf(u.created_at);
+    const evDay = datePrefixOf(ev.day) || datePrefixOf(ev.created_at);
+    const signupMs = parseAdminTimestamp(signupRaw);
+
+    let isDay2Plus = true;
+    if (signupDay && evDay) {
+      isDay2Plus = evDay > signupDay;
+    } else if (signupMs !== null) {
+      isDay2Plus = evMs - signupMs >= 24 * HOUR_MS;
+    }
+    if (!isDay2Plus) continue;
+
+    const existing = oomByUser.get(uid);
+    const dayNumber =
+      signupDay && evDay
+        ? Math.max(2, Math.round((Date.parse(`${evDay}T12:00:00Z`) - Date.parse(`${signupDay}T12:00:00Z`)) / DAY_MS) + 1)
+        : signupMs !== null
+          ? Math.max(2, Math.floor((evMs - signupMs) / DAY_MS) + 1)
+          : null;
+
+    if (!existing) {
+      const connections = TRIAGE_CONNECTIONS.filter(([col]) => Number(u[col]) === 1).map(([, label]) => label);
+      oomByUser.set(uid, {
+        id: uid,
+        username: u.username,
+        email: u.email || null,
+        subscription_tier: "free",
+        language: u.language || "en",
+        is_test_account: Number(u.is_test_account) ? 1 : 0,
+        app_platform: u.app_platform || (u.ios_device ? "ios" : u.android_device ? "android" : null),
+        app_version: u.app_version || null,
+        created_at: signupRaw,
+        activities_count: Number(u.activities_count) || 0,
+        chat_count: Number(u.chat_count) || 0,
+        rooka_plus_clicks: Number(u.rooka_plus_clicks) || 0,
+        connections,
+        hits: 1,
+        last_hit_at: ev.created_at || ev.day,
+        last_hit_ms: evMs,
+        day_number: dayNumber,
+      });
+    } else {
+      existing.hits += 1;
+      if (evMs > existing.last_hit_ms) {
+        existing.last_hit_ms = evMs;
+        existing.last_hit_at = ev.created_at || ev.day;
+        existing.day_number = dayNumber;
+      }
+    }
+  }
+
+  const outOfMessages = Array.from(oomByUser.values())
+    .sort((a, b) => b.last_hit_ms - a.last_hit_ms || b.hits - a.hits || a.id - b.id)
+    .map(({ last_hit_ms, ...rest }) => rest);
+
+  const uniqueIds = new Set([
+    ...stuckSignups.map((x) => x.id),
+    ...silentAthletes.map((x) => x.id),
+    ...outOfMessages.map((x) => x.id),
+  ]);
+
+  return {
+    counts: {
+      stuckSignups: stuckSignups.length,
+      silentAthletes: silentAthletes.length,
+      outOfMessages: outOfMessages.length,
+      uniqueAthletes: uniqueIds.size,
+    },
+    stuckSignups,
+    silentAthletes,
+    outOfMessages,
+  };
+}
+
+router.get("/api/admin/needs-attention", authenticateToken, async (req, res) => {
+  const includeTest = req.query.includeTest === "1" || req.query.includeTest === "true";
+  try {
+    const [users, oomEvents] = await Promise.all([
+      dbAll(
+        `SELECT u.id, u.username, u.email, u.role, u.subscription_tier, u.language,
+                u.rooka_start_date, COALESCE(NULLIF(u.created_at, ''), u.rooka_start_date) AS created_at,
+                u.last_active_at, u.chat_count, COALESCE(u.is_test_account, 0) AS is_test_account,
+                u.app_platform, u.app_version,
+                MAX(COALESCE(u.rooka_plus_clicks, 0), (SELECT COUNT(*) FROM app_events e WHERE e.user_id = u.id AND e.name = 'paywall_shown')) AS rooka_plus_clicks,
+                (SELECT COUNT(*) FROM activities WHERE user_id = u.id) AS activities_count,
+                (SELECT MAX(start_date) FROM activities WHERE user_id = u.id) AS last_activity_at,
+                (SELECT MAX(created_at) FROM app_events WHERE user_id = u.id) AS last_event_at,
+                (SELECT MAX(timestamp) FROM chat_history WHERE user_id = u.id AND role = 'user') AS last_chat_at,
+                CASE WHEN u.strava_refresh_token IS NOT NULL AND u.strava_refresh_token != '' THEN 1 ELSE 0 END AS strava_connected,
+                CASE WHEN EXISTS (SELECT 1 FROM garmin_tokens WHERE user_id = u.id) THEN 1 ELSE 0 END AS garmin_connected,
+                CASE WHEN EXISTS (SELECT 1 FROM suunto_tokens WHERE user_id = u.id) THEN 1 ELSE 0 END AS suunto_connected,
+                CASE WHEN EXISTS (SELECT 1 FROM trainerday_tokens WHERE user_id = u.id) THEN 1 ELSE 0 END AS trainerday_connected,
+                CASE WHEN COALESCE(u.apple_health_connected, 0) = 1
+                       OR EXISTS (SELECT 1 FROM activities WHERE user_id = u.id AND healthkit_workout_id IS NOT NULL)
+                       OR EXISTS (SELECT 1 FROM biometrics WHERE user_id = u.id AND COALESCE(from_garmin, 0) = 0 AND (sleep_minutes > 0 OR hrv_sdnn > 0 OR steps > 0 OR resting_hr > 0 OR active_calories > 0 OR vo2_max > 0))
+                     THEN 1 ELSE 0 END AS apple_health_connected,
+                CASE WHEN COALESCE(u.apple_watch_connected, 0) = 1
+                       OR EXISTS (SELECT 1 FROM activities WHERE user_id = u.id AND (LOWER(name) LIKE '%apple watch%' OR LOWER(linked_activity_name) LIKE '%apple watch%'))
+                       OR EXISTS (SELECT 1 FROM biometrics WHERE user_id = u.id AND COALESCE(from_garmin, 0) = 0 AND (hrv_sdnn > 0 OR sleep_deep_minutes > 0 OR sleep_rem_minutes > 0 OR sleep_core_minutes > 0))
+                     THEN 1 ELSE 0 END AS apple_watch_connected,
+                CASE WHEN u.app_platform = 'ios'
+                       OR EXISTS (SELECT 1 FROM push_tokens WHERE user_id = u.id AND device_type = 'ios')
+                       OR EXISTS (SELECT 1 FROM app_events WHERE user_id = u.id AND platform = 'ios')
+                     THEN 1 ELSE 0 END AS ios_device,
+                CASE WHEN u.app_platform = 'android'
+                       OR EXISTS (SELECT 1 FROM push_tokens WHERE user_id = u.id AND device_type = 'android')
+                       OR EXISTS (SELECT 1 FROM app_events WHERE user_id = u.id AND platform = 'android')
+                     THEN 1 ELSE 0 END AS android_device
+           FROM users u
+          WHERE u.deleted_at IS NULL`,
+      ),
+      dbAll(
+        `SELECT user_id, day, created_at
+           FROM app_events
+          WHERE name = 'out_of_messages_shown'
+            AND user_id IS NOT NULL
+            AND created_at >= datetime('now', '-15 days')
+          ORDER BY created_at DESC`,
+      ),
+    ]);
+    res.json(computeNeedsAttention(users, oomEvents, { includeTest }));
+  } catch (e) {
+    console.error("[Admin] needs-attention failed:", e);
+    res.status(500).json({ error: "Database error" });
+  }
+});
+
+// --- Waitlist leads & attribution (ROO-6) -----------------------------------------------
+
+router.get("/api/admin/waitlist", authenticateToken, async (req, res) => {
+  try {
+    const rawRows = await dbAll(
+      `SELECT w.id, w.email, w.notes, w.created_at,
+              u.id AS converted_user_id,
+              u.username AS converted_username,
+              u.subscription_tier AS converted_tier,
+              COALESCE(NULLIF(u.created_at, ''), u.rooka_start_date) AS converted_at,
+              COALESCE(u.is_test_account, 0) AS converted_is_test
+         FROM waitlist w
+         LEFT JOIN users u
+           ON u.deleted_at IS NULL
+          AND u.email IS NOT NULL
+          AND LOWER(TRIM(u.email)) = LOWER(TRIM(w.email))
+        ORDER BY w.created_at DESC, w.id DESC, COALESCE(u.is_test_account, 0) ASC, u.id ASC`,
+    );
+
+    const seenIds = new Set();
+    const leads = [];
+    let converted = 0;
+    let convertedPaid = 0;
+
+    for (const r of rawRows) {
+      if (seenIds.has(r.id)) continue;
+      seenIds.add(r.id);
+
+      const hasRealConversion = Boolean(r.converted_user_id && !Number(r.converted_is_test));
+      if (hasRealConversion) {
+        converted += 1;
+        if (["rooka_plus", "premium"].includes(r.converted_tier)) {
+          convertedPaid += 1;
+        }
+      }
+
+      leads.push({
+        id: r.id,
+        email: r.email,
+        notes: r.notes || "",
+        created_at: r.created_at || null,
+        converted_user_id: r.converted_user_id || null,
+        converted_username: r.converted_username || null,
+        converted_tier: r.converted_tier || null,
+        converted_at: r.converted_at || null,
+        converted_is_test: Number(r.converted_is_test) ? 1 : 0,
+      });
+    }
+
+    res.json({
+      counts: {
+        total: leads.length,
+        converted,
+        convertedPaid,
+      },
+      leads,
+    });
+  } catch (e) {
+    console.error("[Admin] waitlist fetch failed:", e);
+    res.status(500).json({ error: "Database error" });
+  }
+});
+
 // --- Audit log ---------------------------------------------------------------------------
 
 router.get("/api/admin/audit-log", authenticateToken, async (req, res) => {
@@ -1159,4 +1514,5 @@ router.get("/api/admin/audit-log", authenticateToken, async (req, res) => {
   }
 });
 
+router.computeNeedsAttention = computeNeedsAttention;
 module.exports = router;

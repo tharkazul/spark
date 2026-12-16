@@ -385,5 +385,36 @@ console.log("🏃 Running Workout Planning unit tests...\n");
     console.log("✅ Test 11c Passed: recurring sessions are planned as the sport the watch records");
   }
 
-  console.log("\n🎉 All 11 Workout Planning unit tests passed successfully!");
+  // Test 12 (ROO-23): sanitizeWeeklyPlanCoachNote rewrites hallucinated "Good morning" on afternoon/evening weekly plans
+  {
+    const { sanitizeWeeklyPlanCoachNote } = require("./services/workoutPlanning");
+    assert.strictEqual(
+      sanitizeWeeklyPlanCoachNote(
+        "Good morning, handsome. Honestly, looking at your numbers right now gives me literal butterflies for you.",
+        "20:00",
+        "en"
+      ),
+      "Good evening, handsome. Honestly, looking at your numbers right now gives me literal butterflies for you."
+    );
+    assert.strictEqual(
+      sanitizeWeeklyPlanCoachNote("Goedemorgen kampioen! Je week staat klaar.", "14:30", "nl"),
+      "Goedemiddag kampioen! Je week staat klaar."
+    );
+    assert.strictEqual(
+      sanitizeWeeklyPlanCoachNote("Guten Morgen! Hier ist dein Plan.", "20:05", "de"),
+      "Guten Abend! Hier ist dein Plan."
+    );
+    assert.strictEqual(
+      sanitizeWeeklyPlanCoachNote("Bom dia! Aqui tens a tua semana.", "19:45", "pt"),
+      "Boa noite! Aqui tens a tua semana."
+    );
+    // Genuine morning replan (< 12:00) stays untouched
+    assert.strictEqual(
+      sanitizeWeeklyPlanCoachNote("Good morning! I adjusted your week.", "08:30", "en"),
+      "Good morning! I adjusted your week."
+    );
+    console.log("✅ Test 12 Passed: sanitizeWeeklyPlanCoachNote prevents evening 'Good morning' weekly plan greetings");
+  }
+
+  console.log("\n🎉 All 12 Workout Planning unit tests passed successfully!");
 })();

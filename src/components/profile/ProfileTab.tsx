@@ -31,6 +31,8 @@ import { getPushNotificationsEnabled, setPushNotificationsEnabled } from '../../
 import { HomeTownSheet } from './HomeTownSheet';
 import { AchievementsCard } from '../social/AchievementsCard';
 import { DiscountCodeCard } from '../subscription/DiscountCodeCard';
+import { RookaPlusComparisonCard } from './RookaPlusComparisonCard';
+import { isDay1WelcomePassActive } from '../../utils/welcomePass';
 
 interface ProfileTabProps {
   username: string;
@@ -319,6 +321,17 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
           ? user.daily_token_limit
           : (tier === 'admin' ? 500000 : isPaidTier ? 50000 : 5000));
 
+  const welcomePassActive = useMemo(
+    () =>
+      isDay1WelcomePassActive({
+        subscriptionTier: tier,
+        isFirstDay: tokenUsage?.is_first_day ?? user?.isFirstDay ?? user?.is_first_day,
+        rookaStartDate: user?.rookaStartDate ?? user?.rooka_start_date,
+        dailyTokenLimit: dailyLimit,
+      }),
+    [tier, tokenUsage?.is_first_day, user?.isFirstDay, user?.is_first_day, user?.rookaStartDate, user?.rooka_start_date, dailyLimit],
+  );
+
   return (
     <View className="gap-y-6 pb-8">
       {/* 1. COMPACT IDENTITY HEADER (88pt avatar with accent ring) */}
@@ -574,9 +587,16 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
       ) : (
         <Card className="p-4">
           <View className="flex-row items-center justify-between pb-3 mb-3 border-b border-theme-border/20">
-            <View className="flex-row items-center gap-2">
+            <View className="flex-row items-center gap-2 flex-1 mr-2">
               <Ionicons name="sparkles" size={16} color={theme.tint} />
               <Text className="text-theme-text font-bold text-sm">{t('accountMsgs.dailyCoachUsage')}</Text>
+              {welcomePassActive ? (
+                <View className="px-2 py-0.5 rounded-full bg-theme-accent/15">
+                  <Text className="text-[10px] font-bold text-theme-accent font-rajdhani">
+                    {t('membership.welcomePassMeterPill')}
+                  </Text>
+                </View>
+              ) : null}
             </View>
             <Text className="text-xs font-bold font-rajdhani text-theme-accent">
               {Math.min(100, Math.round((dailyUsage / Math.max(1, dailyLimit)) * 100))}%
@@ -603,6 +623,9 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
           </View>
         </Card>
       )}
+
+      {/* 4b. FREE VS ROOKA+ FEATURE COMPARISON / ACTIVE PLAN SUMMARY (ROO-9) */}
+      <RookaPlusComparisonCard tier={tier} isPaidTier={isPaidTier || isRookaPlus} />
 
       {/* 5. APP PREFERENCES */}
       <Text className="text-theme-muted font-bold text-xs -mb-3 ml-1 uppercase tracking-wider">

@@ -40,6 +40,10 @@ async function addEvent(userId, day, name, props = {}, session = `s-${userId}-${
   });
   assert.deepStrictEqual(usage.sanitizeEvent({ name: "app_opened", props: { cold: true } }).props, { cold: "yes" });
   assert.deepStrictEqual(usage.sanitizeEvent({ name: "plan_shifted", props: { days: 40 } }).props, {});
+  assert.deepStrictEqual(usage.sanitizeEvent({ name: "week1_setup_action", props: { action: "connect", extra: "drop" } }), {
+    name: "week1_setup_action",
+    props: { action: "connect" },
+  });
   ok("Unknown events, properties and values are dropped; sports are grouped");
 
   // --- Storing, opting out -------------------------------------------------------

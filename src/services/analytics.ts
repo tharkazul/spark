@@ -57,7 +57,8 @@ export type UsageEventName =
   | 'discount_code_tried'
   | 'friend_request_sent'
   | 'kudos_given'
-  | 'setting_changed';
+  | 'setting_changed'
+  | 'week1_setup_action';
 
 type Props = Record<string, string | number | boolean | null | undefined>;
 

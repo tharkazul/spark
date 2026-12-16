@@ -4,6 +4,7 @@ import { API_BASE_URL } from '../constants/api';
 import { APP_CAPABILITIES } from '../constants/features';
 import { tokenStorage } from './storage';
 import { getCurrentLanguage, translate } from '../locales/i18n';
+import { formatAppVersion } from '../utils/appVersion';
 
 export class ApiError extends Error {
   status: number;
@@ -53,12 +54,14 @@ export async function apiClient<T>(
   const { skipAuthInterceptor, ...fetchOptions } = options;
   const url = `${API_BASE_URL}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
 
+  const appVersion = formatAppVersion();
   const headers: Record<string, string> = {
     // The server localizes its error/success messages (and coach output) into this language.
     'X-App-Language': getCurrentLanguage(),
-    // Lets the server tailor the coach's feature reminders to this phone and build.
+    // Lets the server tailor the coach's feature reminders to this phone and build, and surfaces active build in /admin.
     'X-App-Platform': Platform.OS,
     'X-App-Caps': APP_CAPABILITIES.join(','),
+    ...(appVersion && appVersion !== '?' ? { 'X-App-Version': appVersion } : {}),
     ...(fetchOptions.headers as Record<string, string>),
   };
 

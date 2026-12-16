@@ -56,11 +56,244 @@ const tierBadge = (tier) => `<span class="${TIER_BADGE[tier || 'free'] || TIER_B
 /** A username that opens the athlete panel. */
 const userLink = (id, name) => `<button type="button" class="font-medium text-gray-900 hover:text-purple-700 hover:underline text-left" data-open-user="${esc(id)}">${esc(name || `user ${id}`)}</button>`;
 
-// Any [data-open-user] anywhere on the page opens the panel.
+// Any [data-open-user] anywhere on the page opens the panel; [data-jump-user] scrolls to the table row.
 document.addEventListener('click', (e) => {
     const el = e.target.closest('[data-open-user]');
-    if (el) { e.preventDefault(); openUserPanel(Number(el.dataset.openUser)); }
+    if (el) { e.preventDefault(); openUserPanel(Number(el.dataset.openUser)); return; }
+    const jump = e.target.closest('[data-jump-user]');
+    if (jump) { e.preventDefault(); jumpToUserRow(Number(jump.dataset.jumpUser)); }
 });
+
+function jumpToUserRow(userId) {
+    if (!userId) return;
+    if (typeof showAdminView === 'function') showAdminView('dashboard');
+    let row = document.querySelector(`#userTableBody tr[data-user-row="${userId}"]`);
+    if (!row && typeof clearUserFilters === 'function') {
+        clearUserFilters();
+        row = document.querySelector(`#userTableBody tr[data-user-row="${userId}"]`);
+    }
+    if (!row) {
+        openUserPanel(userId);
+        return;
+    }
+    row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    row.classList.add('ring-2', 'ring-purple-500', 'bg-purple-50');
+    setTimeout(() => {
+        row.classList.remove('ring-2', 'ring-purple-500', 'bg-purple-50');
+    }, 2200);
+}
+
+// --- Needs Attention Athlete Triage Strip (ROO-3) ------------------------------------------
+
+let triageData = null;
+let triageLoading = false;
+
+const TRIAGE_CHEVRON = '<svg class="mwg-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd"/></svg>';
+
+const STUCK_REASON_BADGE = {
+    no_watch_no_workouts: ['No watch · 0 workouts', 'bg-red-50 text-red-700 border-red-200'],
+    no_watch: ['No watch connected', 'bg-amber-50 text-amber-800 border-amber-200'],
+    no_workouts: ['0 workouts logged', 'bg-amber-50 text-amber-800 border-amber-200'],
+};
+
+function fmtSignupAge(hours, days) {
+    if (hours == null) return '–';
+    if (hours < 72) return `${hours}h old`;
+    return `${days ?? Math.floor(hours / 24)}d old`;
+}
+
+async function fetchNeedsAttention() {
+    if (triageLoading) return;
+    const token = localStorage.getItem('nana_token');
+    if (!token) return;
+    triageLoading = true;
+    try {
+        triageData = await apiJson('/api/admin/needs-attention?includeTest=1');
+        renderNeedsAttention();
+    } catch (err) {
+        const body = document.getElementById('needsAttentionBody');
+        const badge = document.getElementById('triageTotalBadge');
+        if (badge) {
+            badge.textContent = 'Unavailable';
+            badge.className = 'text-xs font-semibold px-2.5 py-0.5 rounded-full bg-red-100 text-red-700';
+        }
+        if (body) {
+            body.innerHTML = `<div class="p-6 text-sm text-red-600 text-center">Could not load triage strip: ${esc(err.message)}</div>`;
+        }
+    } finally {
+        triageLoading = false;
+    }
+}
+
+function renderNeedsAttention() {
+    const body = document.getElementById('needsAttentionBody');
+    const badge = document.getElementById('triageTotalBadge');
+    const testNote = document.getElementById('triageTestNote');
+    if (!body || !badge) return;
+    if (!triageData) { fetchNeedsAttention(); return; }
+
+    const filterVisible = (list) => (list || []).filter((r) => !(hideTestUsers && r.is_test_account));
+    const stuck = filterVisible(triageData.stuckSignups);
+    const silent = filterVisible(triageData.silentAthletes);
+    const oom = filterVisible(triageData.outOfMessages);
+
+    const hiddenStuck = (triageData.stuckSignups || []).length - stuck.length;
+    const hiddenSilent = (triageData.silentAthletes || []).length - silent.length;
+    const hiddenOom = (triageData.outOfMessages || []).length - oom.length;
+    const hiddenTotal = hiddenStuck + hiddenSilent + hiddenOom;
+    if (testNote) {
+        testNote.textContent = hideTestUsers && hiddenTotal ? `${hiddenTotal} test hidden` : '';
+    }
+
+    const uniqueIds = new Set([...stuck.map((x) => x.id), ...silent.map((x) => x.id), ...oom.map((x) => x.id)]);
+    const totalUnique = uniqueIds.size;
+
+    if (totalUnique === 0) {
+        badge.textContent = 'All clear';
+        badge.className = 'text-xs font-semibold px-2.5 py-0.5 rounded-full bg-green-100 text-green-800';
+    } else {
+        badge.textContent = `${totalUnique} athlete${totalUnique === 1 ? '' : 's'} need${totalUnique === 1 ? 's' : ''} attention`;
+        badge.className = 'text-xs font-semibold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900';
+    }
+
+    // Remember which buckets the admin explicitly opened or closed across re-renders
+    const prevOpen = {};
+    body.querySelectorAll('details[data-triage-bucket]').forEach((d) => {
+        prevOpen[d.dataset.triageBucket] = d.open;
+    });
+
+    const rowActions = (u, withGrant = false) => `
+        <div class="flex items-center justify-end gap-2 whitespace-nowrap">
+            ${withGrant ? `<button type="button" data-triage-grant="${esc(u.id)}" class="text-xs bg-green-50 text-green-700 hover:bg-green-100 border border-green-200 px-2.5 py-1 rounded transition">+Tokens…</button>` : ''}
+            <button type="button" data-jump-user="${esc(u.id)}" class="text-xs bg-white text-gray-700 hover:bg-gray-50 border border-gray-300 px-2.5 py-1 rounded transition">Row ↓</button>
+            <button type="button" data-open-user="${esc(u.id)}" class="text-xs bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200 px-2.5 py-1 rounded transition font-medium">Details →</button>
+        </div>`;
+
+    const bucketDisclosure = (key, title, subtitle, count, badgeColor, tableHtml) => {
+        const shouldOpen = key in prevOpen ? prevOpen[key] : count > 0;
+        const countClass = count > 0 ? badgeColor : 'bg-gray-100 text-gray-500';
+        return `
+            <details data-triage-bucket="${esc(key)}" class="mwg-disclosure" ${shouldOpen ? 'open' : ''}>
+                <summary class="px-6 py-3.5 hover:bg-gray-50 transition flex flex-wrap items-center gap-3">
+                    ${TRIAGE_CHEVRON}
+                    <span class="font-semibold text-sm text-gray-900">${esc(title)}</span>
+                    <span class="text-xs font-bold px-2 py-0.5 rounded-full tabular-nums ${countClass}">${count}</span>
+                    <span class="text-xs text-gray-500">${esc(subtitle)}</span>
+                </summary>
+                <div class="px-6 pb-4 pt-1 bg-gray-50/40 border-t border-gray-100">
+                    ${tableHtml}
+                </div>
+            </details>`;
+    };
+
+    const stuckTable = stuck.length ? `
+        <div class="overflow-x-auto" role="region" aria-label="Stuck new signups" tabindex="0">
+            <table class="w-full text-sm text-left">
+                <thead class="text-xs text-gray-500 uppercase tracking-wider border-b border-gray-200">
+                    <tr>
+                        <th class="py-2 pr-4">Athlete</th>
+                        <th class="py-2 px-3">Signup age</th>
+                        <th class="py-2 px-3">Status</th>
+                        <th class="py-2 px-3">Tier</th>
+                        <th class="py-2 px-3">Language</th>
+                        <th class="py-2 px-3">Connections</th>
+                        <th class="py-2 pl-3 text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-100">
+                    ${stuck.map((u) => {
+                        const [reasonText, reasonCls] = STUCK_REASON_BADGE[u.reason] || ['Needs setup', 'bg-gray-100 text-gray-700 border-gray-200'];
+                        return `<tr class="${u.is_test_account ? 'bg-amber-50/60' : 'hover:bg-white'}">
+                            <td class="py-2.5 pr-4">${userLink(u.id, u.username)}${u.is_test_account ? ' <span class="text-xs text-amber-700">(test)</span>' : ''}</td>
+                            <td class="py-2.5 px-3 whitespace-nowrap tabular-nums text-gray-700">${esc(fmtSignupAge(u.signup_age_hours, u.signup_age_days))}</td>
+                            <td class="py-2.5 px-3"><span class="text-xs border px-2 py-0.5 rounded font-medium whitespace-nowrap ${reasonCls}">${esc(reasonText)}</span></td>
+                            <td class="py-2.5 px-3">${tierBadge(u.subscription_tier)}</td>
+                            <td class="py-2.5 px-3 whitespace-nowrap text-gray-600">${esc(languageName(u.language || 'en'))}</td>
+                            <td class="py-2.5 px-3"><div class="flex flex-wrap gap-1">${tagChips(u.connections || [])}</div></td>
+                            <td class="py-2.5 pl-3 text-right">${rowActions(u)}</td>
+                        </tr>`;
+                    }).join('')}
+                </tbody>
+            </table>
+        </div>` : '<p class="text-xs text-gray-400 py-2">Every signup older than 48h has connected a watch and logged at least one workout.</p>';
+
+    const silentTable = silent.length ? `
+        <div class="overflow-x-auto" role="region" aria-label="Silent active athletes" tabindex="0">
+            <table class="w-full text-sm text-left">
+                <thead class="text-xs text-gray-500 uppercase tracking-wider border-b border-gray-200">
+                    <tr>
+                        <th class="py-2 pr-4">Athlete</th>
+                        <th class="py-2 px-3">Silent for</th>
+                        <th class="py-2 px-3">Prior activity</th>
+                        <th class="py-2 px-3">Tier</th>
+                        <th class="py-2 px-3">Language</th>
+                        <th class="py-2 px-3">Connections</th>
+                        <th class="py-2 pl-3 text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-100">
+                    ${silent.map((u) => `
+                        <tr class="${u.is_test_account ? 'bg-amber-50/60' : 'hover:bg-white'}">
+                            <td class="py-2.5 pr-4">${userLink(u.id, u.username)}${u.is_test_account ? ' <span class="text-xs text-amber-700">(test)</span>' : ''}</td>
+                            <td class="py-2.5 px-3 whitespace-nowrap tabular-nums text-amber-800 font-semibold">${esc(u.silent_days)}d <span class="text-xs font-normal text-gray-500">(seen ${esc(agoText(u.last_active_at))})</span></td>
+                            <td class="py-2.5 px-3 whitespace-nowrap text-xs text-gray-600 tabular-nums">${fmtInt(u.activities_count)} workouts · ${fmtInt(u.chat_count)} chats</td>
+                            <td class="py-2.5 px-3">${tierBadge(u.subscription_tier)}</td>
+                            <td class="py-2.5 px-3 whitespace-nowrap text-gray-600">${esc(languageName(u.language || 'en'))}</td>
+                            <td class="py-2.5 px-3"><div class="flex flex-wrap gap-1">${tagChips(u.connections || [])}</div></td>
+                            <td class="py-2.5 pl-3 text-right">${rowActions(u)}</td>
+                        </tr>`).join('')}
+                </tbody>
+            </table>
+        </div>` : '<p class="text-xs text-gray-400 py-2">No previously active athletes have been silent for more than 7 days.</p>';
+
+    const oomTable = oom.length ? `
+        <div class="overflow-x-auto" role="region" aria-label="Free users hitting message cap" tabindex="0">
+            <table class="w-full text-sm text-left">
+                <thead class="text-xs text-gray-500 uppercase tracking-wider border-b border-gray-200">
+                    <tr>
+                        <th class="py-2 pr-4">Athlete</th>
+                        <th class="py-2 px-3">Cap hits (14d)</th>
+                        <th class="py-2 px-3">Last hit</th>
+                        <th class="py-2 px-3">Paywall views</th>
+                        <th class="py-2 px-3">Language</th>
+                        <th class="py-2 px-3">Connections</th>
+                        <th class="py-2 pl-3 text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-100">
+                    ${oom.map((u) => `
+                        <tr class="${u.is_test_account ? 'bg-amber-50/60' : 'hover:bg-white'}">
+                            <td class="py-2.5 pr-4">${userLink(u.id, u.username)}${u.is_test_account ? ' <span class="text-xs text-amber-700">(test)</span>' : ''}</td>
+                            <td class="py-2.5 px-3 whitespace-nowrap tabular-nums font-semibold text-purple-800">${esc(u.hits)}×${u.day_number ? ` <span class="text-xs font-normal text-gray-500">(Day ${esc(u.day_number)})</span>` : ''}</td>
+                            <td class="py-2.5 px-3 whitespace-nowrap text-gray-700">${esc(agoText(u.last_hit_at))}</td>
+                            <td class="py-2.5 px-3 whitespace-nowrap tabular-nums text-gray-700">${esc(u.rooka_plus_clicks || 0)}</td>
+                            <td class="py-2.5 px-3 whitespace-nowrap text-gray-600">${esc(languageName(u.language || 'en'))}</td>
+                            <td class="py-2.5 px-3"><div class="flex flex-wrap gap-1">${tagChips(u.connections || [])}</div></td>
+                            <td class="py-2.5 pl-3 text-right">${rowActions(u, true)}</td>
+                        </tr>`).join('')}
+                </tbody>
+            </table>
+        </div>` : '<p class="text-xs text-gray-400 py-2">No free athletes hit the Day-2+ message limit in the last 14 days.</p>';
+
+    body.innerHTML = [
+        bucketDisclosure('stuck', 'Stuck signups (>48h)', 'No watch connected or 0 workouts logged', stuck.length, 'bg-red-100 text-red-800', stuckTable),
+        bucketDisclosure('silent', 'Silent active athletes (>7d)', 'Previously trained or chatted, unseen for over a week', silent.length, 'bg-amber-100 text-amber-900', silentTable),
+        bucketDisclosure('oom', 'Free users hitting message limit (Day 2+)', 'Saw out_of_messages_shown in the last 14 days', oom.length, 'bg-purple-100 text-purple-800', oomTable),
+    ].join('');
+
+    body.querySelectorAll('[data-triage-grant]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const uid = Number(btn.dataset.triageGrant);
+            const target = allUsers.find((x) => Number(x.id) === uid) || oom.find((x) => x.id === uid);
+            if (target) openGrantModal(target, () => { fetchUsage(); fetchNeedsAttention(); });
+        });
+    });
+}
+
+// Kick off Needs Attention fetch once the page loads if signed in
+if (localStorage.getItem('nana_token')) {
+    fetchNeedsAttention();
+}
 
 // --- Token grants ---------------------------------------------------------------------
 
@@ -161,6 +394,7 @@ function exportUsersCsv() {
         ['token_grant', (u) => (u.active_bonus ? `${u.token_bonus} a day through ${u.token_bonus_until}` : '')],
         ['ios', (u) => yes(u.ios_device)],
         ['android', (u) => yes(u.android_device)],
+        ['build', (u) => u.app_version || ''],
         ['strava', (u) => yes(u.strava_connected)],
         ['garmin', (u) => yes(u.garmin_connected)],
         ['suunto', (u) => yes(u.suunto_connected)],
@@ -627,6 +861,7 @@ const AUDIT_LABELS = {
     grant_tokens: 'Granted extra tokens', remove_token_grant: 'Removed token grant', add_tokens: 'Added 50k tokens (old button)',
     set_tier: 'Changed tier', delete_user: 'Deleted account', mark_test_account: 'Marked as test account', unmark_test_account: 'Counted as real athlete again',
     data_request_handled: 'Data request answered', data_request_reopened: 'Data request reopened',
+    feedback_resolved: 'Resolved athlete feedback', feedback_archived: 'Archived athlete feedback', feedback_reopened: 'Reopened athlete feedback',
     discount_create: 'Created discount code', discount_update: 'Updated discount code', create_snapshot: 'Created snapshot', restore_snapshot: 'Restored snapshot',
 };
 
@@ -775,3 +1010,267 @@ apiJson('/api/admin/data-requests').then((rows) => {
     const tab = document.querySelector('.view-tab[data-view="support"] .tab-count');
     if (tab) tab.textContent = open ? ` (${open})` : '';
 }).catch(() => { });
+
+// --- Athlete Feedback Inbox (ROO-4) -----------------------------------------------------------
+
+let feedbackLoaded = false;
+let feedbackFilter = 'open';
+let feedbackItems = [];
+const feedbackBlobCache = new Map();
+
+function clearFeedbackPreviewCache() {
+    for (const url of feedbackBlobCache.values()) {
+        try { URL.revokeObjectURL(url); } catch (_) {}
+    }
+    feedbackBlobCache.clear();
+}
+
+async function fetchFeedbackBlobUrl(filename) {
+    if (feedbackBlobCache.has(filename)) return feedbackBlobCache.get(filename);
+    const res = await fetch(`/api/admin/feedback/images/${encodeURIComponent(filename)}`, {
+        headers: authHeaders(),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    feedbackBlobCache.set(filename, url);
+    return url;
+}
+
+function updateFeedbackTabBadge() {
+    const visible = feedbackItems.filter((it) => !(hideTestUsers && it.is_test_account));
+    const openCount = visible.filter((it) => it.status === 'open').length;
+    const tab = document.querySelector('.view-tab[data-view="feedback"] .tab-count');
+    if (tab) tab.textContent = openCount ? ` (${openCount})` : '';
+}
+
+async function fetchFeedback(opts = {}) {
+    const token = localStorage.getItem('nana_token');
+    if (!token) return;
+    const meta = document.getElementById('feedbackMeta');
+    if (!opts.quiet && meta) meta.textContent = 'Loading…';
+    try {
+        const data = await apiJson('/api/admin/feedback');
+        feedbackItems = Array.isArray(data.items) ? data.items : [];
+        feedbackLoaded = true;
+        renderFeedbackInbox();
+    } catch (err) {
+        if (!opts.quiet) {
+            if (meta) meta.textContent = `Could not load feedback: ${err.message}`;
+            const listEl = document.getElementById('feedbackInboxList');
+            if (listEl) listEl.innerHTML = `<div class="bg-white rounded-lg border border-red-200 p-6 text-sm text-red-600 text-center">Could not load feedback inbox: ${esc(err.message)}</div>`;
+        }
+    }
+}
+
+function setFeedbackFilter(filter) {
+    feedbackFilter = filter;
+    document.querySelectorAll('#feedbackFilterBtns .range-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.fbFilter === filter);
+    });
+    renderFeedbackInbox();
+}
+
+const FEEDBACK_STATUS_BADGE = {
+    open: ['Open', 'bg-red-100 text-red-800'],
+    resolved: ['Resolved', 'bg-green-100 text-green-800'],
+    archived: ['Archived', 'bg-gray-200 text-gray-700'],
+};
+
+function formatFeedbackDevice(it) {
+    const parts = [];
+    if (it.app_platform) {
+        const p = it.app_platform.toLowerCase() === 'ios' ? 'iOS' : it.app_platform.toLowerCase() === 'android' ? 'Android' : it.app_platform;
+        parts.push(it.os_version ? `${p} ${it.os_version}` : p);
+    }
+    if (it.app_version) parts.push(`app ${it.app_version}`);
+    return parts.join(' · ') || 'Device unknown';
+}
+
+function renderFeedbackInbox() {
+    updateFeedbackTabBadge();
+    const listEl = document.getElementById('feedbackInboxList');
+    const meta = document.getElementById('feedbackMeta');
+    if (!listEl || !feedbackLoaded) return;
+
+    const visible = feedbackItems.filter((it) => !(hideTestUsers && it.is_test_account));
+    const hiddenTests = feedbackItems.length - visible.length;
+    const openCount = visible.filter((it) => it.status === 'open').length;
+    const resolvedCount = visible.filter((it) => it.status === 'resolved').length;
+    const archivedCount = visible.filter((it) => it.status === 'archived').length;
+    const withImagesCount = visible.filter((it) => (it.images || []).length > 0).length;
+
+    const setEl = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+    setEl('feedbackKpiOpen', openCount);
+    setEl('feedbackKpiResolved', resolvedCount);
+    setEl('feedbackKpiImages', withImagesCount);
+    setEl('feedbackKpiTotal', visible.length);
+
+    document.querySelectorAll('#feedbackFilterBtns [data-fb-filter]').forEach((btn) => {
+        const f = btn.dataset.fbFilter;
+        const n = f === 'open' ? openCount : f === 'resolved' ? resolvedCount : f === 'archived' ? archivedCount : visible.length;
+        const label = f.charAt(0).toUpperCase() + f.slice(1);
+        btn.textContent = `${label} (${n})`;
+        btn.classList.toggle('active', f === feedbackFilter);
+    });
+
+    if (meta) {
+        meta.textContent = `${visible.length} submission${visible.length === 1 ? '' : 's'} · ${openCount} open` + (hideTestUsers && hiddenTests ? ` · ${hiddenTests} test hidden` : '');
+    }
+
+    const shown = feedbackFilter === 'all' ? visible : visible.filter((it) => it.status === feedbackFilter);
+    if (!shown.length) {
+        const emptyMsg = !visible.length
+            ? 'No in-app athlete feedback has been submitted yet.'
+            : `No ${feedbackFilter} feedback submissions.`;
+        listEl.innerHTML = `<div class="bg-white rounded-lg shadow-sm border border-gray-200 p-8 text-center text-sm text-gray-400">${esc(emptyMsg)}</div>`;
+        return;
+    }
+
+    listEl.innerHTML = shown.map((it) => {
+        const [statusLabel, statusCls] = FEEDBACK_STATUS_BADGE[it.status] || FEEDBACK_STATUS_BADGE.open;
+        const emailBadge = it.emailed
+            ? '<span class="text-xs text-gray-400" title="Forwarded to rutger@rooka.io">Emailed ✓</span>'
+            : '<span class="text-xs bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded" title="Email failed or SMTP not configured — saved safely in SQLite">DB-only (email failed)</span>';
+        const resolvedNote = it.status !== 'open' && it.resolved_at
+            ? `<span class="text-xs text-gray-400">· ${esc(statusLabel.toLowerCase())} ${esc(fmtDateTime(it.resolved_at))}${it.resolved_by ? ` by ${esc(it.resolved_by)}` : ''}</span>`
+            : '';
+
+        const thumbsHtml = (it.images || []).length ? `
+            <div class="mt-3 flex flex-wrap gap-3">
+                ${it.images.map((fn, idx) => `
+                    <button type="button" data-fb-preview="${esc(fn)}" data-fb-label="${esc(`${it.username} — screenshot ${idx + 1}`)}"
+                        class="group relative block w-28 h-28 rounded-lg border border-gray-200 bg-gray-50 overflow-hidden hover:ring-2 hover:ring-purple-400 transition focus:outline-none focus:ring-2 focus:ring-purple-500"
+                        aria-label="Preview screenshot ${idx + 1} from ${esc(it.username)}">
+                        <img data-fb-thumb="${esc(fn)}" alt="Screenshot ${idx + 1} from ${esc(it.username)}" width="112" height="112" loading="lazy"
+                            class="w-full h-full object-cover opacity-0 transition-opacity duration-150">
+                        <span data-fb-thumb-placeholder class="absolute inset-0 flex items-center justify-center text-xs text-gray-400">Loading…</span>
+                    </button>`).join('')}
+            </div>` : '';
+
+        const actions = [];
+        if (it.status !== 'resolved') {
+            actions.push(`<button type="button" data-fb-id="${it.id}" data-fb-next="resolved" class="text-xs bg-green-600 text-white hover:bg-green-700 px-3 py-1.5 rounded font-medium transition">Mark resolved</button>`);
+        }
+        if (it.status !== 'open') {
+            actions.push(`<button type="button" data-fb-id="${it.id}" data-fb-next="open" class="text-xs bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 px-3 py-1.5 rounded transition">Reopen</button>`);
+        }
+        if (it.status !== 'archived') {
+            actions.push(`<button type="button" data-fb-id="${it.id}" data-fb-next="archived" class="text-xs bg-white border border-gray-300 text-gray-600 hover:bg-gray-50 px-3 py-1.5 rounded transition">Archive</button>`);
+        }
+
+        return `
+            <article class="bg-white rounded-lg shadow-sm border ${it.status === 'open' ? 'border-gray-300' : 'border-gray-200 opacity-90'} p-5 ${it.is_test_account ? 'bg-amber-50/40' : ''}">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div class="flex flex-wrap items-center gap-2 text-sm">
+                        <span class="text-xs font-semibold px-2 py-0.5 rounded ${statusCls}">${esc(statusLabel)}</span>
+                        <span class="text-xs text-gray-400 font-mono">#${esc(it.id)}</span>
+                        ${userLink(it.user_id, it.username)}
+                        ${it.is_test_account ? '<span class="text-xs bg-amber-100 text-amber-800 px-2 py-0.5 rounded font-semibold">Test</span>' : ''}
+                        ${tierBadge(it.subscription_tier)}
+                        <span class="text-xs text-gray-500">${esc(languageName(it.language || 'en'))}</span>
+                        <span class="text-xs text-gray-500 font-mono bg-gray-100 px-2 py-0.5 rounded">${esc(formatFeedbackDevice(it))}</span>
+                        ${emailBadge}
+                    </div>
+                    <div class="text-xs text-gray-500 whitespace-nowrap">
+                        ${esc(fmtDateTime(it.created_at))} <span class="text-gray-400">(${esc(agoText(it.created_at))})</span>
+                        ${resolvedNote}
+                    </div>
+                </div>
+                <p class="mt-3 text-sm text-gray-900 whitespace-pre-wrap leading-relaxed">${it.message ? esc(it.message) : '<span class="italic text-gray-400">(Screenshot only — no message text)</span>'}</p>
+                ${thumbsHtml}
+                <div class="mt-4 pt-3 border-t border-gray-100 flex flex-wrap items-center justify-between gap-2">
+                    <div class="text-xs text-gray-400">${it.email ? esc(it.email) : 'No email on account'}</div>
+                    <div class="flex items-center gap-2">${actions.join('')}</div>
+                </div>
+            </article>`;
+    }).join('');
+
+    // Hydrate authenticated screenshot thumbnails via Bearer token -> Blob URL
+    listEl.querySelectorAll('img[data-fb-thumb]').forEach(async (img) => {
+        const fn = img.dataset.fbThumb;
+        const placeholder = img.parentElement?.querySelector('[data-fb-thumb-placeholder]');
+        try {
+            const url = await fetchFeedbackBlobUrl(fn);
+            img.src = url;
+            img.classList.remove('opacity-0');
+            if (placeholder) placeholder.remove();
+        } catch (_) {
+            if (placeholder) {
+                placeholder.textContent = 'Unavailable';
+                placeholder.classList.add('text-red-500');
+            }
+        }
+    });
+}
+
+async function openFeedbackImageModal(filename, label) {
+    const dialog = document.getElementById('feedbackImageDialog');
+    const title = document.getElementById('feedbackImageTitle');
+    const fullImg = document.getElementById('feedbackImageFull');
+    if (!dialog || !fullImg) return;
+    if (title) title.textContent = label || filename;
+    fullImg.removeAttribute('src');
+    dialog.showModal();
+    try {
+        const url = await fetchFeedbackBlobUrl(filename);
+        fullImg.src = url;
+    } catch (err) {
+        dialog.close();
+        showError(`Could not load screenshot: ${err.message}`);
+    }
+}
+
+// Mandatory Safari fallback for <dialog closedby="any"> light-dismiss (Modern Web Guidance)
+(function initFeedbackDialogFallback() {
+    const dialog = document.getElementById('feedbackImageDialog');
+    if (!dialog) return;
+    dialog.addEventListener('close', () => { dialog.returnValue = ''; });
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+        dialog.addEventListener('click', (event) => {
+            if (event.target !== dialog) return;
+            const rect = dialog.getBoundingClientRect();
+            const inside =
+                rect.top <= event.clientY &&
+                event.clientY <= rect.top + rect.height &&
+                rect.left <= event.clientX &&
+                event.clientX <= rect.left + rect.width;
+            if (!inside) dialog.close();
+        });
+    }
+})();
+
+document.addEventListener('click', async (e) => {
+    const previewBtn = e.target.closest('[data-fb-preview]');
+    if (previewBtn) {
+        e.preventDefault();
+        openFeedbackImageModal(previewBtn.dataset.fbPreview, previewBtn.dataset.fbLabel);
+        return;
+    }
+    const statusBtn = e.target.closest('[data-fb-id][data-fb-next]');
+    if (!statusBtn) return;
+    statusBtn.disabled = true;
+    const id = Number(statusBtn.dataset.fbId);
+    const nextStatus = statusBtn.dataset.fbNext;
+    try {
+        const updated = await apiJson(`/api/admin/feedback/${id}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ status: nextStatus }),
+        });
+        const item = feedbackItems.find((x) => x.id === id);
+        if (item) {
+            item.status = updated.status;
+            item.resolved_at = updated.resolved_at;
+            item.resolved_by = updated.resolved_by;
+        }
+        renderFeedbackInbox();
+    } catch (err) {
+        showError(`Could not update feedback #${id}: ${err.message}`);
+        statusBtn.disabled = false;
+    }
+});
+
+// Populate the Feedback tab's unread open count immediately when signed in
+if (localStorage.getItem('nana_token')) {
+    fetchFeedback({ quiet: true });
+}

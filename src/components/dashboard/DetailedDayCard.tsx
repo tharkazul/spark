@@ -1,5 +1,5 @@
 import { SheetSurface, SHEET_BACKDROP } from '@/components/ui/SheetSurface';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Text,
   TouchableOpacity,
@@ -8,6 +8,13 @@ import {
   Modal,
   Pressable,
 } from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSequence,
+  withSpring,
+} from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { SportType, WorkoutItem } from '../../types/dashboard';
@@ -70,7 +77,9 @@ interface DetailedDayCardProps {
   onDeleteWorkout: (workoutId: string) => void;
   onInvitePartner: (workout: WorkoutItem) => void;
   hasAnyDevices?: boolean;
-  onSendWorkoutToDevice?: (workout: WorkoutItem) => void;
+  syncingWorkoutId?: string | null;
+  syncedWorkoutIds?: Record<string, boolean>;
+  onSendWorkoutToDevice?: (workout: WorkoutItem) => Promise<boolean | void> | void;
   /** TrainerDay is connected: bike workouts get "Send to TrainerDay" in their menu. */
   hasTrainerDay?: boolean;
   onSendWorkoutToTrainerDay?: (workout: WorkoutItem) => void;
@@ -92,6 +101,36 @@ function RookaPlusBadge() {
   );
 }
 
+function PulseOnConfirmWrap({
+  justConfirmed,
+  children,
+}: {
+  justConfirmed: boolean;
+  children: React.ReactNode;
+}) {
+  const reducedMotion = useReducedMotion();
+  const scale = useSharedValue(1);
+
+  useEffect(() => {
+    if (justConfirmed && !reducedMotion) {
+      scale.value = withSequence(
+        withSpring(1.08, { damping: 12, stiffness: 360 }),
+        withSpring(1, { damping: 14, stiffness: 260 })
+      );
+    }
+  }, [justConfirmed, reducedMotion, scale]);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+  }));
+
+  return (
+    <Animated.View style={animatedStyle} className="flex-[1.25]">
+      {children}
+    </Animated.View>
+  );
+}
+
 export function DetailedDayCard({
   day,
   weatherTemp,
@@ -105,6 +144,8 @@ export function DetailedDayCard({
   onDeleteWorkout,
   onInvitePartner,
   hasAnyDevices = false,
+  syncingWorkoutId = null,
+  syncedWorkoutIds: externalSyncedIds,
   onSendWorkoutToDevice,
   hasTrainerDay = false,
   onSendWorkoutToTrainerDay,
@@ -118,7 +159,19 @@ export function DetailedDayCard({
   const [activeMenuWorkout, setActiveMenuWorkout] = useState<WorkoutItem | null>(null);
   const [whyWorkout, setWhyWorkout] = useState<WorkoutItem | null>(null);
   const [openMethod, setOpenMethod] = useState<TrainingMethodKey | null>(null);
-  const [syncedWorkoutIds, setSyncedWorkoutIds] = useState<Record<string, boolean>>({});
+  const [localSyncedIds, setLocalSyncedIds] = useState<Record<string, boolean>>({});
+  const [justConfirmedId, setJustConfirmedId] = useState<string | null>(null);
+  const syncedWorkoutIds = externalSyncedIds ?? localSyncedIds;
+  const prevSyncedRef = useRef<Record<string, boolean>>({});
+
+  useEffect(() => {
+    for (const id of Object.keys(syncedWorkoutIds)) {
+      if (syncedWorkoutIds[id] && !prevSyncedRef.current[id]) {
+        setJustConfirmedId(id);
+      }
+    }
+    prevSyncedRef.current = { ...syncedWorkoutIds };
+  }, [syncedWorkoutIds]);
 
   const isRest = (sport?: SportType | string) => String(sport || '').toUpperCase() === 'REST';
   const activeWorkouts = (day.workouts || []).filter((w) => !isRest(w.type));
@@ -575,24 +628,30 @@ export function DetailedDayCard({
                 <View className="mt-2.5 flex-row items-center gap-2 w-full">
                   {hasAnyDevices && onSendWorkoutToDevice && (
                     isWorkoutSynced ? (
-                      <Button
-                        variant="neutral"
-                        size="sm"
-                        disabled
-                        className="flex-[1.25]"
-                        label={t('dashboard.onDevice', 'On device ✓')}
-                        leftIcon={<Ionicons name="checkmark-circle" size={13} color="#10B981" />}
-                      />
+                      <PulseOnConfirmWrap justConfirmed={justConfirmedId === workout.id}>
+                        <Button
+                          variant="neutral"
+                          size="sm"
+                          disabled
+                          className="w-full"
+                          label={t('dashboard.onDevice', 'On device ✓')}
+                          leftIcon={<Ionicons name="checkmark-circle" size={13} color="#10B981" />}
+                        />
+                      </PulseOnConfirmWrap>
                     ) : (
                       <Button
                         variant="primary"
                         size="sm"
+                        isLoading={syncingWorkoutId === workout.id}
                         className="flex-[1.25]"
                         label={t('dashboard.sendToDevice', 'Send to device')}
                         leftIcon={<Ionicons name="watch-outline" size={13} color="#FFFFFF" />}
                         onPress={async () => {
-                          setSyncedWorkoutIds((prev) => ({ ...prev, [workout.id]: true }));
-                          await onSendWorkoutToDevice(workout);
+                          const ok = await onSendWorkoutToDevice(workout);
+                          if (ok !== false) {
+                            setLocalSyncedIds((prev) => ({ ...prev, [workout.id]: true }));
+                            setJustConfirmedId(workout.id);
+                          }
                         }}
                       />
                     )

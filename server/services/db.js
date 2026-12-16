@@ -223,6 +223,9 @@ db.serialize(() => {
   db.run(`ALTER TABLE users ADD COLUMN public_description TEXT`, (err) => {});
   db.run(`ALTER TABLE users ADD COLUMN created_at DATETIME`, (err) => {});
   db.run(`ALTER TABLE users ADD COLUMN last_active_at DATETIME`, (err) => {});
+  db.run(`ALTER TABLE users ADD COLUMN app_platform TEXT`, (err) => {});
+  db.run(`ALTER TABLE users ADD COLUMN app_caps TEXT`, (err) => {});
+  db.run(`ALTER TABLE users ADD COLUMN app_version TEXT`, (err) => {});
   // Marked in the admin page; such accounts are left out of the admin charts and usage statistics.
   db.run(`ALTER TABLE users ADD COLUMN is_test_account INTEGER DEFAULT 0`, (err) => {});
   // Extra coach tokens an admin granted on top of the daily limit, valid through
@@ -1303,9 +1306,15 @@ db.serialize(() => {
         image_paths TEXT,
         meta_json TEXT,
         emailed INTEGER DEFAULT 0,
+        status TEXT DEFAULT 'open',
+        resolved_at DATETIME,
+        resolved_by TEXT,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY(user_id) REFERENCES users(id)
     )`);
+  db.run(`ALTER TABLE feedback ADD COLUMN status TEXT DEFAULT 'open'`, () => {});
+  db.run(`ALTER TABLE feedback ADD COLUMN resolved_at DATETIME`, () => {});
+  db.run(`ALTER TABLE feedback ADD COLUMN resolved_by TEXT`, () => {});
 
   // The optional in-app survey (services/survey.js): one row per athlete per survey,
   // answered or closed. Part of the data export, deleted with the account.

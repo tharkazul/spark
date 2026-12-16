@@ -75,6 +75,55 @@ router.get(["/get", "/get/:campaign"], (req, res) => {
   res.redirect(302, storeUrl(platform, campaign));
 });
 
+function summarizeCampaignClicks(rows = []) {
+  const byCampaign = new Map();
+  const totals = { total: 0, ios: 0, android: 0, desktop: 0, campaignsCount: 0, last_click: null };
+
+  for (const r of rows || []) {
+    if (!r || !r.campaign) continue;
+    const slug = String(r.campaign);
+    const count = Number(r.clicks) || 0;
+    const plat = r.platform === "ios" ? "ios" : r.platform === "android" ? "android" : "desktop";
+    const lastClick = r.last_click || null;
+
+    let entry = byCampaign.get(slug);
+    if (!entry) {
+      entry = {
+        campaign: slug,
+        path: slug === "direct" ? "/get" : `/get/${slug}`,
+        total: 0,
+        ios: 0,
+        android: 0,
+        desktop: 0,
+        last_click: null,
+      };
+      byCampaign.set(slug, entry);
+    }
+
+    entry[plat] += count;
+    entry.total += count;
+    if (lastClick && (!entry.last_click || lastClick > entry.last_click)) {
+      entry.last_click = lastClick;
+    }
+
+    totals[plat] += count;
+    totals.total += count;
+    if (lastClick && (!totals.last_click || lastClick > totals.last_click)) {
+      totals.last_click = lastClick;
+    }
+  }
+
+  const campaigns = Array.from(byCampaign.values()).sort(
+    (a, b) =>
+      b.total - a.total ||
+      String(b.last_click || "").localeCompare(String(a.last_click || "")) ||
+      a.campaign.localeCompare(b.campaign),
+  );
+  totals.campaignsCount = campaigns.length;
+
+  return { totals, campaigns };
+}
+
 // Clicks per campaign and platform, for the admin page. Installs themselves are in
 // App Store Connect (Campaigns) and Play Console (Traffic sources).
 router.get("/api/admin/campaign-clicks", authenticateToken, (req, res) => {
@@ -94,10 +143,11 @@ router.get("/api/admin/campaign-clicks", authenticateToken, (req, res) => {
         console.error("[Campaigns] Reading clicks failed:", err.message);
         return res.status(500).json({ error: "Failed to load campaign clicks" });
       }
-      res.json({ days, rows: rows || [] });
+      const safeRows = rows || [];
+      res.json({ days, rows: safeRows, ...summarizeCampaignClicks(safeRows) });
     },
   );
 });
 
 module.exports = router;
-module.exports._test = { normalizeCampaign, platformFor, storeUrl };
+module.exports._test = { normalizeCampaign, platformFor, storeUrl, summarizeCampaignClicks };

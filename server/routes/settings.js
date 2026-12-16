@@ -199,8 +199,10 @@ router.get("/api/user/settings", authenticateToken, (req, res) => {
       }
       const sparkLevelInfo = getRookaLevelInfo(row.total_rooka);
       
-      const { getEffectiveTokenLimit, getAMSDateString } = require('../services/utils');
+      const { getEffectiveTokenLimit, getAMSDateString, isFirstDay } = require('../services/utils');
       const currentLimit = getEffectiveTokenLimit(row);
+      const firstDayActive = isFirstDay(row);
+      const signupDateVal = row.rooka_start_date || row.created_at || null;
       const todayStr = getAMSDateString();
       const dailyUsage = (row.last_token_reset_date === todayStr) ? (row.daily_token_usage || 0) : 0;
 
@@ -273,6 +275,10 @@ router.get("/api/user/settings", authenticateToken, (req, res) => {
             totalRooka: Math.round(row.total_rooka || 0),
             dailyTokenUsage: dailyUsage,
             dailyTokenLimit: currentLimit,
+            isFirstDay: firstDayActive,
+            is_first_day: firstDayActive,
+            rookaStartDate: signupDateVal,
+            rooka_start_date: signupDateVal,
             subscriptionTier: row.subscription_tier || 'free',
             subscription_tier: row.subscription_tier || 'free',
             onboardingCompleted: row.onboarding_completed === 1,
@@ -502,24 +508,34 @@ router.post("/api/user/settings/coach", authenticateToken, (req, res) => {
         const finalCtl = targetCtl ? parseFloat(targetCtl) : 70;
         const finalMode = reqTargetMode || (finalGoalType === 'physiological' ? 'weight' : 'finish');
         const finalValue = reqTargetValue || '';
+        const resolvedEventType =
+          finalGoalType === 'race'
+            ? (seasonPlan.EVENT_TYPES[reqEventType] ? reqEventType : seasonPlan.detectEventType(finalName))
+            : null;
 
-        db.run(
-          `DELETE FROM milestones WHERE user_id = ? AND is_main = 1`,
-          [req.user.id],
-          () => {
-            db.run(
-              `INSERT INTO milestones (user_id, name, date, target_ctl, is_main, goal_type, target_mode, target_value, target_weight, target_vo2max, event_type) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)`,
-              [req.user.id, finalName, finalDate, finalCtl, finalGoalType, finalMode, finalValue, finalWeight, finalVo2, finalGoalType === 'race' ? (seasonPlan.EVENT_TYPES[reqEventType] ? reqEventType : seasonPlan.detectEventType(finalName)) : null],
-              () => {
-                seasonPlan.ensureSeasonFresh(req.user.id).catch(() => {});
-                require("../services/athleteFacts").syncGoalMilestones(req.user.id).catch(() => {});
-              },
-            );
-          }
-        );
+        await new Promise((resolve) => {
+          db.run(
+            `DELETE FROM milestones WHERE user_id = ? AND is_main = 1`,
+            [req.user.id],
+            () => {
+              db.run(
+                `INSERT INTO milestones (user_id, name, date, target_ctl, is_main, goal_type, target_mode, target_value, target_weight, target_vo2max, event_type) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)`,
+                [req.user.id, finalName, finalDate, finalCtl, finalGoalType, finalMode, finalValue, finalWeight, finalVo2, resolvedEventType],
+                () => {
+                  seasonPlan.ensureSeasonFresh(req.user.id).catch(() => {});
+                  require("../services/athleteFacts").syncGoalMilestones(req.user.id).catch(() => {});
+                  resolve();
+                },
+              );
+            },
+          );
+        });
       } else {
-        db.run(`DELETE FROM milestones WHERE user_id = ? AND is_main = 1`, [req.user.id], () => {
-          require("../services/athleteFacts").syncGoalMilestones(req.user.id).catch(() => {});
+        await new Promise((resolve) => {
+          db.run(`DELETE FROM milestones WHERE user_id = ? AND is_main = 1`, [req.user.id], () => {
+            require("../services/athleteFacts").syncGoalMilestones(req.user.id).catch(() => {});
+            resolve();
+          });
         });
       }
     }

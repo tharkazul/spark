@@ -947,6 +947,7 @@ export const CoachChatStore: React.FC<{ children: ReactNode }> = ({ children }) 
         daily_token_usage: user.daily_token_usage ?? (user as any).dailyTokenUsage ?? prev?.daily_token_usage ?? 0,
         daily_token_limit: user.daily_token_limit ?? (user as any).dailyTokenLimit ?? prev?.daily_token_limit ?? (user.subscription_tier === 'admin' ? 500000 : user.subscription_tier === 'rooka_plus' ? 50000 : 5000),
         subscription_tier: user.subscription_tier || 'free',
+        is_first_day: user.isFirstDay ?? user.is_first_day ?? prev?.is_first_day,
       }));
     }
   }, [user]);

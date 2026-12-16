@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 // React Navigation's own hooks: expo-router's versions subscribe to the navigation
 // state, which redrew this whole screen on every tab switch.
 import { useFocusEffect, useNavigation } from 'expo-router/react-navigation';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { sportFamily, track } from '../../services/analytics';
 import {
@@ -60,7 +61,9 @@ import { HomeRecoveryCard } from '../../components/home/HomeRecoveryCard';
 import { HomeTodayCard } from '../../components/home/HomeTodayCard';
 import { HomeStravaCard } from '../../components/home/HomeStravaCard';
 import { HomeSurveyCard } from '../../components/home/HomeSurveyCard';
+import { HomeWeek1SetupCard } from '../../components/home/HomeWeek1SetupCard';
 import { HomeWeekHero } from '../../components/home/HomeWeekHero';
+import { getWeek1WorkoutDoneKey, WEEK1_SETUP_EVENT } from '../../utils/week1Setup';
 import { weatherService, DayWeather, WeatherAttribution as WeatherAttributionInfo } from '../../services/weatherService';
 import { WeatherAttribution } from '../../components/ui/WeatherAttribution';
 
@@ -119,11 +122,13 @@ export default function PlanningHomeScreen() {
   const { sendMessage, unreadCount } = useCoachChat();
   const { t, language } = useLanguage();
   const tabBarInset = useTabBarInset();
-  const { plan, loading: planLoading, refreshPlan, addWorkout, updateWorkout, deleteWorkout } = usePlan();
+  const { plan, loading: planLoading, refreshPlan, addWorkout, updateWorkout, deleteWorkout, pushForward } = usePlan();
   const { activities, refreshActivities, syncGarmin, syncStrava } = useActivities();
   const { refreshNiggles } = useHealth();
   const { hasAnyDevices, hasTrainerDay, isSyncing, syncWorkouts } = useConnectedDevices();
   const [isSyncedSuccess, setIsSyncedSuccess] = useState(false);
+  const [syncingWorkoutId, setSyncingWorkoutId] = useState<string | null>(null);
+  const [syncedWorkoutIds, setSyncedWorkoutIds] = useState<Record<string, boolean>>({});
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -534,6 +539,9 @@ export default function PlanningHomeScreen() {
   tomorrowDate.setDate(tomorrowDate.getDate() + 1);
   const tomorrowYYYYMMDD = formatDateToYYYYMMDD(tomorrowDate);
   const tomorrowAgenda = homeAgenda.find((d) => d.fullDate === tomorrowYYYYMMDD);
+  const upcomingHomeWorkouts = homeAgenda
+    .filter((d) => !d.isPast)
+    .flatMap((d) => d.workouts);
 
   const hour = now.getHours();
   const greetingKey = hour < 12 ? 'home.greetingMorning' : hour < 18 ? 'home.greetingAfternoon' : 'home.greetingEvening';
@@ -671,13 +679,14 @@ export default function PlanningHomeScreen() {
     track('adapt_submitted');
     if (type === 'MOVE_ALL_ONE_DAY') {
       track('plan_shifted', { days: 1 });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       try {
         const todayStr = formatDateToYYYYMMDD(new Date());
-        await planApi.pushForward(todayStr);
-        await refreshPlan();
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      } catch (err) {
+        await pushForward(todayStr);
+      } catch (err: any) {
         console.error('Failed to push forward:', err);
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+        Alert.alert(t('common.error', 'Error'), err?.message || t('survey.error', 'Something went wrong.'));
       }
     } else {
       let prompt = '';
@@ -715,11 +724,19 @@ export default function PlanningHomeScreen() {
     router.push('/coach');
   };
 
+  const markFirstWorkoutSent = () => {
+    if (!user?.id) return;
+    AsyncStorage.setItem(getWeek1WorkoutDoneKey(user.id), '1')
+      .then(() => DeviceEventEmitter.emit(WEEK1_SETUP_EVENT))
+      .catch(() => {});
+  };
+
   const handleSendWeekToDevices = async () => {
     if (allActiveWorkouts.length === 0 || isSyncing) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     const result = await syncWorkouts(allActiveWorkouts);
     if (result.success) {
+      markFirstWorkoutSent();
       setIsSyncedSuccess(true);
       setTimeout(() => setIsSyncedSuccess(false), 3500);
       Alert.alert(t('deviceSync.sentTitle'), result.message);
@@ -728,22 +745,38 @@ export default function PlanningHomeScreen() {
     }
   };
 
-  const handleSendSingleWorkout = async (workout: WorkoutItem) => {
-    if (isSyncing) return;
+  const handleSendSingleWorkout = async (workout: WorkoutItem): Promise<boolean> => {
+    if (isSyncing || syncingWorkoutId) return false;
+    setSyncingWorkoutId(workout.id);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    const result = await syncWorkouts([workout]);
-    if (result.success) {
-      track('workout_sent_to_device', { target: user?.garmin_connected ? 'garmin' : user?.suunto_connected ? 'suunto' : 'apple_watch' });
-      Alert.alert(t('deviceSync.sentTitle'), result.message);
-    } else {
-      Alert.alert(t('deviceSync.sendFailedTitle'), result.message);
+    try {
+      const result = await syncWorkouts([workout]);
+      if (result.success) {
+        setSyncedWorkoutIds((prev) => ({ ...prev, [workout.id]: true }));
+        markFirstWorkoutSent();
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        track('workout_sent_to_device', { target: user?.garmin_connected ? 'garmin' : user?.suunto_connected ? 'suunto' : 'apple_watch' });
+        if (result.errors && result.errors.length > 0) {
+          Alert.alert(t('deviceSync.sentTitle'), result.message);
+        }
+        return true;
+      } else {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+        Alert.alert(t('deviceSync.sendFailedTitle'), result.message);
+        return false;
+      }
+    } finally {
+      setSyncingWorkoutId(null);
     }
   };
 
   const handleSendToTrainerDay = async (workout: WorkoutItem) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     const result = await sendWorkoutToTrainerDay(workout);
-    if (result.success) track('workout_sent_to_device', { target: 'trainerday' });
+    if (result.success) {
+      markFirstWorkoutSent();
+      track('workout_sent_to_device', { target: 'trainerday' });
+    }
     Alert.alert(result.success ? t('deviceSync.sentTitle') : t('deviceSync.sendFailedTitle'), result.message);
   };
 
@@ -875,6 +908,17 @@ export default function PlanningHomeScreen() {
               onPressGoal={() => router.navigate('/(tabs)/physique')}
             />
 
+            <HomeWeek1SetupCard
+              hasAnyDevices={hasAnyDevices}
+              isSyncingDevice={isSyncing}
+              activityCount={activities.length}
+              todayWorkouts={todayAgenda?.workouts || []}
+              upcomingWeekWorkouts={upcomingHomeWorkouts}
+              onSendToDevice={handleSendSingleWorkout}
+              onOpenWorkout={(workout) => handleSelectWorkoutForEdit(workout, undefined, 'other')}
+              onOpenWeekPlan={() => goToPage(1)}
+            />
+
             {planLoading && plan.length === 0 ? (
               <TodaysPlanSkeleton />
             ) : (
@@ -884,6 +928,8 @@ export default function PlanningHomeScreen() {
                 weatherTemp={weatherForecast[todayYYYYMMDD]?.tempMax}
                 weatherIcon={weatherForecast[todayYYYYMMDD]?.icon}
                 hasAnyDevices={hasAnyDevices}
+                syncingWorkoutId={syncingWorkoutId}
+                syncedWorkoutIds={syncedWorkoutIds}
                 onSelectWorkout={(workout) => handleSelectWorkoutForEdit(workout, undefined, 'today_card')}
                 onSelectActivity={(act) => router.push({ pathname: '/activity/[id]', params: { id: String(act.id) } })}
                 onSendToDevice={handleSendSingleWorkout}
@@ -1102,6 +1148,8 @@ export default function PlanningHomeScreen() {
                         onDeleteWorkout={handleDeleteWorkout}
                         onInvitePartner={handleInvitePartner}
                         hasAnyDevices={hasAnyDevices}
+                        syncingWorkoutId={syncingWorkoutId}
+                        syncedWorkoutIds={syncedWorkoutIds}
                         onSendWorkoutToDevice={handleSendSingleWorkout}
                         hasTrainerDay={hasTrainerDay}
                         onSendWorkoutToTrainerDay={handleSendToTrainerDay}

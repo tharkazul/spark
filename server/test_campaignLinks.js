@@ -26,7 +26,11 @@ require.cache[authPath] = {
 
 const db = require("./services/db");
 const campaigns = require("./routes/campaigns");
-const { normalizeCampaign, platformFor, storeUrl } = campaigns._test;
+const adminRoutes = require("./routes/admin");
+const { normalizeCampaign, platformFor, storeUrl, summarizeCampaignClicks } = campaigns._test;
+
+const dbRun = (sql, params = []) =>
+  new Promise((resolve, reject) => db.run(sql, params, (err) => (err ? reject(err) : resolve())));
 
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";
 const ANDROID = "Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
@@ -56,10 +60,42 @@ console.log("🔗 Running campaign link tests...\n");
   console.log("✅ Campaign names and platforms are recognised");
 
   const app = express();
+  app.use(express.json());
   app.use("/", campaigns);
+  app.use("/", adminRoutes);
   const server = app.listen(0);
   const base = `http://127.0.0.1:${server.address().port}`;
   const get = (p, ua, headers = {}) => fetch(base + p, { redirect: "manual", headers: { "user-agent": ua, ...headers } });
+  const adminHdr = { "x-test-user": JSON.stringify({ id: 1, username: "founder", role: "admin" }) };
+  const userHdr = { "x-test-user": JSON.stringify({ id: 2, username: "runner", role: "user" }) };
+
+  await new Promise((resolve) => db.serialize(resolve));
+  await settle();
+
+  // Empty-state SQLite fixtures (ROO-6)
+  let emptyClicksRes = await get("/api/admin/campaign-clicks?days=90", MAC, adminHdr);
+  assert.strictEqual(emptyClicksRes.status, 200);
+  const emptyClicks = await emptyClicksRes.json();
+  assert.deepStrictEqual(emptyClicks.rows, []);
+  assert.deepStrictEqual(emptyClicks.campaigns, []);
+  assert.deepStrictEqual(emptyClicks.totals, {
+    total: 0,
+    ios: 0,
+    android: 0,
+    desktop: 0,
+    campaignsCount: 0,
+    last_click: null,
+  });
+
+  assert.strictEqual((await get("/api/admin/waitlist", MAC, userHdr)).status, 403, "non-admins cannot read waitlist");
+  let emptyWlRes = await get("/api/admin/waitlist", MAC, adminHdr);
+  assert.strictEqual(emptyWlRes.status, 200);
+  const emptyWl = await emptyWlRes.json();
+  assert.deepStrictEqual(emptyWl, {
+    counts: { total: 0, converted: 0, convertedPaid: 0 },
+    leads: [],
+  });
+  console.log("✅ Empty-state campaign clicks and waitlist fixtures return clean zeroed structures");
 
   // iPhone: App Store campaign link with the provider token
   let res = await get("/get/club-rotterdam", IPHONE);
@@ -105,16 +141,66 @@ console.log("🔗 Running campaign link tests...\n");
   ]);
   console.log("✅ Clicks are counted per campaign and platform; link previews are not");
 
-  // Counts are for admins only
-  res = await get("/api/admin/campaign-clicks", MAC, { "x-test-user": JSON.stringify({ id: 2, role: "user" }) });
+  // Counts & summarized attribution table are for admins only (populated fixtures)
+  res = await get("/api/admin/campaign-clicks", MAC, userHdr);
   assert.strictEqual(res.status, 403, "a normal account cannot read the counts");
-  res = await get("/api/admin/campaign-clicks?days=30", MAC, { "x-test-user": JSON.stringify({ id: 1, role: "admin" }) });
+  res = await get("/api/admin/campaign-clicks?days=30", MAC, adminHdr);
   assert.strictEqual(res.status, 200);
   const body = await res.json();
   assert.strictEqual(body.days, 30);
   const ios = body.rows.find((r) => r.campaign === "club-rotterdam" && r.platform === "ios");
   assert.strictEqual(ios.clicks, 1);
-  console.log("✅ Only admins can read the click counts");
+  assert.strictEqual(body.totals.total, 4);
+  assert.strictEqual(body.totals.ios, 1);
+  assert.strictEqual(body.totals.android, 1);
+  assert.strictEqual(body.totals.desktop, 2);
+  assert.strictEqual(body.totals.campaignsCount, 2);
+  assert.strictEqual(body.campaigns[0].campaign, "club-rotterdam");
+  assert.strictEqual(body.campaigns[0].path, "/get/club-rotterdam");
+  assert.strictEqual(body.campaigns[0].total, 3);
+  assert.strictEqual(body.campaigns[0].ios, 1);
+  assert.strictEqual(body.campaigns[0].android, 1);
+  assert.strictEqual(body.campaigns[0].desktop, 1);
+  assert.ok(body.campaigns[0].last_click);
+  assert.strictEqual(summarizeCampaignClicks([]).campaigns.length, 0);
+  console.log("✅ Only admins can read the click counts and platform breakdown summary");
+
+  // Populated waitlist fixtures + email-to-account attribution (ROO-6)
+  await dbRun(
+    `INSERT INTO users (id, username, email, role, subscription_tier, created_at)
+     VALUES (10, 'marieke', 'marieke@hyroxutrecht.nl', 'user', 'rooka_plus', '2026-12-12 09:00:00')`,
+  );
+  await dbRun(
+    `INSERT INTO users (id, username, email, role, subscription_tier, is_test_account, created_at)
+     VALUES (11, 'test_waitlist', 'tester@rooka.io', 'user', 'free', 1, '2026-12-13 09:00:00')`,
+  );
+  await dbRun(
+    `INSERT INTO waitlist (email, notes, created_at) VALUES ('Marieke@HyroxUtrecht.nl', 'Hyrox Utrecht QR poster', '2026-12-10 18:00:00')`,
+  );
+  await dbRun(
+    `INSERT INTO waitlist (email, notes, created_at) VALUES ('pending@triathlonclub.nl', 'Web TestFlight signup', '2026-12-14 11:30:00')`,
+  );
+  await dbRun(
+    `INSERT INTO waitlist (email, notes, created_at) VALUES ('tester@rooka.io', 'Internal QA', '2026-12-13 08:00:00')`,
+  );
+
+  const wlPopRes = await get("/api/admin/waitlist", MAC, adminHdr);
+  assert.strictEqual(wlPopRes.status, 200);
+  const wlPop = await wlPopRes.json();
+  assert.deepStrictEqual(wlPop.counts, {
+    total: 3,
+    converted: 1, // real non-test converted user
+    convertedPaid: 1,
+  });
+  assert.strictEqual(wlPop.leads[0].email, "pending@triathlonclub.nl");
+  assert.strictEqual(wlPop.leads[0].converted_user_id, null);
+  const mariekeLead = wlPop.leads.find((l) => l.email.toLowerCase() === "marieke@hyroxutrecht.nl");
+  assert.ok(mariekeLead);
+  assert.strictEqual(mariekeLead.converted_user_id, 10);
+  assert.strictEqual(mariekeLead.converted_username, "marieke");
+  assert.strictEqual(mariekeLead.converted_tier, "rooka_plus");
+  assert.strictEqual(mariekeLead.notes, "Hyrox Utrecht QR poster");
+  console.log("✅ Populated waitlist leads match case-insensitively to registered athletes and exclude test accounts from real conversion counts");
 
   server.close();
   try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) {}

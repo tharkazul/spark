@@ -96,6 +96,10 @@ const EVENTS = {
     },
     dims: [["setting"], ["setting", "value"]],
   },
+  week1_setup_action: {
+    props: { action: ["connect", "availability", "workout", "dismiss"] },
+    dims: [["action"]],
+  },
 };
 
 // The '*' rows: any event at all, which is what "active" means in the charts.

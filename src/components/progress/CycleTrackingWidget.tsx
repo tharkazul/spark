@@ -21,23 +21,32 @@ export const CycleTrackingWidget: React.FC<CycleTrackingWidgetProps> = ({
   const { user, updateUser } = useUser();
   const [loading, setLoading] = useState(false);
 
-  // If gender is Male, cycle tracking is hidden completely
-  if (user?.gender === 'Male') {
+  const normalizedGender = (user?.gender || '').trim().toLowerCase();
+  const isFemale = normalizedGender === 'female';
+
+  // Only show cycle tracking for Female athletes, or athletes who explicitly enabled it.
+  // "Prefer not to share", "Male", and unset profiles stay clean instead of defaulting to Day 1 Menstrual Phase.
+  if (!isFemale && user?.cycle_tracking_enabled !== true) {
     return null;
   }
 
-  // Determine if cycle tracking is active for current user (defaults to enabled for Female & Prefer not to share)
   const isEnabled = user?.cycle_tracking_enabled !== false;
 
-  // Compute current cycle day & phase from user.last_cycle_start
-  const todayStr = new Date().toISOString().split('T')[0];
+  // Compute current cycle day & phase from user.last_cycle_start in local calendar days
+  const now = new Date();
+  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const lastStartStr = user?.last_cycle_start || todayStr;
 
-  const startDate = new Date(lastStartStr);
-  const todayDate = new Date();
-  const diffTime = Math.abs(todayDate.getTime() - startDate.getTime());
-  const rawDiffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
-  let cycleDay = (rawDiffDays % avgCycleLength) + 1;
+  const parseLocalDay = (ymd: string) => {
+    const [y, m, d] = ymd.slice(0, 10).split('-').map(Number);
+    if (!y || !m || !d) return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    return new Date(y, m - 1, d);
+  };
+
+  const startDate = parseLocalDay(lastStartStr);
+  const todayDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const rawDiffDays = Math.max(0, Math.round((todayDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)));
+  const cycleDay = (rawDiffDays % avgCycleLength) + 1;
 
   // Phase determination logic
   let phaseName = t('cyclePhases.follicular');

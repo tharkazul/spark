@@ -70,15 +70,39 @@ const normalizeProfile = (data: any, prev?: UserProfile | null): UserProfile => 
   const totalRooka = Math.round(Math.max(0, Number(rawTotal) || 0));
   const level = getRookaLevelInfo(totalRooka).level;
 
+  const resolvedTier =
+    data?.subscriptionTier ?? data?.subscription_tier ?? (isSameUser ? prev?.subscription_tier : 'free') ?? 'free';
+  const defaultLimitForTier =
+    resolvedTier === 'admin'
+      ? 500000
+      : resolvedTier === 'premium'
+        ? 100000
+        : resolvedTier === 'rooka_plus' || resolvedTier === 'subscription'
+          ? 50000
+          : 5000;
+  const resolvedStartDate =
+    data?.rookaStartDate ?? data?.rooka_start_date ?? (isSameUser ? prev?.rooka_start_date : undefined);
+  const resolvedFirstDay =
+    typeof data?.isFirstDay === 'boolean'
+      ? data.isFirstDay
+      : typeof data?.is_first_day === 'boolean'
+        ? data.is_first_day
+        : isSameUser
+          ? prev?.isFirstDay
+          : undefined;
+
   return {
     ...(data as UserProfile),
     total_rooka: totalRooka,
     level,
-    subscription_tier:
-      data?.subscriptionTier ?? data?.subscription_tier ?? (isSameUser ? prev?.subscription_tier : 'free') ?? 'free',
+    subscription_tier: resolvedTier,
     daily_token_usage: data?.dailyTokenUsage ?? data?.daily_token_usage ?? (isSameUser ? prev?.daily_token_usage : 0) ?? 0,
     daily_token_limit:
-      data?.dailyTokenLimit ?? data?.daily_token_limit ?? (isSameUser ? prev?.daily_token_limit : 50000) ?? 50000,
+      data?.dailyTokenLimit ?? data?.daily_token_limit ?? (isSameUser ? prev?.daily_token_limit : defaultLimitForTier) ?? defaultLimitForTier,
+    rooka_start_date: resolvedStartDate,
+    rookaStartDate: resolvedStartDate,
+    is_first_day: resolvedFirstDay,
+    isFirstDay: resolvedFirstDay,
     athlete_context: data?.athleteContext ?? data?.athlete_context ?? (isSameUser ? prev?.athlete_context : undefined),
     coach_tone: data?.coachTone ?? data?.coach_tone ?? (isSameUser ? prev?.coach_tone : undefined),
     coach_name: data?.coachName ?? data?.coach_name ?? 'Rooka',

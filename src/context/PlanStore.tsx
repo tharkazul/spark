@@ -1,6 +1,7 @@
 import React, { useMemo, createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
 import { useStableFns } from '../hooks/useStableFns';
 import { keepIfSame } from '../utils/keepIfSame';
+import { shiftPlanWindowForwardOneDay } from '../utils/planShift';
 import { PlannedWorkout } from '../types/plan';
 import { planApi } from '../services/apiServices';
 import { useUser } from './UserStore';
@@ -174,16 +175,38 @@ export const PlanStore: React.FC<{ children: ReactNode }> = ({ children }) => {
   }, [refreshPlan]);
 
   const pushForward = React.useCallback(async (dateStr: string) => {
-    setLoading(true);
+    let prevPlanSnapshot: PlannedWorkout[] = [];
+    // Optimistic <16ms shift (Doherty Threshold <400ms)
+    setPlan((prev) => {
+      prevPlanSnapshot = prev;
+      const next = shiftPlanWindowForwardOneDay(prev, dateStr);
+      planStorage.setPlan(next, userId).catch(() => {});
+      return next;
+    });
+
     try {
       await planApi.pushForward(dateStr);
       await refreshPlan();
     } catch (err: any) {
-      console.error('Failed to push plan forward:', err);
-    } finally {
-      setLoading(false);
+      const errMsg = err?.message || String(err);
+      const isNetworkErr =
+        err?.status === 0 ||
+        !offlineSync.getStatus().isOnline ||
+        errMsg.includes('Network') ||
+        errMsg.includes('Failed to fetch');
+
+      if (isNetworkErr) {
+        console.log('[PlanStore] Network error; queued pushForward for offline sync:', dateStr);
+        await offlineSync.enqueueMutation('PUSH_FORWARD', { date: dateStr }, `push-${dateStr}`);
+        return;
+      }
+
+      console.error('Failed to push plan forward, rolling back:', err);
+      setPlan(prevPlanSnapshot);
+      planStorage.setPlan(prevPlanSnapshot, userId).catch(() => {});
+      throw err;
     }
-  }, [refreshPlan]);
+  }, [refreshPlan, userId]);
 
   // Hydrate from cache immediately upon mounting or user change
   useEffect(() => {

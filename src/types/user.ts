@@ -68,6 +68,10 @@ export interface UserProfile {
   dailyTokenUsage?: number;
   daily_token_limit?: number;
   dailyTokenLimit?: number;
+  rooka_start_date?: string | null;
+  rookaStartDate?: string | null;
+  is_first_day?: boolean;
+  isFirstDay?: boolean;
   onboarding_completed?: boolean;
   /** Set by the server when the athlete has no training zone table yet. */
   needsZoneSetup?: boolean;

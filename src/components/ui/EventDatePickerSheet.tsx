@@ -126,13 +126,47 @@ export const EventDatePickerSheet: React.FC<EventDatePickerSheetProps> = ({
   const daysInSelectedMonth = new Date(pickerYear, pickerMonth + 1, 0).getDate();
   const selectedDateStr = toDateString(pickerYear, pickerMonth, pickerDay);
 
+  const todayMidnightTs = React.useMemo(() => {
+    const t0 = new Date();
+    t0.setHours(0, 0, 0, 0);
+    return t0.getTime();
+  }, [visible]);
+
+  const weekdayHeaders = React.useMemo(
+    () => [
+      t('days.monShort', 'Mon'),
+      t('days.tueShort', 'Tue'),
+      t('days.wedShort', 'Wed'),
+      t('days.thuShort', 'Thu'),
+      t('days.friShort', 'Fri'),
+      t('days.satShort', 'Sat'),
+      t('days.sunShort', 'Sun'),
+    ],
+    [t]
+  );
+
+  // Build Monday-first 7-column calendar rows so every column aligns pixel-for-pixel.
+  const calendarRows = React.useMemo(() => {
+    const firstWeekdayMondayFirst = (new Date(pickerYear, pickerMonth, 1).getDay() + 6) % 7;
+    const cells: (number | null)[] = [
+      ...Array.from({ length: firstWeekdayMondayFirst }, () => null),
+      ...Array.from({ length: daysInSelectedMonth }, (_, i) => i + 1),
+    ];
+    while (cells.length % 7 !== 0) {
+      cells.push(null);
+    }
+    const rows: (number | null)[][] = [];
+    for (let i = 0; i < cells.length; i += 7) {
+      rows.push(cells.slice(i, i + 7));
+    }
+    return rows;
+  }, [pickerYear, pickerMonth, daysInSelectedMonth]);
+
   const isInPast = React.useMemo(() => {
     if (!disallowPast) return false;
     const selected = new Date(pickerYear, pickerMonth, pickerDay);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    return selected < today;
-  }, [disallowPast, pickerYear, pickerMonth, pickerDay]);
+    return selected.getTime() < todayMidnightTs;
+  }, [disallowPast, pickerYear, pickerMonth, pickerDay, todayMidnightTs]);
 
   // Changing month or year can strand the day on the 31st of a 30-day month.
   const selectMonth = (monthIndex: number) => {
@@ -183,103 +217,135 @@ export const EventDatePickerSheet: React.FC<EventDatePickerSheetProps> = ({
       }
     >
 
-      {/* Formatted preview */}
-      <View className="p-3 bg-theme-card border border-theme-accent/30 rounded-control mb-4 items-center">
-        <Text className="text-xs font-bold text-theme-muted">{activePreviewLabel}</Text>
-        <Text className="text-lg font-extrabold text-theme-accent mt-0.5">
-          {formatDateDisplay(selectedDateStr, activeLocale)}
-        </Text>
-      </View>
-
-      {isInPast && (
-        <View className="mb-4 p-2 bg-semantic-error/10 border border-semantic-error/30 rounded-lg flex-row items-center justify-center gap-2">
-          <Ionicons name="warning-outline" size={16} color="#ef4444" />
-          <Text className="text-semantic-error text-xs font-bold text-center">{activePastWarning}</Text>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        bounces={false}
+        keyboardShouldPersistTaps="handled"
+      >
+        {/* Formatted preview */}
+        <View className="p-3 bg-theme-card border border-theme-accent/30 rounded-control mb-3.5 items-center">
+          <Text className="text-xs font-bold text-theme-muted">{activePreviewLabel}</Text>
+          <Text className="text-lg font-extrabold text-theme-accent mt-0.5">
+            {formatDateDisplay(selectedDateStr, activeLocale)}
+          </Text>
         </View>
-      )}
 
-      {/* Quick presets */}
-      <Text className="text-xs font-bold text-theme-muted mb-2">{t('datePicker.quickPresets')}</Text>
-      <View className="flex-row flex-wrap gap-2 mb-4">
-        {presets.map((preset) => (
-          <ScalePressable
-            key={preset.label}
-            onPress={() => applyPreset(preset.months)}
-            activeScale={0.94}
-            haptic="selection"
-            className="px-3 py-1.5 bg-theme-card border border-theme-border rounded-control"
-          >
-            <Text className="text-xs font-bold text-theme-text">{preset.label}</Text>
-          </ScalePressable>
-        ))}
-      </View>
+        {isInPast && (
+          <View className="mb-3.5 p-2 bg-semantic-error/10 border border-semantic-error/30 rounded-lg flex-row items-center justify-center gap-2">
+            <Ionicons name="warning-outline" size={16} color="#ef4444" />
+            <Text className="text-semantic-error text-xs font-bold text-center">{activePastWarning}</Text>
+          </View>
+        )}
 
-      {/* Year stepper */}
-      <View className="flex-row items-center justify-between mb-3 bg-theme-card p-2 rounded-control">
-        <Text className="text-xs font-bold text-theme-muted">{t('datePicker.year')}</Text>
-        <View className="flex-row items-center gap-3">
-          <ScalePressable
-            onPress={() => stepYear(-1)}
-            disabled={pickerYear <= floorYear}
-            activeScale={0.88}
-            haptic="light"
-            className={`p-1 ${pickerYear <= floorYear ? 'opacity-30' : ''}`}
-          >
-            <Ionicons name="chevron-back" size={18} color={theme.tint} />
-          </ScalePressable>
-          <Text className="text-sm font-extrabold text-theme-text font-mono">{pickerYear}</Text>
-          <ScalePressable onPress={() => stepYear(1)} activeScale={0.88} haptic="light" className="p-1">
-            <Ionicons name="chevron-forward" size={18} color={theme.tint} />
-          </ScalePressable>
-        </View>
-      </View>
-
-      {/* Month grid */}
-      <Text className="text-xs font-bold text-theme-muted mb-2">{t('datePicker.month')}</Text>
-      <View className="flex-row flex-wrap gap-1.5 mb-4">
-        {monthNames.map((mName, idx) => {
-          const isSelected = pickerMonth === idx;
-          return (
+        {/* Quick presets */}
+        <Text className="text-xs font-bold text-theme-muted mb-1.5">{t('datePicker.quickPresets')}</Text>
+        <View className="flex-row flex-wrap gap-2 mb-3.5">
+          {presets.map((preset) => (
             <ScalePressable
-              key={mName}
-              onPress={() => selectMonth(idx)}
+              key={preset.label}
+              onPress={() => applyPreset(preset.months)}
               activeScale={0.94}
               haptic="selection"
-              className={`w-[23%] py-2 rounded-lg items-center border ${
-                isSelected ? 'bg-theme-accent/15 border-theme-accent' : 'bg-theme-card border-theme-border/50'
-              }`}
+              className="px-3 py-1.5 bg-theme-card border border-theme-border rounded-control"
             >
-              <Text className={`text-xs font-bold ${isSelected ? 'text-theme-accent' : 'text-theme-text'}`}>
-                {mName}
-              </Text>
+              <Text className="text-xs font-bold text-theme-text">{preset.label}</Text>
             </ScalePressable>
-          );
-        })}
-      </View>
+          ))}
+        </View>
 
-      {/* Day strip */}
-      <Text className="text-xs font-bold text-theme-muted mb-2">{t('datePicker.dayOfMonth')}</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mb-5">
-        {Array.from({ length: daysInSelectedMonth }, (_, i) => i + 1).map((dNum) => {
-          const isSelected = pickerDay === dNum;
-          return (
+        {/* Year stepper */}
+        <View className="flex-row items-center justify-between mb-3 bg-theme-card p-2 rounded-control">
+          <Text className="text-xs font-bold text-theme-muted">{t('datePicker.year')}</Text>
+          <View className="flex-row items-center gap-3">
             <ScalePressable
-              key={dNum}
-              onPress={() => setPickerDay(dNum)}
-              activeScale={0.92}
-              haptic="selection"
-              className={`w-10 h-10 rounded-xl items-center justify-center mr-2 border ${
-                isSelected
-                  ? 'bg-theme-accent/15 border-theme-accent'
-                  : 'bg-theme-card border-theme-border/50'
-              }`}
+              onPress={() => stepYear(-1)}
+              disabled={pickerYear <= floorYear}
+              activeScale={0.88}
+              haptic="light"
+              className={`p-1 ${pickerYear <= floorYear ? 'opacity-30' : ''}`}
             >
-              <Text className={`text-xs font-bold ${isSelected ? 'text-theme-accent' : 'text-theme-text'}`}>
-                {dNum}
-              </Text>
+              <Ionicons name="chevron-back" size={18} color={theme.tint} />
             </ScalePressable>
-          );
-        })}
+            <Text className="text-sm font-extrabold text-theme-text font-mono">{pickerYear}</Text>
+            <ScalePressable onPress={() => stepYear(1)} activeScale={0.88} haptic="light" className="p-1">
+              <Ionicons name="chevron-forward" size={18} color={theme.tint} />
+            </ScalePressable>
+          </View>
+        </View>
+
+        {/* Month grid */}
+        <Text className="text-xs font-bold text-theme-muted mb-1.5">{t('datePicker.month')}</Text>
+        <View className="flex-row flex-wrap gap-1.5 mb-3.5">
+          {monthNames.map((mName, idx) => {
+            const isSelected = pickerMonth === idx;
+            return (
+              <ScalePressable
+                key={mName}
+                onPress={() => selectMonth(idx)}
+                activeScale={0.94}
+                haptic="selection"
+                className={`w-[23.5%] py-2 rounded-lg items-center border ${
+                  isSelected ? 'bg-theme-accent/15 border-theme-accent' : 'bg-theme-card border-theme-border/50'
+                }`}
+              >
+                <Text className={`text-xs font-bold ${isSelected ? 'text-theme-accent' : 'text-theme-text'}`}>
+                  {mName}
+                </Text>
+              </ScalePressable>
+            );
+          })}
+        </View>
+
+        {/* 7-Column Calendar Day Grid */}
+        <Text className="text-xs font-bold text-theme-muted mb-1.5">{t('datePicker.dayOfMonth')}</Text>
+        <View className="mb-4 gap-y-1.5">
+          <View className="flex-row gap-1.5 mb-0.5">
+            {weekdayHeaders.map((wd, idx) => (
+              <View key={`wd-${idx}`} className="flex-1 items-center">
+                <Text className="text-[11px] font-bold uppercase text-theme-muted" numberOfLines={1}>
+                  {wd.slice(0, 3)}
+                </Text>
+              </View>
+            ))}
+          </View>
+
+          {calendarRows.map((row, rIdx) => (
+            <View key={`cal-row-${rIdx}`} className="flex-row gap-1.5">
+              {row.map((dNum, cIdx) => {
+                if (dNum === null) {
+                  return <View key={`empty-${rIdx}-${cIdx}`} className="flex-1 h-9" />;
+                }
+                const isSelected = pickerDay === dNum;
+                const isDayPast =
+                  disallowPast && new Date(pickerYear, pickerMonth, dNum).getTime() < todayMidnightTs;
+
+                return (
+                  <ScalePressable
+                    key={dNum}
+                    disabled={isDayPast}
+                    onPress={() => setPickerDay(dNum)}
+                    activeScale={0.92}
+                    haptic="selection"
+                    className={`flex-1 h-9 rounded-xl items-center justify-center border ${
+                      isSelected
+                        ? 'bg-theme-accent/15 border-theme-accent'
+                        : 'bg-theme-card border-theme-border/50'
+                    } ${isDayPast && !isSelected ? 'opacity-35' : ''}`}
+                  >
+                    <Text
+                      style={{ fontVariant: ['tabular-nums'] }}
+                      className={`text-xs font-bold ${
+                        isSelected ? 'text-theme-accent' : 'text-theme-text'
+                      }`}
+                    >
+                      {dNum}
+                    </Text>
+                  </ScalePressable>
+                );
+              })}
+            </View>
+          ))}
+        </View>
       </ScrollView>
 
       {/* Confirm */}
@@ -288,7 +354,7 @@ export const EventDatePickerSheet: React.FC<EventDatePickerSheetProps> = ({
         disabled={isInPast}
         activeScale={0.96}
         haptic="selection"
-        className={`bg-theme-accent-strong py-3.5 rounded-xl items-center shadow-sm ${
+        className={`bg-theme-accent-strong py-3.5 rounded-xl items-center shadow-sm mt-1 ${
           isInPast ? 'opacity-40' : ''
         }`}
       >

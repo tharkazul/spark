@@ -1132,44 +1132,99 @@ export async function fetchHealthKitWorkouts(daysBack = 14): Promise<AppleHealth
       return [];
     }
 
+    const prefs = await getAppleHealthPreferences();
+
     // Since healthkit v16 these are { quantity, unit } objects (seconds, metres, kcal),
     // not numbers. Dividing the object gave NaN: every Apple workout arrived with no
     // time or distance, scored 0 and could not be matched to its Strava copy.
     const amount = (v: any): number | null =>
       typeof v === 'number' ? v : v && typeof v.quantity === 'number' ? v.quantity : null;
 
-    return workoutSamples.map((w: any) => {
-      const sport = mapHKActivityTypeToSport(w.workoutActivityType);
-      const durationSec = amount(w.duration) ?? (new Date(w.endDate).getTime() - new Date(w.startDate).getTime()) / 1000;
-      const durationMin = Math.round(durationSec / 60);
-      const distanceM = amount(w.totalDistance);
-      const distanceKm = distanceM ? Math.round((distanceM / 1000) * 100) / 100 : null;
-      const kcal = amount(w.totalEnergyBurned);
-      const calories = kcal ? Math.round(kcal) : null;
-      const sourceName = w.sourceRevision?.source?.name || 'Apple Health';
+    const readWorkoutHeartRate = async (
+      sample: any,
+      startDate: Date,
+      endDate: Date
+    ): Promise<{ avgHr: number | null; maxHr: number | null }> => {
+      // 1. Check statistics attached directly to the HKWorkout sample if present
+      const embedded =
+        sample?.allStatistics?.HKQuantityTypeIdentifierHeartRate ??
+        sample?.statistics?.HKQuantityTypeIdentifierHeartRate ??
+        null;
+      const embeddedAvg = amount(embedded?.averageQuantity);
+      const embeddedMax = amount(embedded?.maximumQuantity);
+      if (embeddedAvg && embeddedAvg > 0) {
+        return {
+          avgHr: Math.round(embeddedAvg),
+          maxHr: embeddedMax && embeddedMax > 0 ? Math.round(embeddedMax) : Math.round(embeddedAvg),
+        };
+      }
 
-      return {
-        external_id: w.uuid || `hk_${new Date(w.startDate).getTime()}`,
-        source: sourceName,
-        sport_type: sport,
-        name: `${sport} (${sourceName})`,
-        start_date: new Date(w.startDate).toISOString(),
-        end_date: w.endDate ? new Date(w.endDate).toISOString() : undefined,
-        duration_min: Math.max(1, durationMin),
-        distance_km: distanceKm,
-        elevation_m: w.totalElevationAscent
-          ? Math.round(
-              typeof w.totalElevationAscent === 'number'
-                ? w.totalElevationAscent
-                : typeof w.totalElevationAscent?.quantity === 'number'
-                ? w.totalElevationAscent.quantity
-                : 0
-            ) || null
-          : null,
-        avg_heartrate: null,
-        calories,
-      };
-    });
+      // 2. Query HealthKit heart-rate statistics across the workout's [startDate, endDate] window
+      if (!prefs.syncHeartRate || !(endDate.getTime() > startDate.getTime())) {
+        return { avgHr: null, maxHr: null };
+      }
+
+      try {
+        const stats = await HealthKit.queryStatisticsForQuantity(
+          'HKQuantityTypeIdentifierHeartRate',
+          ['discreteAverage', 'discreteMax'],
+          { filter: { date: { startDate, endDate } }, unit: 'count/min' }
+        );
+        const avg = amount(stats?.averageQuantity);
+        const max = amount(stats?.maximumQuantity);
+        if (avg && avg > 0) {
+          return {
+            avgHr: Math.round(avg),
+            maxHr: max && max > 0 ? Math.round(max) : Math.round(avg),
+          };
+        }
+      } catch {
+        // Permission denied or no HR samples recorded during this workout — keep workout intact
+      }
+      return { avgHr: null, maxHr: null };
+    };
+
+    return await Promise.all(
+      workoutSamples.map(async (w: any) => {
+        const sport = mapHKActivityTypeToSport(w.workoutActivityType);
+        const startObj = new Date(w.startDate);
+        const endObj = w.endDate
+          ? new Date(w.endDate)
+          : new Date(startObj.getTime() + (amount(w.duration) ?? 0) * 1000);
+        const durationSec =
+          amount(w.duration) ?? Math.max(0, (endObj.getTime() - startObj.getTime()) / 1000);
+        const durationMin = Math.round(durationSec / 60);
+        const distanceM = amount(w.totalDistance);
+        const distanceKm = distanceM ? Math.round((distanceM / 1000) * 100) / 100 : null;
+        const kcal = amount(w.totalEnergyBurned);
+        const calories = kcal ? Math.round(kcal) : null;
+        const sourceName = w.sourceRevision?.source?.name || 'Apple Health';
+        const { avgHr, maxHr } = await readWorkoutHeartRate(w, startObj, endObj);
+
+        return {
+          external_id: w.uuid || `hk_${startObj.getTime()}`,
+          source: sourceName,
+          sport_type: sport,
+          name: `${sport} (${sourceName})`,
+          start_date: startObj.toISOString(),
+          end_date: w.endDate ? endObj.toISOString() : undefined,
+          duration_min: Math.max(1, durationMin),
+          distance_km: distanceKm,
+          elevation_m: w.totalElevationAscent
+            ? Math.round(
+                typeof w.totalElevationAscent === 'number'
+                  ? w.totalElevationAscent
+                  : typeof w.totalElevationAscent?.quantity === 'number'
+                  ? w.totalElevationAscent.quantity
+                  : 0
+              ) || null
+            : null,
+          avg_heartrate: avgHr,
+          max_heartrate: maxHr,
+          calories,
+        };
+      })
+    );
   } catch (err: any) {
     console.warn('[AppleHealthService] fetchHealthKitWorkouts error:', err?.message || err);
     return [];

@@ -860,8 +860,10 @@ async function generateWeeklyPlanForUser(userId, targetDates = null, options = {
   }
 
   // 7a. Days the athlete already agreed with the coach in chat stay as they are; overwriting
-  // them made the conversation feel pointless. options.replaceChatPlans overrides (admin).
-  const lockedChatRows = options.replaceChatPlans
+  // them made the conversation feel pointless. options.replaceChatPlans overrides (admin),
+  // and options.unlockDates unlocks specific moved race dates (raceMoveReplan.js).
+  const unlockSet = new Set(Array.isArray(options.unlockDates) ? options.unlockDates.filter(Boolean) : []);
+  const rawLockedChatRows = options.replaceChatPlans
     ? []
     : await new Promise((resolve) => {
         db.all(
@@ -871,6 +873,7 @@ async function generateWeeklyPlanForUser(userId, targetDates = null, options = {
           (err, rows) => resolve(err || !rows ? [] : rows)
         );
       });
+  const lockedChatRows = rawLockedChatRows.filter((r) => !unlockSet.has(r.date));
   const lockedDates = new Set(lockedChatRows.map((r) => r.date));
   let lockedChatNotice = "";
   if (lockedChatRows.length > 0) {
@@ -1002,8 +1005,14 @@ async function generateWeeklyPlanForUser(userId, targetDates = null, options = {
       `\nYou MUST NEVER schedule any Run, Bike, Swim, Strength, or active workout on these dedicated rest days under ANY circumstances! If an endurance workout (like a long run) is needed, place it on an available day with sufficient capacity (e.g. Saturday), NEVER on a rest day.`
     : `If a day is marked 'blocked' or max_minutes is 0, schedule 'Rest'.`;
 
+  const nowObj = options.now instanceof Date ? options.now : new Date();
+  const { day: nowDayAMS, hm: nowHM } = require("./morningSchedule").amsterdamParts(nowObj);
+  const { dayName: nowDayName } = getDateDayInfo(nowDayAMS);
+  const periodOfDay = nowHM < "12:00" ? "morning" : nowHM < "18:00" ? "afternoon" : "evening";
+
   const systemPrompt = `You are Coach ${coachName}, an elite endurance and athletic performance coach. ${PLAIN_LANGUAGE_RULE}
 Tone: ${coachToneText}
+CURRENT MOMENT (Europe/Amsterdam): ${nowDayName} ${nowDayAMS} at ${nowHM} (${periodOfDay}).
 ${user.coach_context ? `Coach Custom Context & Rules: ${user.coach_context}` : ''}
 Athlete Context: ${user.athlete_context || "General endurance athlete"}
 ATHLETE LIFE CONTEXT & LONG-TERM MEMORY:
@@ -1112,10 +1121,15 @@ ${datesListWithAvailability}
   // An agreed race plan this week: the planner uses its paces, not the goal pace.
   const racePlanLine = await raceDayWorkout.racePlanPromptLine(userId, dates).catch(() => null);
   const userPrompt = `Please build my training plan for the upcoming week (Monday ${dates[0]} to Sunday ${dates[6]}) in ${targetLanguageName}.
+Current Date & Time: ${nowDayName} ${nowDayAMS} at ${nowHM} (${periodOfDay}).
 Current Training Phase: ${phase}
 Fitness (CTL): ${ctl}
 Fatigue (ATL): ${atl}
 Form (TSB): ${tsb}
+
+SUMMARY GREETING & DATE TRUTH (CRITICAL):
+- Right now it is ${nowDayName} ${nowDayAMS} (${periodOfDay}), and you are sharing/updating the weekly plan for Monday ${dates[0]} to Sunday ${dates[6]}.
+- This is a weekly plan message, NOT a daily morning check-in or race-morning send-off (even if recent messages in CONVERSATION WITH THE ATHLETE start with "Good morning"). NEVER open with "Good morning" (or morning wake-up greetings) when it is ${periodOfDay}, and never write as if ${dates[0]} has already begun when ${nowDayAMS} < ${dates[0]} (for example, on Sunday ${nowDayAMS}, Monday ${dates[0]} is tomorrow, not today).
 
 Analyze my current Form (TSB) and muscle readiness. Give me a brief, punchy coaching summary of this week's focus, followed by the JSON block for Monday to Sunday.${options.replanNote ? `\n\n${options.replanNote}` : ''}${racePlanLine ? `\n\n${racePlanLine}` : ''}`;
 
@@ -1282,39 +1296,49 @@ Analyze my current Form (TSB) and muscle readiness. Give me a brief, punchy coac
   // Final guarantee: dedicated rest days are NEVER violated; workouts on rest days are moved to available days
   sanitizedPlan = repairAvailabilityViolations(sanitizedPlan, availMap, dates, user.language, lockedDates, dateToRecurringMap);
 
-  const keepChatClause = options.replaceChatPlans ? '' : ` AND NOT (source = 'coach' AND COALESCE(origin, '') = 'chat')`;
+  const unlockedList = [...unlockSet].filter((d) => replaceDates.includes(d));
+  const unlockSql = unlockedList.length > 0 ? ` OR date IN (${unlockedList.map(() => '?').join(',')})` : '';
+  const keepChatClause = options.replaceChatPlans ? '' : ` AND (NOT (source = 'coach' AND COALESCE(origin, '') = 'chat')${unlockSql})`;
 
   // 8. Atomic Database Write:
   // First archive existing coach/recurring workouts that are being replaced so user can recover if desired
-  await new Promise((resolve) => {
-    const placeholders = replaceDates.map(() => '?').join(',');
-    db.run(
-      `INSERT INTO deleted_micro_plan (user_id, date, sport, description, target_rooka, details, steps_json, source)
-       SELECT user_id, date, sport, description, target_rooka, details, steps_json, source
-       FROM micro_plan
-       WHERE user_id = ? AND date IN (${placeholders}) AND (source = 'coach' OR source = 'recurring' OR source IS NULL)${keepChatClause}
-         AND sport IS NOT NULL AND LOWER(sport) != 'rest'`,
-      [userId, ...replaceDates],
-      (archiveErr) => {
-        if (archiveErr) console.error(`[WeeklyPlan] Error archiving prior plan for user ${userId}:`, archiveErr);
-        resolve();
-      }
-    );
-  });
+  if (replaceDates.length > 0) {
+    await new Promise((resolve) => {
+      const placeholders = replaceDates.map(() => '?').join(',');
+      const archiveParams = options.replaceChatPlans
+        ? [userId, ...replaceDates]
+        : [userId, ...replaceDates, ...unlockedList];
+      db.run(
+        `INSERT INTO deleted_micro_plan (user_id, date, sport, description, target_rooka, details, steps_json, source)
+         SELECT user_id, date, sport, description, target_rooka, details, steps_json, source
+         FROM micro_plan
+         WHERE user_id = ? AND date IN (${placeholders}) AND (source = 'coach' OR source = 'recurring' OR source IS NULL)${keepChatClause}
+           AND sport IS NOT NULL AND LOWER(sport) != 'rest'`,
+        archiveParams,
+        (archiveErr) => {
+          if (archiveErr) console.error(`[WeeklyPlan] Error archiving prior plan for user ${userId}:`, archiveErr);
+          resolve();
+        }
+      );
+    });
 
-  // Remove existing coach/recurring generated workouts for these dates, leaving user-created workouts intact
-  await new Promise((resolve) => {
-    const placeholders = replaceDates.map(() => '?').join(',');
-    db.run(
-      `DELETE FROM micro_plan 
-       WHERE user_id = ? AND date IN (${placeholders}) AND (source = 'coach' OR source = 'recurring' OR source = 'template' OR source IS NULL)${keepChatClause}`,
-      [userId, ...replaceDates],
-      (err) => {
-        if (err) console.error(`[WeeklyPlan] Error clearing prior plan for user ${userId}:`, err);
-        resolve();
-      }
-    );
-  });
+    // Remove existing coach/recurring generated workouts for these dates, leaving user-created workouts intact
+    await new Promise((resolve) => {
+      const placeholders = replaceDates.map(() => '?').join(',');
+      const deleteParams = options.replaceChatPlans
+        ? [userId, ...replaceDates]
+        : [userId, ...replaceDates, ...unlockedList];
+      db.run(
+        `DELETE FROM micro_plan 
+         WHERE user_id = ? AND date IN (${placeholders}) AND (source = 'coach' OR source = 'recurring' OR source = 'template' OR source IS NULL)${keepChatClause}`,
+        deleteParams,
+        (err) => {
+          if (err) console.error(`[WeeklyPlan] Error clearing prior plan for user ${userId}:`, err);
+          resolve();
+        }
+      );
+    });
+  }
 
   const insertStmt = db.prepare(`
     INSERT INTO micro_plan (user_id, date, sport, description, target_rooka, details, steps_json, source, origin, method)
@@ -1346,6 +1370,7 @@ Analyze my current Form (TSB) and muscle readiness. Give me a brief, punchy coac
   // 9. Coach Acknowledgement in chat history
   let coachNote = aiReply ? aiReply.replace(/```json[\s\S]*?```/, "").trim() : "";
   coachNote = coachNote.replace(/[^.!?\n]*:\s*$/i, "").trim();
+  coachNote = sanitizeWeeklyPlanCoachNote(coachNote, nowHM, user.language);
 
   if ((!coachNote || coachNote.length < 10) && options.fallbackNote) {
     coachNote = options.fallbackNote(user.language);
@@ -1367,9 +1392,14 @@ Analyze my current Form (TSB) and muscle readiness. Give me a brief, punchy coac
     coachNote += `\n\n${constraintsService.describeChangesForChat(constraintChanges, user.language)}`;
   }
 
+  const planPayloadJson = JSON.stringify({
+    type: options.replanNote ? 'weekly_replan' : 'weekly_plan',
+    weekStart: dates[0],
+  });
+
   db.run(
-    `INSERT INTO chat_history (user_id, role, content, mood) VALUES (?, 'coach', ?, 'hype')`,
-    [userId, coachNote],
+    `INSERT INTO chat_history (user_id, role, content, mood, payload_json) VALUES (?, 'coach', ?, 'hype', ?)`,
+    [userId, coachNote, planPayloadJson],
     (err) => {
       if (err) console.error(`[WeeklyPlan] Error inserting coach chat message for user ${userId}:`, err);
     }
@@ -1799,6 +1829,32 @@ async function repairAvailabilityInMicroPlan(userId = null, fromDate = null) {
   return { repairedCount };
 }
 
+/**
+ * Replaces a hallucinated leading morning greeting ("Good morning...", "Goedemorgen...", etc.)
+ * on afternoon/evening weekly-plan summaries (such as the Sunday 20:00 weekly planning cron)
+ * so an athlete never receives a "Good morning" race/week message the evening before.
+ */
+function sanitizeWeeklyPlanCoachNote(note, nowHM = "20:00", lang = "en") {
+  if (!note || typeof note !== "string") return "";
+  if (String(nowHM) < "12:00") return note;
+
+  const isEvening = String(nowHM) >= "18:00";
+  const rules = [
+    { re: /^(\s*)good\s+morning\b/i, afternoon: "Good afternoon", evening: "Good evening" },
+    { re: /^(\s*)goede?morgen\b/i, afternoon: "Goedemiddag", evening: "Goedenavond" },
+    { re: /^(\s*)guten\s+morgen\b/i, afternoon: "Guten Tag", evening: "Guten Abend" },
+    { re: /^(\s*)buenos\s+d[ií]as\b/i, afternoon: "Buenas tardes", evening: "Buenas noches" },
+    { re: /^(\s*)bom\s+dia\b/i, afternoon: "Boa tarde", evening: "Boa noite" },
+  ];
+
+  for (const r of rules) {
+    if (r.re.test(note)) {
+      return note.replace(r.re, `$1${isEvening ? r.evening : r.afternoon}`);
+    }
+  }
+  return note;
+}
+
 module.exports = {
   getUpcomingWeekMonToSun,
   getCurrentWeekMonToSun,
@@ -1812,6 +1868,7 @@ module.exports = {
   buildTemplatePlan,
   generateTemplatePlanForUser,
   generateWeeklyPlanForUser,
+  sanitizeWeeklyPlanCoachNote,
   sendInactiveUserWeeklyPlanInquiry,
   runWeeklyWorkoutPlanningJob,
 };

@@ -83,6 +83,8 @@ const USER_COLUMNS = [
     { key: 'devices', label: 'Devices', type: 'tags', options: DEVICES,
       value: u => DEVICES.filter(([k]) => u[k]).map(([, name]) => name),
       sortValue: u => DEVICES.reduce((s, [k], i) => s + (u[k] ? i + 1 : 0), 0) },
+    { key: 'build', label: 'Build', type: 'text', defaultSortDir: 'desc',
+      value: u => u.app_version || '' },
     { key: 'connections', label: 'Connections', type: 'tags', options: CONNECTIONS,
       value: u => CONNECTIONS.filter(([k]) => u[k]).map(([, name]) => name),
       sortValue: u => CONNECTIONS.filter(([k]) => u[k]).length },
@@ -108,6 +110,9 @@ function refreshUserViews() {
     if (typeof renderSurveyResults === 'function') renderSurveyResults();
     // admin-tools.js: the funnel always, the Costs and Support tabs once they have data.
     if (typeof renderUpgradeFunnel === 'function') renderUpgradeFunnel();
+    if (typeof renderNeedsAttention === 'function') renderNeedsAttention();
+    if (typeof renderFeedbackInbox === 'function') renderFeedbackInbox();
+    if (typeof campaignsLoaded !== 'undefined' && campaignsLoaded && typeof renderWaitlistTable === 'function') renderWaitlistTable();
     if (typeof costData !== 'undefined' && costData) renderCosts();
     if (typeof supportLoaded !== 'undefined' && supportLoaded) renderSupport();
 }
@@ -185,9 +190,9 @@ function setUserSort(key) {
         userView.sortDir = userView.sortDir === 'asc' ? 'desc' : 'asc';
     } else {
         userView.sortKey = key;
-        // Text reads naturally A→Z; counts are usually wanted biggest first.
+        // Text reads naturally A→Z; counts and build versions are usually wanted newest/biggest first.
         const col = USER_COLUMNS.find(c => c.key === key);
-        userView.sortDir = col && (col.type === 'text' || key === 'id') ? 'asc' : 'desc';
+        userView.sortDir = (col && col.defaultSortDir) || (col && (col.type === 'text' || key === 'id') ? 'asc' : 'desc');
     }
     applyUserView();
 }
@@ -276,12 +281,13 @@ function renderTable(users) {
 
     if (!users || users.length === 0) {
         const msg = visibleUsers().length ? 'No users match these filters.' : 'No users found.';
-        tbody.innerHTML = `<tr><td colspan="14" class="p-8 text-center text-gray-500">${msg}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="${USER_COLUMNS.length + 1}" class="p-8 text-center text-gray-500">${msg}</td></tr>`;
         return;
     }
 
     users.forEach(u => {
         const tr = document.createElement('tr');
+        tr.dataset.userRow = String(u.id);
         tr.className = u.is_test_account ? "bg-amber-50/60 hover:bg-amber-50 transition" : "hover:bg-gray-50 transition";
         
         const col = (key) => USER_COLUMNS.find(c => c.key === key);
@@ -327,6 +333,9 @@ function renderTable(users) {
             <td class="p-4">
                 <div class="flex flex-wrap gap-1">${tagChips(col('devices').value(u))}</div>
             </td>
+            <td class="p-4 whitespace-nowrap">${u.app_version
+                ? `<span class="font-mono text-xs bg-gray-100 text-gray-800 px-2 py-1 rounded" title="Active app version, build number, and OTA update (if any)">${esc(u.app_version)}</span>`
+                : '<span class="text-gray-400 text-xs italic">—</span>'}</td>
             <td class="p-4">
                 <div class="flex flex-wrap gap-1">${tagChips(col('connections').value(u))}</div>
             </td>
@@ -435,6 +444,7 @@ function showLoginModal(errorMsg) {
 function adminLogout() {
     localStorage.removeItem('nana_token');
     allUsers = [];
+    if (typeof clearFeedbackPreviewCache === 'function') clearFeedbackPreviewCache();
     showLoginModal();
 }
 
@@ -465,6 +475,8 @@ document.getElementById('loginForm')?.addEventListener('submit', async (e) => {
             fetchTokenStats();
             fetchDiscounts();
             fetchLiveSessions();
+            if (typeof fetchNeedsAttention === 'function') fetchNeedsAttention();
+            if (typeof fetchFeedback === 'function') fetchFeedback({ quiet: true });
         } else {
             err.innerText = data.error || 'Login failed';
             err.classList.remove('hidden');
@@ -934,6 +946,8 @@ function renderLiveTable(sessions) {
     const running = sessions.filter((s) => s.status === 'active' || s.status === 'waiting');
     document.getElementById('liveSummary').textContent =
         `${running.length} running · ${sessions.length} recent`;
+    const details = document.getElementById('liveCoachingDetails');
+    if (details && running.length > 0) details.open = true;
     if (!sessions.length) {
         tbody.innerHTML = '<tr><td colspan="7" class="p-8 text-center text-gray-400">No live sessions yet. Paste a LiveTrack link above to start one.</td></tr>';
         return;

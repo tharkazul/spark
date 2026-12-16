@@ -6,9 +6,17 @@ const lastActiveMap = new Map();
 
 db.run(`ALTER TABLE users ADD COLUMN app_platform TEXT`, () => {});
 db.run(`ALTER TABLE users ADD COLUMN app_caps TEXT`, () => {});
+db.run(`ALTER TABLE users ADD COLUMN app_version TEXT`, () => {});
 
-// The app sends its platform and the features its build has (X-App-Platform,
-// X-App-Caps), so the coach only points athletes at screens their app has.
+function sanitizeAppVersion(raw) {
+  const trimmed = String(raw || "").trim().slice(0, 48);
+  if (!trimmed || trimmed === "?") return null;
+  return /^[0-9][0-9A-Za-z._+\-() ·]*$/.test(trimmed) ? trimmed : null;
+}
+
+// The app sends its platform, active build/OTA version, and the features its build has
+// (X-App-Platform, X-App-Version, X-App-Caps), so the coach only points athletes at
+// screens their app has and /admin always knows which build is running on the phone.
 const clientMap = new Map();
 function trackClient(userId, req) {
   const platform = String(req.headers["x-app-platform"] || "").toLowerCase().slice(0, 10);
@@ -19,12 +27,17 @@ function trackClient(userId, req) {
     .filter((c) => /^[a-z0-9-]{1,40}$/.test(c))
     .sort()
     .join(",");
-  const value = `${platform}|${caps}`;
+  const appVersion = sanitizeAppVersion(req.headers["x-app-version"]);
+  const value = `${platform}|${caps}|${appVersion || ""}`;
   if (clientMap.get(userId) === value) return;
   clientMap.set(userId, value);
-  db.run(`UPDATE users SET app_platform = ?, app_caps = ? WHERE id = ?`, [platform, caps, userId], (err) => {
-    if (err) console.error("Error updating app client info:", err.message);
-  });
+  db.run(
+    `UPDATE users SET app_platform = ?, app_caps = ?, app_version = COALESCE(?, app_version) WHERE id = ?`,
+    [platform, caps, appVersion, userId],
+    (err) => {
+      if (err) console.error("Error updating app client info:", err.message);
+    }
+  );
 }
 
 function trackUserActivity(userId) {
@@ -107,4 +120,4 @@ function authenticateToken(req, res, next) {
   });
 }
 
-module.exports = { authenticateToken, trackUserActivity };
+module.exports = { authenticateToken, trackUserActivity, trackClient, sanitizeAppVersion };

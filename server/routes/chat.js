@@ -80,7 +80,8 @@ const {
   canAccessQuests,
   getEffectiveTokenLimit,
   baseTokenLimit,
-  activeTokenBonus
+  activeTokenBonus,
+  isFirstDay
 } = require('../services/utils');
 
 // The coach's standing rules open every chat prompt and are byte-identical for every
@@ -347,6 +348,7 @@ router.post("/api/chat", authenticateToken, requireAiConsent, async (req, res) =
                     daily_token_usage: currentDailyUsage,
                     daily_token_limit: currentDailyLimit,
                     subscription_tier: user.subscription_tier || "free",
+                    is_first_day: isFirstDay(user),
                   },
                 });
               }
@@ -1811,6 +1813,7 @@ Current activity streak: ${gamification.streak} days. Bonus rooka points earned:
                                                     daily_token_usage: usageRow.daily_token_usage || 0,
                                                     daily_token_limit: currentDailyLimit,
                                                     subscription_tier: user.subscription_tier || "free",
+                                                    is_first_day: isFirstDay(user),
                                                   },
                                             ),
                                           ),

@@ -2,6 +2,7 @@ export interface TokenUsage {
   daily_token_usage: number;
   daily_token_limit: number;
   subscription_tier: string;
+  is_first_day?: boolean;
 }
 
 export interface ProposedWorkoutItem {

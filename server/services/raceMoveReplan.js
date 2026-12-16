@@ -13,9 +13,10 @@ const db = require("./db");
  * Days up to and including today stay as they are; only the days after are replanned.
  */
 
-const DELAY_MS = 30 * 1000;
+const DELAY_MS = 5 * 1000;
 
 const dbAll = (sql, params) => new Promise((resolve, reject) => db.all(sql, params, (err, rows) => (err ? reject(err) : resolve(rows || []))));
+const dbGet = (sql, params) => new Promise((resolve) => db.get(sql, params, (err, row) => resolve(err ? null : row || null)));
 
 const isRace = (g) => (g.goal_type || "race") === "race" && /^\d{4}-\d{2}-\d{2}/.test(String(g.date || ""));
 const day = (d) => String(d).slice(0, 10);
@@ -50,16 +51,25 @@ function raceChanges(before, after) {
     const to = now.get(k) || null;
     if (from !== to) changes.push({ name, from, to });
   }
+  // If the athlete renamed and moved a single race in one save, pair the old and new dates
+  // so its race_plans pacing row moves to the new date too.
+  if (changes.length === 2) {
+    const removed = changes.find((c) => c.from && !c.to);
+    const added = changes.find((c) => !c.from && c.to);
+    if (removed && added) {
+      return [{ name: added.name, from: removed.from, to: added.to }];
+    }
+  }
   return changes;
 }
 
 /**
- * Whether a change touches this week's remaining days or next week (whose taper this week's
- * sessions lead into): any date after today and on or before next Sunday.
+ * Whether a change touches today, this week's remaining days, or next week (whose taper this
+ * week's sessions lead into): any date on or after today and on or before next Sunday.
  */
 function affectsThisWeek(changes, today) {
   const last = addDays(sundayOf(today), 7);
-  return changes.some((c) => [c.from, c.to].some((d) => d && d > today && d <= last));
+  return changes.some((c) => [c.from, c.to].some((d) => d && d >= today && d <= last));
 }
 
 /** The line the planner gets, in the athlete's words. */
@@ -85,28 +95,112 @@ const FALLBACK_NOTES = {
 };
 
 /**
- * Plans the days after today again for the current week. Returns what the planner returned,
- * or { skipped } when nothing is left this week.
+ * Plans the affected days again for the current week (including today if a race moved off/onto
+ * today and no activity has been completed today) and, when next week has already been written to
+ * micro_plan (e.g. Sunday evening after the 20:00 weekly job), replans next week as well.
  */
 async function replanRestOfWeek(userId, changes, { now = new Date() } = {}) {
   const workoutPlanning = require("./workoutPlanning");
   const today = amsterdamToday(now);
-  const { dates } = workoutPlanning.getCurrentWeekMonToSun(now);
-  if (today >= dates[6]) return { skipped: true, reason: "nothing left of this week; Sunday's job plans the next" };
-  await require("./seasonPlan").ensureSeasonFresh(userId).catch((e) => console.warn(`[RaceMove] season refresh failed for ${userId}:`, e.message));
-  const remaining = dates.filter((d) => d > today);
-  const replanNote =
-    `CHANGE SINCE THIS WEEK WAS PLANNED: ${changes.length ? describeChanges(changes) : "my race dates changed (the current dates are in my goals above)"}. ` +
-    `The days up to and including today (${today}) are kept; output ONLY ${remaining.join(", ")}. ` +
-    `Put the race on its new date, with the right sessions around it (openers and rest before, recovery after), and nothing race-like on the old date. ` +
-    `Start your summary by saying in one sentence that you re-planned the rest of the week for the new race date.`;
-  return workoutPlanning.generateWeeklyPlanForUser(userId, dates, {
-    keepThrough: today,
-    replanNote,
-    fallbackNote: (lang) => FALLBACK_NOTES[lang] || FALLBACK_NOTES.en,
-    notify: false,
-    retryDelayMs: 5000,
-  });
+  const { dates: currentDates } = workoutPlanning.getCurrentWeekMonToSun(now);
+  const { dates: upcomingDates } = workoutPlanning.getUpcomingWeekMonToSun(now);
+  const unlockDates = [...new Set(changes.flatMap((c) => [c.from, c.to]).filter(Boolean))];
+
+  const touchesToday = changes.some((c) => c.from === today || c.to === today);
+  const hasActivityToday = touchesToday
+    ? Boolean(
+        await dbGet(
+          `SELECT 1 AS ok FROM activities
+            WHERE user_id = ? AND substr(replace(start_date, 'T', ' '), 1, 10) = ?
+              AND COALESCE(is_hidden, 0) = 0
+            LIMIT 1`,
+          [userId, today],
+        ),
+      )
+    : false;
+
+  const includeToday = touchesToday && !hasActivityToday;
+  const currentKeepThrough = includeToday
+    ? today > currentDates[0]
+      ? addDays(today, -1)
+      : null
+    : today;
+  const currentRemaining = currentKeepThrough
+    ? currentDates.filter((d) => d > currentKeepThrough)
+    : currentDates;
+
+  const affectsUpcoming = changes.some((c) =>
+    [c.from, c.to].some((d) => d && d >= upcomingDates[0] && d <= upcomingDates[6]),
+  );
+  const hasPlannedUpcoming = affectsUpcoming
+    ? Boolean(
+        await dbGet(
+          `SELECT 1 AS ok FROM micro_plan
+            WHERE user_id = ? AND date >= ? AND date <= ?
+              AND COALESCE(source, 'coach') != 'user'
+            LIMIT 1`,
+          [userId, upcomingDates[0], upcomingDates[6]],
+        ),
+      )
+    : false;
+
+  if (currentRemaining.length === 0 && !hasPlannedUpcoming) {
+    return { skipped: true, reason: "nothing left of this week; Sunday's job plans the next" };
+  }
+
+  await require("./seasonPlan")
+    .ensureSeasonFresh(userId)
+    .catch((e) => console.warn(`[RaceMove] season refresh failed for ${userId}:`, e.message));
+
+  const changeDesc = changes.length
+    ? describeChanges(changes)
+    : "my race dates changed (the current dates are in my goals above)";
+
+  let lastResult = null;
+
+  if (currentRemaining.length > 0) {
+    const keptClause = currentKeepThrough
+      ? `The days up to and including ${currentKeepThrough} are kept; output ONLY ${currentRemaining.join(", ")}. `
+      : `Output all 7 days (${currentDates.join(", ")}). `;
+    const replanNote =
+      `CHANGE SINCE THIS WEEK WAS PLANNED: ${changeDesc}. ` +
+      keptClause +
+      `Put the race on its new date, with the right sessions around it (openers and rest before, recovery after), and nothing race-like on the old date. ` +
+      `Start your summary by saying in one sentence that you re-planned the week for the new race date.`;
+
+    lastResult = await workoutPlanning.generateWeeklyPlanForUser(userId, currentDates, {
+      now,
+      keepThrough: currentKeepThrough,
+      unlockDates,
+      replanNote,
+      fallbackNote: (lang) => FALLBACK_NOTES[lang] || FALLBACK_NOTES.en,
+      notify: false,
+      retryDelayMs: 5000,
+    });
+  }
+
+  if (hasPlannedUpcoming) {
+    const upcomingNote =
+      `CHANGE SINCE NEXT WEEK WAS PLANNED: ${changeDesc}. ` +
+      `Output all 7 days (${upcomingDates.join(", ")}). ` +
+      `Put the race on its new date, with the right sessions around it (openers and rest before, recovery after), and nothing race-like on the old date. ` +
+      `Start your summary by saying in one sentence that you re-planned next week for the new race date.`;
+
+    const upcomingResult = await workoutPlanning.generateWeeklyPlanForUser(userId, upcomingDates, {
+      now,
+      keepThrough: null,
+      unlockDates,
+      replanNote: upcomingNote,
+      fallbackNote: (lang) => FALLBACK_NOTES[lang] || FALLBACK_NOTES.en,
+      notify: false,
+      retryDelayMs: 5000,
+    });
+    if (!lastResult || (upcomingResult && !upcomingResult.skipped)) {
+      lastResult = upcomingResult;
+    }
+  }
+
+  return lastResult || { skipped: true, reason: "no week replanned" };
 }
 
 /**

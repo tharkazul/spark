@@ -1,17 +1,32 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { View, Text, TouchableOpacity, ActivityIndicator, DeviceEventEmitter } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { Card } from '../ui/Card';
-import { DurationRoller } from '../ui/DurationRoller';
+import { Button } from '../ui/Button';
 import { useUser } from '../../context/UserStore';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '@/hooks/use-theme';
 import { userApi } from '../../services/apiServices';
+import {
+  getWeek1AvailabilityConfirmedKey,
+  WEEK1_SETUP_EVENT,
+} from '../../utils/week1Setup';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-export const WeeklyAvailabilityCard: React.FC = () => {
+export interface WeeklyAvailabilityCardProps {
+  /** Renders without an outer Card shell when placed inside a BottomSheetModal. */
+  embedded?: boolean;
+  /** Optional callback after the athlete explicitly confirms their schedule in the setup sheet. */
+  onConfirmed?: () => void;
+}
+
+export const WeeklyAvailabilityCard: React.FC<WeeklyAvailabilityCardProps> = ({
+  embedded = false,
+  onConfirmed,
+}) => {
   const theme = useTheme();
   const { t } = useLanguage();
   const { user, updateUser, refreshUser } = useUser();
@@ -68,7 +83,7 @@ export const WeeklyAvailabilityCard: React.FC = () => {
     }));
   };
 
-  const handleSave = async () => {
+  const handleSave = async (): Promise<boolean> => {
     setSaving(true);
     setSaveSuccess(false);
     try {
@@ -82,14 +97,29 @@ export const WeeklyAvailabilityCard: React.FC = () => {
         trainingAvailability: availability,
       } as any);
 
+      if (user?.id) {
+        await AsyncStorage.setItem(getWeek1AvailabilityConfirmedKey(user.id), '1').catch(() => {});
+      }
+      DeviceEventEmitter.emit(WEEK1_SETUP_EVENT);
+
       await refreshUser();
       setSaveSuccess(true);
       setHasChanges(false);
       setTimeout(() => setSaveSuccess(false), 2500);
+      return true;
     } catch (err: any) {
       console.error('Failed to update training availability:', err);
+      return false;
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleConfirmPress = async () => {
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    const ok = await handleSave();
+    if (ok) {
+      onConfirmed?.();
     }
   };
 
@@ -107,26 +137,28 @@ export const WeeklyAvailabilityCard: React.FC = () => {
 
   const PRESET_MINUTES = [0, 30, 45, 60, 90, 120];
 
-  return (
-    <Card className="p-4 mb-4">
-      <View className="flex-row items-center justify-between pb-2 mb-2 border-b border-theme-border/30">
-        <View className="flex-row items-center gap-x-2">
-          <Ionicons name="calendar-outline" size={18} color={theme.tint} />
-          <Text className="text-sm font-bold text-theme-text font-rajdhani">
-            {t('availability.title', 'Weekly Training Availability')}
-          </Text>
-        </View>
-        {saving ? (
-          <ActivityIndicator size="small" color={theme.tint} />
-        ) : saveSuccess ? (
-          <View className="flex-row items-center gap-x-1">
-            <Ionicons name="checkmark-circle" size={13} color="#22C55E" />
-            <Text className="text-[11px] font-bold text-semantic-success">
-              {t('availability.availabilitySaved', 'Saved')}
+  const content = (
+    <>
+      {!embedded && (
+        <View className="flex-row items-center justify-between pb-2 mb-2 border-b border-theme-border/30">
+          <View className="flex-row items-center gap-x-2">
+            <Ionicons name="calendar-outline" size={18} color={theme.tint} />
+            <Text className="text-sm font-bold text-theme-text font-rajdhani">
+              {t('availability.title', 'Weekly Training Availability')}
             </Text>
           </View>
-        ) : null}
-      </View>
+          {saving ? (
+            <ActivityIndicator size="small" color={theme.tint} />
+          ) : saveSuccess ? (
+            <View className="flex-row items-center gap-x-1">
+              <Ionicons name="checkmark-circle" size={13} color="#22C55E" />
+              <Text className="text-[11px] font-bold text-semantic-success">
+                {t('availability.availabilitySaved', 'Saved')}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+      )}
 
       <Text className="text-xs text-theme-muted mb-3">
         {t('availability.desc', 'Tap a day to set how many minutes you have available for training.')}
@@ -232,6 +264,22 @@ export const WeeklyAvailabilityCard: React.FC = () => {
         </View>
       </View>
 
-    </Card>
+      {embedded && (
+        <Button
+          size="lg"
+          variant="primary"
+          label={t('home.setupAvailabilityConfirm', 'Confirm schedule')}
+          isLoading={saving}
+          onPress={handleConfirmPress}
+          className="mt-4"
+        />
+      )}
+    </>
   );
+
+  if (embedded) {
+    return <View>{content}</View>;
+  }
+
+  return <Card className="p-4 mb-4">{content}</Card>;
 };

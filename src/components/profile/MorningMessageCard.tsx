@@ -83,10 +83,12 @@ export const MorningMessageCard: React.FC = () => {
       <Text className="text-sm text-theme-muted">{t('morningMessage.body')}</Text>
       <View className="flex-row items-center justify-between bg-theme-inset rounded-inset px-3 py-2">
         <Text className="text-sm font-bold text-theme-text flex-1 mr-2">{t('morningMessage.latestLabel')}</Text>
-        <View className="flex-row items-center gap-3">
+        <View className="flex-row items-center gap-2.5 shrink-0">
           {stepButton(-STEP, 'remove', minutes <= EARLIEST, t('morningMessage.earlier'))}
           <Text
-            className="font-rajdhani font-bold text-xl text-theme-text w-16 text-center"
+            numberOfLines={1}
+            maxFontSizeMultiplier={1.2}
+            className="font-rajdhani font-bold text-xl text-theme-text min-w-[78px] px-1 text-center shrink-0"
             style={{ fontVariant: ['tabular-nums'] }}
             accessibilityLiveRegion="polite"
           >

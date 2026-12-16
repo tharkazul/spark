@@ -58,6 +58,7 @@ import { useTabBar } from '../../context/TabBarContext';
 import { useUser } from '../../context/UserStore';
 import { AiConsentCard } from '../../components/chat/AiConsentCard';
 import { AppUpdateCard } from '../../components/chat/AppUpdateCard';
+import { isDay1WelcomePassActive } from '../../utils/welcomePass';
 import { AiOffNotice } from '../../components/ui/AiOffNotice';
 import { getAuthToken } from '../../services/apiClient';
 import { tokenStorage } from '../../services/storage';
@@ -68,6 +69,7 @@ import { audioRecordingService } from '../../services/audioRecordingService';
 // better. The recording code stays for a real voice conversation with the coach later.
 const VOICE_NOTES_ENABLED = false;
 import { confirmFeedback, looksLikeFeedback, submitFeedback } from '../../utils/feedback';
+import { isSelfHarmCrisisMessage } from '../../utils/crisisDetection';
 import { ChatMessage, ProposedWorkoutItem, ReplyReference } from '../../types/chat';
 import { getCoachAvatarSource, getCoachDisplayName, resolveChatImageUrl } from '../../utils/avatarUtils';
 import { canAccessQuests, hasSubscriptionTier } from '../../utils/permissions';
@@ -641,6 +643,17 @@ export default function CoachScreen() {
   const remainingPercent = Math.round((remainingTokens / dailyLimit) * 100);
   const showTokenWarning = remainingPercent <= 10;
   const isOutOfTokens = remainingTokens <= 0;
+  const [welcomePassDismissed, setWelcomePassDismissed] = useState(false);
+  const welcomePassActive = useMemo(
+    () =>
+      isDay1WelcomePassActive({
+        subscriptionTier: user?.subscription_tier,
+        isFirstDay: tokenUsage?.is_first_day ?? user?.isFirstDay ?? user?.is_first_day,
+        rookaStartDate: user?.rookaStartDate ?? user?.rooka_start_date,
+        dailyTokenLimit: dailyLimit,
+      }),
+    [user?.subscription_tier, user?.isFirstDay, user?.is_first_day, user?.rookaStartDate, user?.rooka_start_date, tokenUsage?.is_first_day, dailyLimit],
+  );
   // Set when the text in the field came from a voice note, for the usage statistics.
   const dictatedRef = useRef(false);
   useEffect(() => {
@@ -826,8 +839,7 @@ export default function CoachScreen() {
   };
 
   const checkSelfHarmCrisis = (text: string): boolean => {
-    const crisisRegex = /(suicide|self-harm|self harm|kill myself|want to die|ending my life|end my life|hurting myself|hurt myself|cut myself|overdose|take my life|hopeless|can't go on|give up on life|mental breakdown)/i;
-    if (crisisRegex.test(text)) {
+    if (isSelfHarmCrisisMessage(text)) {
       Alert.alert(
         t('coachExtra.crisisTitle'),
         t('coachExtra.crisisBody'),
@@ -1559,6 +1571,35 @@ export default function CoachScreen() {
           </ScrollView>
         </View>
 
+        {/* Day-1 Full-Access Welcome Pass Banner (ROO-8: free users on signup calendar day) */}
+        {welcomePassActive && !welcomePassDismissed && aiEnabled && !showTokenWarning && !isOutOfTokens ? (
+          <View className="bg-theme-card px-4 py-2.5 border-b border-theme-border flex-row items-start justify-between">
+            <View className="w-7 h-7 rounded-full bg-theme-accent/15 items-center justify-center mr-2.5 mt-0.5">
+              <Ionicons name="gift-outline" size={15} color={theme.tint} />
+            </View>
+            <View className="flex-1 mr-2">
+              <Text className="text-theme-text text-xs font-bold font-rajdhani">
+                {t('membership.welcomePassBadge')}
+              </Text>
+              <Text className="text-theme-muted text-[11px] leading-4 mt-0.5">
+                {t('membership.welcomePassBody')}
+              </Text>
+            </View>
+            <TouchableOpacity
+              onPress={() => {
+                Haptics.selectionAsync();
+                setWelcomePassDismissed(true);
+              }}
+              hitSlop={8}
+              className="p-1"
+              accessibilityRole="button"
+              accessibilityLabel={t('common.close', 'Close')}
+            >
+              <Ionicons name="close" size={15} color={theme.textSecondary} />
+            </TouchableOpacity>
+          </View>
+        ) : null}
+
         {/* Low Token Budget Warning Banner */}
         {showTokenWarning ? (
           <View className="bg-theme-accent/15 px-4 py-2 border-b border-theme-accent/30 flex-row items-center justify-between">
@@ -1661,25 +1702,44 @@ export default function CoachScreen() {
             />
           ) : isOutOfTokens ? (
             // Today's budget is spent: nothing more goes to the coach (the server would answer
-            // with the same notice). Free athletes can upgrade; paid ones get it back at midnight.
-            <View className="bg-theme-card rounded-[20px] px-4 py-3 border border-theme-border flex-row items-center gap-3 opacity-90">
-              <Ionicons name="moon-outline" size={18} color={theme.textSecondary} />
-              <Text className="flex-1 text-xs text-theme-muted font-medium leading-4">
-                {hasSubscriptionTier(user?.subscription_tier) ? t('coach.outOfMessagesPaid') : t('coach.outOfMessagesFree')}
-              </Text>
-              {!hasSubscriptionTier(user?.subscription_tier) ? (
+            // with the same notice). Free athletes see their midnight reset + rooka+ 10x upgrade; paid ones get it back at midnight.
+            hasSubscriptionTier(user?.subscription_tier) ? (
+              <View className="bg-theme-card rounded-[20px] px-4 py-3 border border-theme-border flex-row items-center gap-3 opacity-90">
+                <Ionicons name="moon-outline" size={18} color={theme.textSecondary} />
+                <Text className="flex-1 text-xs text-theme-muted font-medium leading-4">
+                  {t('coach.outOfMessagesPaid')}
+                </Text>
+              </View>
+            ) : (
+              <View className="bg-theme-card rounded-[20px] px-4 py-3.5 border border-theme-border gap-y-2.5">
+                <View className="flex-row items-start gap-2.5">
+                  <View className="w-7 h-7 rounded-full bg-theme-accent/15 items-center justify-center mt-0.5">
+                    <Ionicons name="moon-outline" size={15} color={theme.tint} />
+                  </View>
+                  <View className="flex-1">
+                    <Text className="text-xs font-bold text-theme-text font-rajdhani">
+                      {t('membership.outOfMessagesTitle')}
+                    </Text>
+                    <Text className="text-xs text-theme-muted leading-4 mt-0.5">
+                      {t('membership.outOfMessagesBody')}
+                    </Text>
+                  </View>
+                </View>
                 <TouchableOpacity
                   onPress={() => {
                     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
                     presentPaywall('out_of_messages');
                   }}
-                  activeOpacity={0.8}
-                  className="bg-theme-accent-strong px-3.5 py-2 rounded-full"
+                  activeOpacity={0.85}
+                  className="bg-theme-accent-strong py-2.5 px-4 rounded-button flex-row items-center justify-center gap-1.5"
                 >
-                  <Text className="text-xs font-extrabold text-white">{t('coach.upgradeShort')}</Text>
+                  <Ionicons name="sparkles" size={14} color="#FFFFFF" />
+                  <Text className="text-xs font-bold text-white font-rajdhani">
+                    {t('membership.ctaUpgrade')}
+                  </Text>
                 </TouchableOpacity>
-              ) : null}
-            </View>
+              </View>
+            )
           ) : (
           <>
           {replyingTo ? (
