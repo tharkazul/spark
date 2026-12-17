@@ -1,15 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Pressable, Text, View } from 'react-native';
+import { AppState, Text, View } from 'react-native';
 
 import { Card } from '../ui/Card';
-import { Button } from '../ui/Button';
 import { TextInput } from '../ui/TextInput';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '@/hooks/use-theme';
 import { surveyApi, SurveyId } from '../../services/apiServices';
 import { HEARD_FROM, OptionChip, OptionWrap, surveyMeta } from './surveyOptions';
 import { SurveySheet } from './SurveySheet';
+import { TodayActionButton, TodayCloseButton } from './today/TodayControls';
 
 // Ask the server again after the app has been in the background this long, so the
 // one-week questions turn up without a restart.
@@ -100,27 +100,18 @@ export function HomeSurveyCard() {
   };
 
   const closeButton = (survey: SurveyId) => (
-    <Pressable
-      hitSlop={8}
-      disabled={sending}
-      onPress={() => submit(survey, { dismissed: true })}
-      accessibilityRole="button"
-      accessibilityLabel={t('common.close')}
-      className="w-6 h-6 items-center justify-center rounded-full bg-theme-bg border border-theme-border"
-    >
-      <Ionicons name="close" size={13} color={theme.textSecondary} />
-    </Pressable>
+    <TodayCloseButton onPress={() => submit(survey, { dismissed: true })} label={t('common.close')} disabled={sending} />
   );
 
-  const errorLine = error ? <Text className="text-xs text-semantic-error mt-2">{t('survey.error')}</Text> : null;
+  const errorLine = error ? <Text className="text-sm text-semantic-error mt-2">{t('survey.error')}</Text> : null;
   const current = due?.[0];
 
   if (thanks && current !== 'feedback_v1') {
     return (
       <Card>
         <View className="flex-row items-center gap-2">
-          <Ionicons name="heart" size={16} color={theme.tint} />
-          <Text className="text-sm font-bold text-theme-text">{t('survey.thanks')}</Text>
+          <Ionicons name="heart" size={18} color={theme.tint} />
+          <Text className="text-base font-bold text-theme-text">{t('survey.thanks')}</Text>
         </View>
       </Card>
     );
@@ -129,10 +120,10 @@ export function HomeSurveyCard() {
   if (current === 'source_v1') {
     return (
       <Card>
-        <View className="flex-row items-start gap-3 mb-3">
+        <View className="flex-row items-start gap-3 mb-4">
           <View className="flex-1">
-            <Text className="text-sm font-extrabold text-theme-text">{t('survey.sourceTitle')}</Text>
-            <Text className="text-xs text-theme-muted mt-1 leading-relaxed">{t('survey.sourceBody')}</Text>
+            <Text className="text-lg font-extrabold text-theme-text">{t('survey.sourceTitle')}</Text>
+            <Text className="text-sm text-theme-muted mt-1">{t('survey.sourceBody')}</Text>
           </View>
           {closeButton('source_v1')}
         </View>
@@ -140,6 +131,7 @@ export function HomeSurveyCard() {
           {HEARD_FROM.map((id) => (
             <OptionChip
               key={id}
+              large
               label={t(`survey.options.heard_from.${id}`)}
               selected={heardFrom === id}
               disabled={sending && heardFrom !== id}
@@ -157,7 +149,13 @@ export function HomeSurveyCard() {
               returnKeyType="send"
               onSubmitEditing={() => otherText.trim() && sendOther()}
             />
-            <Button label={t('survey.send')} size="sm" onPress={sendOther} isLoading={sending} disabled={!otherText.trim()} />
+            <TodayActionButton
+              label={t('survey.send')}
+              icon="paper-plane-outline"
+              onPress={sendOther}
+              loading={sending}
+              disabled={!otherText.trim()}
+            />
           </View>
         ) : null}
         {errorLine}
@@ -170,20 +168,24 @@ export function HomeSurveyCard() {
       <>
         <Card>
           <View className="flex-row items-start gap-3">
-            <View className="w-9 h-9 rounded-xl items-center justify-center bg-theme-accent-soft">
-              <Ionicons name="chatbubbles-outline" size={18} color={theme.tint} />
+            <View className="w-10 h-10 rounded-control items-center justify-center bg-theme-accent-soft">
+              <Ionicons name="chatbubbles-outline" size={20} color={theme.tint} />
             </View>
             <View className="flex-1">
-              <Text className="text-sm font-extrabold text-theme-text">
+              <Text className="text-lg font-extrabold text-theme-text">
                 {thanks ? t('survey.thanksNext') : t('survey.feedbackTitle')}
               </Text>
-              <Text className="text-xs text-theme-muted mt-1 leading-relaxed">{t('survey.feedbackBody')}</Text>
+              <Text className="text-sm text-theme-muted mt-1">{t('survey.feedbackBody')}</Text>
             </View>
             {closeButton('feedback_v1')}
           </View>
-          <View className="mt-3">
-            <Button label={t('survey.feedbackCta')} size="sm" onPress={() => setSheetOpen(true)} disabled={sending} />
-          </View>
+          <TodayActionButton
+            label={t('survey.feedbackCta')}
+            icon="chatbubbles-outline"
+            onPress={() => setSheetOpen(true)}
+            disabled={sending}
+            className="mt-4"
+          />
           {errorLine}
         </Card>
         <SurveySheet

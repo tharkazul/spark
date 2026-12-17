@@ -1,0 +1,88 @@
+import { Ionicons } from '@expo/vector-icons';
+import React from 'react';
+import { ActivityIndicator, Pressable, Text, TouchableOpacity } from 'react-native';
+
+import { BrandColors, SemanticColors } from '@/constants/theme';
+import { useColorScheme } from '@/hooks/use-color-scheme';
+import { useTheme } from '@/hooks/use-theme';
+
+interface TodayActionButtonProps {
+  label: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  onPress: () => void;
+  loading?: boolean;
+  disabled?: boolean;
+  /** Green and quiet: the action already happened ("On device"). */
+  done?: boolean;
+  /** On the always-dark Next up card: the dark-theme blue in both themes. */
+  onMedia?: boolean;
+  className?: string;
+}
+
+/**
+ * The Today screen's one big button, from the redesign: 52 pt, 14 pt corners, icon and
+ * bold label. The Next up card and the setup and survey cards all use this one, so a
+ * new athlete never sees two blues or two shapes stacked on one screen. Blue is the
+ * theme's: ultramarine in dark mode and on the dark Next up card, deep sky in light.
+ */
+export function TodayActionButton({
+  label,
+  icon,
+  onPress,
+  loading = false,
+  disabled = false,
+  done = false,
+  onMedia = false,
+  className = '',
+}: TodayActionButtonProps) {
+  const theme = useTheme();
+  const scheme = useColorScheme();
+  const dark = onMedia || scheme === 'dark';
+  const fill = dark ? BrandColors.accentDark : BrandColors.accentStrong;
+  const doneText = onMedia ? '#FFFFFF' : theme.text;
+
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      disabled={disabled || loading || done}
+      activeOpacity={0.85}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: disabled || loading || done, busy: loading }}
+      accessibilityLabel={label}
+      className={`h-[52px] flex-row items-center justify-center gap-2.5 px-4 rounded-control ${className}`}
+      style={
+        done
+          ? { backgroundColor: 'rgba(47, 182, 115, 0.18)', borderWidth: 1, borderColor: 'rgba(47, 182, 115, 0.45)' }
+          : { backgroundColor: fill, opacity: disabled && !loading ? 0.5 : 1 }
+      }
+    >
+      {loading ? (
+        <ActivityIndicator size="small" color="#FFFFFF" />
+      ) : (
+        <>
+          <Ionicons name={icon} size={20} color={done ? SemanticColors.success.main : '#FFFFFF'} />
+          <Text className="text-base font-extrabold" style={{ color: done ? doneText : '#FFFFFF' }} numberOfLines={1}>
+            {label}
+          </Text>
+        </>
+      )}
+    </TouchableOpacity>
+  );
+}
+
+/** The × that closes an optional card on the Today screen for good. */
+export function TodayCloseButton({ onPress, label, disabled }: { onPress: () => void; label: string; disabled?: boolean }) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      hitSlop={8}
+      disabled={disabled}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      className="w-8 h-8 items-center justify-center rounded-full bg-theme-inset"
+    >
+      <Ionicons name="close" size={16} color={theme.textSecondary} />
+    </Pressable>
+  );
+}

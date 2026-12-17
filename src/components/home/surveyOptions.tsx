@@ -27,10 +27,12 @@ interface OptionChipProps {
   selected: boolean;
   disabled?: boolean;
   onPress: () => void;
+  /** Bigger type and padding, for the Today screen's survey card. */
+  large?: boolean;
 }
 
 /** A tappable answer. Selected answers wear the accent, like the sport chips elsewhere. */
-export function OptionChip({ label, selected, disabled, onPress }: OptionChipProps) {
+export function OptionChip({ label, selected, disabled, onPress, large = false }: OptionChipProps) {
   return (
     <ScalePressable
       onPress={onPress}
@@ -39,11 +41,15 @@ export function OptionChip({ label, selected, disabled, onPress }: OptionChipPro
       haptic="selection"
       accessibilityRole="button"
       accessibilityState={{ selected, disabled }}
-      className={`px-3 py-2 rounded-xl border ${
+      className={`${large ? 'px-3.5 py-2.5' : 'px-3 py-2'} rounded-xl border ${
         selected ? 'bg-theme-accent-soft border-theme-accent-border' : 'bg-theme-bg border-theme-border'
       }`}
     >
-      <Text className={`text-xs ${selected ? 'font-bold text-theme-accent-text' : 'font-semibold text-theme-text'}`}>{label}</Text>
+      <Text
+        className={`${large ? 'text-sm' : 'text-xs'} ${selected ? 'font-bold text-theme-accent-text' : 'font-semibold text-theme-text'}`}
+      >
+        {label}
+      </Text>
     </ScalePressable>
   );
 }

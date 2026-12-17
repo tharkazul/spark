@@ -33,7 +33,6 @@ import { useSeason } from '../../context/SeasonStore';
 import { TrainingMethodBanner } from '../../components/training/TrainingMethodBanner';
 import { normalizeSportType } from '../../utils/disciplineConfig';
 import { getVisibleDayActivities, matchDayActivities } from '../../utils/dayActuals';
-import { calculateActivityStreak } from '../../utils/gamification';
 import { useTabBarInset } from '../../hooks/useTabBarInset';
 import { useReviewPrompt } from '../../hooks/useReviewPrompt';
 import { garminTakesWorkouts, useConnectedDevices } from '../../hooks/useConnectedDevices';
@@ -57,12 +56,14 @@ import { HomeAskCoachCard } from '../../components/home/HomeAskCoachCard';
 // The "Ask your coach" card on Today. Hidden since 23 Nov 2026 (testers found Home cluttered);
 // set to true to bring it back. Its code is untouched in components/home/HomeAskCoachCard.tsx.
 const SHOW_HOME_ASK_COACH = false;
-import { HomeRecoveryCard } from '../../components/home/HomeRecoveryCard';
-import { HomeTodayCard } from '../../components/home/HomeTodayCard';
 import { HomeStravaCard } from '../../components/home/HomeStravaCard';
 import { HomeSurveyCard } from '../../components/home/HomeSurveyCard';
 import { HomeWeek1SetupCard } from '../../components/home/HomeWeek1SetupCard';
-import { HomeWeekHero } from '../../components/home/HomeWeekHero';
+import { TodayHeroCard } from '../../components/home/today/TodayHeroCard';
+import { TodayRecoverySection } from '../../components/home/today/TodayRecoverySection';
+import { TodayUpcomingRows } from '../../components/home/today/TodayUpcomingRows';
+import { TodayWeekStrip } from '../../components/home/today/TodayWeekStrip';
+import { getLocaleTag } from '../../locales/i18n';
 import { getWeek1WorkoutDoneKey, WEEK1_SETUP_EVENT } from '../../utils/week1Setup';
 import { weatherService, DayWeather, WeatherAttribution as WeatherAttributionInfo } from '../../services/weatherService';
 import { WeatherAttribution } from '../../components/ui/WeatherAttribution';
@@ -533,7 +534,6 @@ export default function PlanningHomeScreen() {
   const homeMonday = getMonday(now);
   const homeAgenda = [...buildAgenda(homeMonday), ...buildAgenda(shiftWeeks(homeMonday, 1))];
   const homeWeek = homeAgenda.slice(0, 7);
-  const streak = calculateActivityStreak(activities, plan);
   const todayAgenda = homeAgenda.find((d) => d.isToday);
   const tomorrowDate = new Date(todayMidnight);
   tomorrowDate.setDate(tomorrowDate.getDate() + 1);
@@ -543,8 +543,10 @@ export default function PlanningHomeScreen() {
     .filter((d) => !d.isPast)
     .flatMap((d) => d.workouts);
 
-  const hour = now.getHours();
-  const greetingKey = hour < 12 ? 'home.greetingMorning' : hour < 18 ? 'home.greetingAfternoon' : 'home.greetingEvening';
+  // "Thursday 17 Dec" under the title, with today's weather when there is a forecast.
+  const longDate = now.toLocaleDateString(getLocaleTag(language), { weekday: 'long', day: 'numeric', month: 'short' });
+  const headerDate = longDate.charAt(0).toUpperCase() + longDate.slice(1);
+  const todayWeather = weatherForecast[todayYYYYMMDD];
 
   // Week summary calculations
   const allActiveWorkouts = weeklyAgenda.flatMap((d) =>
@@ -745,14 +747,15 @@ export default function PlanningHomeScreen() {
     }
   };
 
-  const handleSendSingleWorkout = async (workout: WorkoutItem): Promise<boolean> => {
-    if (isSyncing || syncingWorkoutId) return false;
-    setSyncingWorkoutId(workout.id);
+  /** Sends one session: a single workout, or both legs of a brick in one go. */
+  const handleSendWorkouts = async (workouts: WorkoutItem[]): Promise<boolean> => {
+    if (workouts.length === 0 || isSyncing || syncingWorkoutId) return false;
+    setSyncingWorkoutId(workouts[0].id);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     try {
-      const result = await syncWorkouts([workout]);
+      const result = await syncWorkouts(workouts);
       if (result.success) {
-        setSyncedWorkoutIds((prev) => ({ ...prev, [workout.id]: true }));
+        setSyncedWorkoutIds((prev) => ({ ...prev, ...Object.fromEntries(workouts.map((w) => [w.id, true])) }));
         markFirstWorkoutSent();
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         track('workout_sent_to_device', { target: user?.garmin_connected ? 'garmin' : user?.suunto_connected ? 'suunto' : 'apple_watch' });
@@ -769,6 +772,8 @@ export default function PlanningHomeScreen() {
       setSyncingWorkoutId(null);
     }
   };
+
+  const handleSendSingleWorkout = (workout: WorkoutItem) => handleSendWorkouts([workout]);
 
   const handleSendToTrainerDay = async (workout: WorkoutItem) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -829,19 +834,24 @@ export default function PlanningHomeScreen() {
     <View className="flex-1 bg-theme-bg" style={{ paddingTop: insets.top }}>
       {/* HEADER: title + Today/Week tabs (same switcher as Progress) */}
       <View className="bg-theme-bg px-4 pt-2 pb-2 z-20">
-        {pageIndex === 0 ? (
-          <ScreenHeaderTitleRow unreadCount={unreadCount} onCoachPress={() => router.push('/(tabs)/coach')}>
-            <Text className="text-2xl font-extrabold text-theme-text tracking-tight" numberOfLines={1}>
-              {t(greetingKey, { name: user?.username || '' })}
+        {/* Same two lines on both pages, so the header keeps its height while swiping */}
+        <ScreenHeaderTitleRow unreadCount={unreadCount} onCoachPress={() => router.push('/(tabs)/coach')}>
+          <Text className="text-3xl font-extrabold text-theme-text tracking-tight" numberOfLines={1}>
+            {pageIndex === 0 ? t('home.segmentToday') : t('tabs.planning', 'Planning')}
+          </Text>
+          <View className="flex-row items-center gap-1.5 mt-0.5">
+            <Text className="text-base font-bold text-theme-muted" numberOfLines={1}>
+              {headerDate}
             </Text>
-          </ScreenHeaderTitleRow>
-        ) : (
-          <ScreenHeaderTitleRow
-            title={t('tabs.planning', 'Planning')}
-            unreadCount={unreadCount}
-            onCoachPress={() => router.push('/(tabs)/coach')}
-          />
-        )}
+            {todayWeather?.tempMax ? (
+              <>
+                <Text className="text-base font-bold text-theme-muted">·</Text>
+                <Ionicons name={(todayWeather.icon as any) || 'partly-sunny-outline'} size={15} color={theme.textSecondary} />
+                <Text className="text-base font-bold text-theme-muted">{todayWeather.tempMax}</Text>
+              </>
+            ) : null}
+          </View>
+        </ScreenHeaderTitleRow>
 
         <PagerTabs
           tabs={[
@@ -882,7 +892,7 @@ export default function PlanningHomeScreen() {
               paddingHorizontal: 16,
               paddingTop: 8,
               paddingBottom: tabBarInset,
-              gap: 12,
+              gap: 16,
             }}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
@@ -899,14 +909,7 @@ export default function PlanningHomeScreen() {
               />
             }
           >
-            <HomeWeekHero
-              week={homeWeek}
-              streak={streak}
-              season={seasonData?.season || null}
-              bodyGoal={seasonData?.bodyStatus || null}
-              onPressDay={(idx) => openDayInWeek(idx)}
-              onPressGoal={() => router.navigate('/(tabs)/physique')}
-            />
+            <TodayWeekStrip week={homeWeek} onPressDay={(idx) => openDayInWeek(idx)} />
 
             <HomeWeek1SetupCard
               hasAnyDevices={hasAnyDevices}
@@ -922,19 +925,20 @@ export default function PlanningHomeScreen() {
             {planLoading && plan.length === 0 ? (
               <TodaysPlanSkeleton />
             ) : (
-              <HomeTodayCard
+              <TodayHeroCard
                 today={todayAgenda}
-                tomorrow={tomorrowAgenda}
-                weatherTemp={weatherForecast[todayYYYYMMDD]?.tempMax}
-                weatherIcon={weatherForecast[todayYYYYMMDD]?.icon}
                 hasAnyDevices={hasAnyDevices}
                 syncingWorkoutId={syncingWorkoutId}
                 syncedWorkoutIds={syncedWorkoutIds}
-                onSelectWorkout={(workout) => handleSelectWorkoutForEdit(workout, undefined, 'today_card')}
+                onSelectWorkout={(workout) => {
+                  // The week-1 card points here for its "first workout" step, so opening it counts.
+                  markFirstWorkoutSent();
+                  handleSelectWorkoutForEdit(workout, undefined, 'today_card');
+                }}
                 onSelectActivity={(act) => router.push({ pathname: '/activity/[id]', params: { id: String(act.id) } })}
-                onSendToDevice={handleSendSingleWorkout}
+                onSendToDevice={handleSendWorkouts}
                 onAdapt={openAdapt}
-                onOpenTomorrow={handleOpenTomorrow}
+                onOpenDay={() => openDayInWeek((now.getDay() + 6) % 7)}
               />
             )}
 
@@ -945,13 +949,22 @@ export default function PlanningHomeScreen() {
               <HomeAskCoachCard draft={askDraft} onChangeDraft={setAskDraft} inputRef={askInputRef} />
             ) : null}
 
-            <HomeRecoveryCard
+            <TodayRecoverySection
               onAskAdjust={handleAskAdjust}
               onAskCoach={(question) => {
                 sendMessage(question);
                 router.push('/coach');
               }}
+              onOpenReadiness={() => router.navigate('/(tabs)/physique')}
               isRestDay={!todayAgenda?.workouts.some((w) => String(w.type).toUpperCase() !== 'REST')}
+            />
+
+            <TodayUpcomingRows
+              tomorrow={tomorrowAgenda}
+              season={seasonData?.season || null}
+              bodyGoal={seasonData?.bodyStatus || null}
+              onOpenTomorrow={handleOpenTomorrow}
+              onOpenGoal={() => router.navigate('/(tabs)/physique')}
             />
 
             <HomeStravaCard activityCount={activities.length} />

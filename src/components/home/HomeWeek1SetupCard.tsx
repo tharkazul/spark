@@ -3,9 +3,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AppState, DeviceEventEmitter, Pressable, Text, View } from 'react-native';
+import { AppState, DeviceEventEmitter, Text, View } from 'react-native';
 import Animated, { LinearTransition, useReducedMotion } from 'react-native-reanimated';
 
+import { SemanticColors } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useLanguage } from '../../context/LanguageContext';
 import { useUser } from '../../context/UserStore';
@@ -23,8 +24,8 @@ import {
 } from '../../utils/week1Setup';
 import { WeeklyAvailabilityCard } from '../profile/WeeklyAvailabilityCard';
 import { BottomSheetModal } from '../ui/BottomSheetModal';
-import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
+import { TodayActionButton, TodayCloseButton } from './today/TodayControls';
 
 export interface HomeWeek1SetupCardProps {
   hasAnyDevices: boolean;
@@ -180,6 +181,9 @@ export function HomeWeek1SetupCard({
   };
 
   const canSendToWatch = Boolean(hasAnyDevices && firstWorkout);
+  // The first workout is today's: the Next up card right below already has its button
+  // (send or open), so this step points there rather than showing a second one.
+  const workoutIsToday = Boolean(firstWorkout && todayWorkouts.some((w) => w.id === firstWorkout.id));
 
   const stepsMeta: {
     id: Week1SetupStepId;
@@ -191,6 +195,8 @@ export function HomeWeek1SetupCard({
     ctaLabel: string;
     onPress: () => void;
     loading?: boolean;
+    /** Instead of the button: a line pointing at the card that has it. */
+    pointer?: string;
   }[] = [
     {
       id: 'connect',
@@ -238,6 +244,7 @@ export function HomeWeek1SetupCard({
         : t('home.setupStep3CtaOpen', 'Open first workout'),
       onPress: handleWorkoutPress,
       loading: canSendToWatch && isSyncingDevice,
+      pointer: workoutIsToday ? t('home.setupStep3Below') : undefined,
     },
   ];
 
@@ -247,20 +254,17 @@ export function HomeWeek1SetupCard({
         layout={reducedMotion ? undefined : LinearTransition.springify().damping(22).stiffness(240)}
       >
         <Card className="p-4">
-          {/* Header Row */}
-          <View className="flex-row items-center justify-between mb-3">
-            <View className="flex-row items-center gap-2 flex-1 mr-2">
-              <View className="w-7 h-7 rounded-full bg-theme-accent/15 items-center justify-center">
-                <Ionicons name="sparkles-outline" size={14} color={theme.tint} />
+          {/* Header: same type scale and × as the other cards on Today */}
+          <View className="flex-row items-center justify-between mb-4">
+            <View className="flex-row items-center gap-2.5 flex-1 mr-2">
+              <View className="w-8 h-8 rounded-full bg-theme-accent/15 items-center justify-center">
+                <Ionicons name="sparkles-outline" size={16} color={theme.tint} />
               </View>
-              <Text className="text-sm font-extrabold text-theme-text" numberOfLines={1}>
+              <Text className="text-lg font-extrabold text-theme-text flex-shrink" numberOfLines={1}>
                 {t('home.setupTitle', 'Week 1 setup')}
               </Text>
-              <View className="px-2 py-0.5 rounded-full bg-theme-inset">
-                <Text
-                  className="text-[11px] font-bold text-theme-muted font-rajdhani"
-                  style={{ fontVariant: ['tabular-nums'] }}
-                >
+              <View className="px-2.5 py-1 rounded-full bg-theme-inset">
+                <Text className="text-xs font-bold text-theme-muted" style={{ fontVariant: ['tabular-nums'] }}>
                   {t('home.setupProgress', '{done} of {total}', {
                     done: setupState.completedCount,
                     total: setupState.totalCount,
@@ -268,34 +272,22 @@ export function HomeWeek1SetupCard({
                 </Text>
               </View>
             </View>
-
-            <Pressable
-              hitSlop={10}
-              onPress={handleDismiss}
-              accessibilityRole="button"
-              accessibilityLabel={t('common.close', 'Close')}
-              className="w-7 h-7 items-center justify-center rounded-full bg-theme-bg border border-theme-border"
-            >
-              <Ionicons name="close" size={14} color={theme.textSecondary} />
-            </Pressable>
+            <TodayCloseButton onPress={handleDismiss} label={t('common.close', 'Close')} />
           </View>
 
-          {/* Staged Checklist (Hick's Law: only 1 active expanded step + CTA at a time) */}
-          <View className="gap-y-2">
+          {/* Staged checklist: only the active step is open, with the one action. Its text is
+              indented by the number badge plus the gap (w-7 + gap-3 = ml-10). */}
+          <View className="gap-y-3">
             {stepsMeta.map((step) => {
               const isActive = setupState.activeStep === step.id;
 
               if (step.done) {
                 return (
-                  <View
-                    key={step.id}
-                    className="flex-row items-center gap-2.5 py-1 px-1"
-                  >
-                    <Ionicons name="checkmark-circle" size={18} color="#10B981" />
-                    <Text
-                      className="text-xs font-semibold text-theme-muted line-through flex-1"
-                      numberOfLines={1}
-                    >
+                  <View key={step.id} className="flex-row items-center gap-3">
+                    <View className="w-7 items-center">
+                      <Ionicons name="checkmark-circle" size={22} color={SemanticColors.success.main} />
+                    </View>
+                    <Text className="text-base font-semibold text-theme-muted line-through flex-1" numberOfLines={1}>
                       {step.title}
                     </Text>
                   </View>
@@ -304,50 +296,43 @@ export function HomeWeek1SetupCard({
 
               if (isActive) {
                 return (
-                  <View
-                    key={step.id}
-                    className="bg-theme-inset rounded-tile p-3 border border-theme-accent/30"
-                  >
-                    <View className="flex-row items-center gap-2.5">
-                      <View className="w-6 h-6 rounded-full bg-theme-accent-strong items-center justify-center">
-                        <Text className="text-xs font-extrabold text-white font-rajdhani">
-                          {step.number}
-                        </Text>
+                  <View key={step.id}>
+                    <View className="flex-row items-center gap-3">
+                      <View className="w-7 h-7 rounded-full bg-theme-accent-strong items-center justify-center">
+                        <Text className="text-sm font-extrabold text-white">{step.number}</Text>
                       </View>
-                      <Text className="text-sm font-bold text-theme-text flex-1">
-                        {step.title}
-                      </Text>
+                      <Text className="text-base font-extrabold text-theme-text flex-1">{step.title}</Text>
                     </View>
-
-                    <Text className="text-xs text-theme-muted mt-1.5 leading-relaxed">
+                    <Text className="text-sm text-theme-muted mt-1 ml-10">
                       {step.body}
                     </Text>
-
-                    <Button
-                      size="md"
-                      variant="primary"
-                      label={step.ctaLabel}
-                      isLoading={step.loading}
-                      leftIcon={<Ionicons name={step.icon} size={16} color="#FFFFFF" />}
-                      onPress={step.onPress}
-                      className="mt-3"
-                    />
+                    {step.pointer ? (
+                      <View className="flex-row items-center gap-1.5 mt-2 ml-10">
+                        <Ionicons name="arrow-down" size={15} color={theme.tint} />
+                        <Text className="text-sm font-bold flex-1" style={{ color: theme.tint }}>
+                          {step.pointer}
+                        </Text>
+                      </View>
+                    ) : (
+                      <TodayActionButton
+                        label={step.ctaLabel}
+                        icon={step.icon}
+                        loading={step.loading}
+                        onPress={step.onPress}
+                        className="mt-3"
+                      />
+                    )}
                   </View>
                 );
               }
 
-              // Upcoming / queued step: compact, calm, no competing CTA
+              // A step still to come: quiet, no competing action
               return (
-                <View
-                  key={step.id}
-                  className="flex-row items-center gap-2.5 py-1 px-1 opacity-60"
-                >
-                  <View className="w-5 h-5 rounded-full border border-theme-border items-center justify-center">
-                    <Text className="text-[11px] font-bold text-theme-muted font-rajdhani">
-                      {step.number}
-                    </Text>
+                <View key={step.id} className="flex-row items-center gap-3 opacity-60">
+                  <View className="w-7 h-7 rounded-full border border-theme-border items-center justify-center">
+                    <Text className="text-sm font-bold text-theme-muted">{step.number}</Text>
                   </View>
-                  <Text className="text-xs font-semibold text-theme-muted flex-1" numberOfLines={1}>
+                  <Text className="text-base font-semibold text-theme-muted flex-1" numberOfLines={1}>
                     {step.title}
                   </Text>
                 </View>

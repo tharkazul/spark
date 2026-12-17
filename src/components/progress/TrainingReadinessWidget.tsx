@@ -6,7 +6,8 @@ import { useHealth } from '../../context/HealthStore';
 import { useActivities } from '../../context/ActivityStore';
 import { useLanguage } from '../../context/LanguageContext';
 import { ActiveNiggle } from './AnatomicalBodyMap';
-import { AppleHealthDailyBiometrics, assessHrv } from '../../services/appleHealthService';
+import { AppleHealthDailyBiometrics } from '../../services/appleHealthService';
+import { computeReadinessScore, readinessBand } from '../../utils/readinessScore';
 import { GarminAttribution, garminHealthLabel } from '../ui/GarminAttribution';
 
 interface TrainingReadinessWidgetProps {
@@ -21,57 +22,8 @@ export const TrainingReadinessWidget: React.FC<TrainingReadinessWidgetProps> = (
   const { activities } = useActivities();
   const niggles = storeNiggles as ActiveNiggle[];
 
-  // Compute readiness score (0 - 100)
-  // 1. Base readiness
-  let score = 85;
-
-  // 2. Physiological Biometrics Contribution (if available)
-  if (biometrics) {
-    // Sleep: Target 8 hours (480 mins)
-    if (biometrics.sleep_minutes && biometrics.sleep_minutes > 0) {
-      const sleepHours = biometrics.sleep_minutes / 60;
-      if (sleepHours >= 8) {
-        score += 8;
-      } else if (sleepHours >= 7) {
-        score += 4;
-      } else if (sleepHours < 5.5) {
-        score -= 18;
-      } else if (sleepHours < 6.5) {
-        score -= 8;
-      }
-    }
-
-    // HRV: Apple's fixed SDNN cut-offs, or Garmin's change against the athlete's own nights
-    score += assessHrv(biometrics, recentBiometrics)?.readinessPoints ?? 0;
-
-    // Resting HR:
-    if (biometrics.resting_hr && biometrics.resting_hr > 0) {
-      if (biometrics.resting_hr < 52) {
-        score += 4;
-      } else if (biometrics.resting_hr > 75) {
-        score -= 10;
-      }
-    }
-  }
-
-  // 3. Active Injury/Soreness deduction
-  const nigglePenalty = niggles.reduce((acc, curr) => acc + Number(curr.severity) * 12, 0);
-  score -= nigglePenalty;
-
-  // 4. Workload Fatigue deduction (last 7 days)
-  const now = new Date();
-  const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-  const recentActs = activities.filter(
-    (act) => new Date(act.start_date || Date.now()) >= sevenDaysAgo
-  );
-  if (recentActs.length >= 5) {
-    score -= 12;
-  } else if (recentActs.length >= 3) {
-    score -= 6;
-  }
-
-  // Clamp score between 10 and 100
-  score = Math.max(10, Math.min(100, Math.round(score)));
+  // Readiness score (10 - 100), shared with the Today screen's Recovery ring.
+  const score = computeReadinessScore({ biometrics, recentBiometrics, niggles, activities });
 
   /**
    * The four readiness bands, as a monotonic ramp.
@@ -86,17 +38,20 @@ export const TrainingReadinessWidget: React.FC<TrainingReadinessWidgetProps> = (
    * Moderate also used to be BrandColors.primary. The brand orange means
    * "active / yours / now" everywhere else in the app, so spending it on a
    * middling health state weakens it in both places. It's amber now.
+   *
+   * The thresholds and colours live in utils/readinessScore (READINESS_BANDS),
+   * shared with the Today screen's Recovery ring.
    */
-  const READINESS_BANDS = [
-    { min: 80, status: t('progress.readinessPrime', 'Prime'), color: '#059669', advice: t('progress.peakState', 'Peak state! Ideal for PR attempts') },
-    { min: 60, status: t('progress.readinessHigh', 'High'), color: '#10B981', advice: t('progress.goodReadiness', 'Good readiness for structured workout efforts') },
-    { min: 35, status: t('progress.readinessModerate', 'Moderate'), color: '#F5A623', advice: t('progress.moderateRecovery', 'Steady Zone 2 aerobic maintenance recommended') },
-    { min: -Infinity, status: t('progress.readinessLow', 'Low'), color: '#F87171', advice: t('progress.timeToSlowDown', 'Time to slow down') },
-  ] as const;
+  const BAND_TEXT = {
+    prime: { status: t('progress.readinessPrime', 'Prime'), advice: t('progress.peakState', 'Peak state! Ideal for PR attempts') },
+    high: { status: t('progress.readinessHigh', 'High'), advice: t('progress.goodReadiness', 'Good readiness for structured workout efforts') },
+    moderate: { status: t('progress.readinessModerate', 'Moderate'), advice: t('progress.moderateRecovery', 'Steady Zone 2 aerobic maintenance recommended') },
+    low: { status: t('progress.readinessLow', 'Low'), advice: t('progress.timeToSlowDown', 'Time to slow down') },
+  } as const;
 
-  const band = READINESS_BANDS.find((b) => score >= b.min) ?? READINESS_BANDS[READINESS_BANDS.length - 1];
-  const statusText = band.status;
-  const adviceText = band.advice;
+  const band = readinessBand(score);
+  const statusText = BAND_TEXT[band.key].status;
+  const adviceText = BAND_TEXT[band.key].advice;
   const activeColor = band.color;
 
   // SVG Semi-circle gauge geometry
