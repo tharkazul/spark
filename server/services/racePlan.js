@@ -172,6 +172,24 @@ async function claimMoment(userId, raceDate, kind) {
 }
 
 /**
+ * Whether the athlete was already asked how this race went: by the race-day review, by the
+ * morning message or by the debrief below. They used to get both a morning message and the
+ * debrief (ROO-29); now whichever comes first claims the "debrief" moment.
+ */
+async function debriefAlreadyAsked(userId, raceDate) {
+  const moment = await dbGet(`SELECT 1 AS ok FROM race_moments WHERE user_id = ? AND race_date = ? AND kind = 'debrief'`, [userId, raceDate]);
+  if (moment) return true;
+  const reviewed = await dbGet(`SELECT 1 AS ok FROM chat_history WHERE user_id = ? AND role = 'coach' AND payload_json = ?`, [
+    userId,
+    require("./raceReview").raceReviewMarker(raceDate),
+  ]);
+  return Boolean(reviewed);
+}
+
+/** The morning message asked about the race: the debrief below is then skipped. */
+const markDebriefAsked = (userId, raceDate) => claimMoment(userId, raceDate, "debrief");
+
+/**
  * Daily: offers the race plan in the first taper week, and asks for a debrief the
  * day after a race. Static, translated messages, so no AI consent is needed.
  */
@@ -224,4 +242,4 @@ async function runDailyRaceMomentsJob() {
   }
 }
 
-module.exports = { getRacePlan, createRacePlan, runDailyRaceMomentsJob };
+module.exports = { getRacePlan, createRacePlan, runDailyRaceMomentsJob, debriefAlreadyAsked, markDebriefAsked };

@@ -3682,6 +3682,11 @@ async function writeMorningMessageForUser(userId, { force = false } = {}) {
   nowAMS.setDate(nowAMS.getDate() - 1);
   const yesterdayStr = `${nowAMS.getFullYear()}-${String(nowAMS.getMonth() + 1).padStart(2, '0')}-${String(nowAMS.getDate()).padStart(2, '0')}`;
   const raceYesterday = milestones.find((m) => m.date === yesterdayStr && (m.goal_type || 'race') === 'race');
+  // One "how did the race go?" per race: the race-day review or the 09:00 debrief may have
+  // asked already (ROO-29).
+  const raceDebriefAsked = raceYesterday
+    ? await require("./racePlan").debriefAlreadyAsked(userId, yesterdayStr).catch(() => false)
+    : false;
 
   const upcomingRace = milestones.find((m) => m.date > todayStr && (m.goal_type || 'race') === 'race');
   let daysUntilRace = null;
@@ -3878,6 +3883,8 @@ async function writeMorningMessageForUser(userId, { force = false } = {}) {
 
   if (raceToday) {
     prompt += `🚨 CRITICAL - TODAY IS RACE DAY: "${raceToday.name}"! This is the big target event the athlete has trained for over months! Write an inspiring, electrifying, confident race-day coach message. Wish them good luck, tell them to trust their training, stick to their hydration and pacing strategy, and leave everything on the course! `;
+  } else if (raceYesterday && raceDebriefAsked) {
+    prompt += `🏁 YESTERDAY WAS RACE DAY: "${raceYesterday.name}". You already asked how the race went, so do not ask again: if they answered in the chat, build on what they said. Congratulate them briefly, ask how their body feels, and remind them that today is about recovery, good food and celebrating what they achieved. `;
   } else if (raceYesterday) {
     prompt += `🏁 CRITICAL - YESTERDAY WAS RACE DAY: "${raceYesterday.name}"! Greet them warmly and congratulate them on conquering race day. Ask how the race went, how their body feels, and remind them that today is 100% about recovery, good food, and celebrating what they achieved! `;
   } else if (upcomingRace && daysUntilRace !== null && daysUntilRace <= 3) {
@@ -3936,6 +3943,11 @@ async function writeMorningMessageForUser(userId, { force = false } = {}) {
       }
     );
   });
+
+  // This message asked how the race went, so the 09:00 debrief stays quiet.
+  if (raceYesterday && !raceDebriefAsked) {
+    await require("./racePlan").markDebriefAsked(user.id, yesterdayStr).catch(() => {});
+  }
 
   return { success: true, message: aiReply };
 }

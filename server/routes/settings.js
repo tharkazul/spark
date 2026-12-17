@@ -522,8 +522,7 @@ router.post("/api/user/settings/coach", authenticateToken, (req, res) => {
                 `INSERT INTO milestones (user_id, name, date, target_ctl, is_main, goal_type, target_mode, target_value, target_weight, target_vo2max, event_type) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)`,
                 [req.user.id, finalName, finalDate, finalCtl, finalGoalType, finalMode, finalValue, finalWeight, finalVo2, resolvedEventType],
                 () => {
-                  seasonPlan.ensureSeasonFresh(req.user.id).catch(() => {});
-                  require("../services/athleteFacts").syncGoalMilestones(req.user.id).catch(() => {});
+                  require("../services/goals").afterGoalsChanged(req.user.id);
                   resolve();
                 },
               );

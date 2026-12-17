@@ -1034,7 +1034,7 @@ Current activity streak: ${gamification.streak} days. Bonus rooka points earned:
 
                                       // Fallback: if no fenced code block was found, check if a raw JSON object exists in the reply
                                       if (jsonMatches.length === 0) {
-                                        const rawJsonMatch = aiReply.match(/\{\s*"type"\s*:\s*"(?:log_diet|log_nutrition|log_activity|log_weight|log_cycle|log_niggle|resolve_niggle|metrics|memory|life_event|travel|log_constraint|end_constraint|cancel_constraint|set_method|generate_image)"[\s\S]*?\}/);
+                                        const rawJsonMatch = aiReply.match(/\{\s*"type"\s*:\s*"(?:log_diet|log_nutrition|log_activity|log_weight|log_cycle|log_niggle|resolve_niggle|metrics|memory|life_event|travel|log_constraint|end_constraint|cancel_constraint|set_method|generate_image|move_goal)"[\s\S]*?\}/);
                                         if (rawJsonMatch) {
                                           jsonMatches.push([rawJsonMatch[0], rawJsonMatch[0]]);
                                         }
@@ -1043,6 +1043,10 @@ Current activity streak: ${gamification.streak} days. Bonus rooka points earned:
                                       // Constraints first, so workouts in the same reply are checked
                                       // against the rules the coach just recorded.
                                       let constraintsChanged = false;
+                                      // A race goal moved to a new date (move_goal): the season and goal
+                                      // facts follow once this transaction is committed.
+                                      let goalsMoved = false;
+                                      let goalMoveFailed = false;
                                       // Garmin athletes: the coach's own fact writes wait for the
                                       // memory pass, which then reads only the athlete's words.
                                       let memoryDeferred = false;
@@ -1630,6 +1634,26 @@ Current activity streak: ${gamification.streak} days. Bonus rooka points earned:
                                             }
                                           } else if (
                                             parsedData &&
+                                            parsedData.type === "move_goal" &&
+                                            parsedData.data
+                                          ) {
+                                            // The coach moved a race: move the goal itself, or the coach and the
+                                            // day-after messages keep believing the old date (ROO-29).
+                                            try {
+                                              const result = await require("../services/goals").moveRaceGoal(req.user.id, parsedData.data);
+                                              console.log(`[Goals] move_goal for user ${req.user.id}: ${result.action}${result.reason ? ` (${result.reason})` : result.to ? ` ${result.name} ${result.from} -> ${result.to}` : ""}`);
+                                              if (result.action === "moved") {
+                                                goalsMoved = true;
+                                                planUpdated = true;
+                                              } else if (result.action === "ignored") {
+                                                goalMoveFailed = true;
+                                              }
+                                            } catch (goalErr) {
+                                              console.error("Failed to move race goal from chat:", goalErr);
+                                              goalMoveFailed = true;
+                                            }
+                                          } else if (
+                                            parsedData &&
                                             parsedData.type === "generate_image" &&
                                             parsedData.data
                                           ) {
@@ -1655,7 +1679,7 @@ Current activity streak: ${gamification.streak} days. Bonus rooka points earned:
 
                                        aiReply = aiReply
                                          .replace(/```(?:json)?[\s\S]*?```/gi, "")
-                                         .replace(/\{\s*"type"\s*:\s*"(?:log_diet|log_nutrition|log_activity|log_weight|log_cycle|log_niggle|resolve_niggle|metrics|memory|life_event|travel|log_constraint|end_constraint|cancel_constraint|set_method|generate_image)"[\s\S]*?\}/gi, "")
+                                         .replace(/\{\s*"type"\s*:\s*"(?:log_diet|log_nutrition|log_activity|log_weight|log_cycle|log_niggle|resolve_niggle|metrics|memory|life_event|travel|log_constraint|end_constraint|cancel_constraint|set_method|generate_image|move_goal)"[\s\S]*?\}/gi, "")
                                          .trim();
                                          
                                        aiReply = aiReply.replace(/[^.!?\n]*:\s*$/i, "").trim();
@@ -1680,6 +1704,10 @@ Current activity streak: ${gamification.streak} days. Bonus rooka points earned:
                                          } catch (repairErr) {
                                            console.error("Failed to enforce constraints on the stored plan:", repairErr);
                                          }
+                                       }
+
+                                       if (goalMoveFailed) {
+                                         aiReply += `\n---MSG---\n${require("../services/i18n").t(user.language, "chat.goalMoveFailed")}`;
                                        }
 
                                        for (const task of pendingImageTasks) {
@@ -1803,6 +1831,8 @@ Current activity streak: ${gamification.streak} days. Bonus rooka points earned:
                                          releaseTx();
                                          releaseTx = null;
                                        }
+
+                                       if (goalsMoved) require("../services/goals").afterGoalsChanged(req.user.id);
 
                                        // The celebration runs here, outside the transaction. The
                                        // stored coach message is patched to match, so history and

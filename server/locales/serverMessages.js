@@ -126,6 +126,14 @@ const messages = {
       es: "🎁 **Hoy tienes mensajes extra con el coach.** En tu primer día tienes tantos mensajes con el coach como los atletas de rooka+, así que pregúntame lo que quieras: ajustar tu plan, añadir tus propios entrenamientos o mandarme una foto de tu planificación.",
       fr: "🎁 **Aujourd'hui, des messages en plus avec le coach.** Le premier jour, tu as autant de messages avec le coach que les athlètes rooka+ : demande-moi tout, ajuster ton plan, ajouter tes propres séances, m'envoyer une photo de ton programme.",
     },
+    // The coach moved a race in chat, but the goal itself could not be moved (no single match, bad date).
+    goalMoveFailed: {
+      en: "I couldn't change the race date in your goals. Please change it there yourself, so your plan follows the new date.",
+      nl: "Ik kon de wedstrijddatum in je doelen niet aanpassen. Pas hem daar zelf aan, dan volgt je schema de nieuwe datum.",
+      de: "Ich konnte das Wettkampfdatum in deinen Zielen nicht ändern. Ändere es dort bitte selbst, dann folgt dein Plan dem neuen Datum.",
+      es: "No he podido cambiar la fecha de la carrera en tus objetivos. Cámbiala tú allí y tu plan seguirá la nueva fecha.",
+      fr: "Je n'ai pas pu changer la date de la course dans tes objectifs. Change-la toi-même là-bas, et ton plan suivra la nouvelle date.",
+    },
     tokenLimitPaid: {
       en: "You've used today's coach messages. They're back at midnight.",
       nl: "Je coachberichten voor vandaag zijn op. Om middernacht zijn ze er weer.",
