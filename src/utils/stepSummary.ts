@@ -1,20 +1,20 @@
 import { WorkoutStep } from '../types/dashboard';
 import { REP_SECONDS, SET_SETUP_SECONDS } from './format';
+import { timeStepSeconds } from '../domain/stepUnits';
 
 type T = (key: string, params?: any) => string;
 
 const isRestStep = (s: WorkoutStep) => s.type === 'recovery' || s.type === 'rest';
 
 /**
- * How long a time step lasts, in seconds. `time` is minutes, except the large
- * multiples of 30 that older plans stored as seconds (the same rule
- * calculateWorkoutDurationMinutes uses).
+ * How long a time step lasts, in seconds. `time` is minutes, unless it clearly holds
+ * seconds (domain/stepUnits.ts, the same rule as the Watch and the server's exports).
  */
 function stepSeconds(step: WorkoutStep): number | null {
   const v = Number(step.condition_value);
   if (!v) return null;
   if (step.condition_type === 'time_sec') return v;
-  if (step.condition_type === 'time' || !step.condition_type) return v > 180 && v % 30 === 0 ? v : v * 60;
+  if (step.condition_type === 'time' || !step.condition_type) return timeStepSeconds({ ...step, condition_type: 'time' });
   return null;
 }
 

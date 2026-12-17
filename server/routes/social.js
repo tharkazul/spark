@@ -707,7 +707,7 @@ router.post("/api/social/invite/:id/accept", authenticateToken, (req, res) => {
               plan.description,
               plan.target_rooka || 0,
               plan.details || '',
-              plan.steps_json || '[]',
+              require("../services/stepUnits").normalizeStepsJson(plan.steps_json || '[]'),
             ],
             (err) => {
               if (!err) {

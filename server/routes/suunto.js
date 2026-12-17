@@ -456,7 +456,12 @@ function stepDurationAndGoal(step, sportKey) {
       return { seconds: 60, goal: v ? `${v} reps` : '' };
     case 'lap.button':
       return { seconds: Math.round(v > 0 ? v * 60 : 300), goal: '' };
-    case 'time':
+    case 'time': {
+      // Minutes, unless it is clearly seconds (services/stepUnits.js): a warm-up stored as 600
+      // is 10 minutes, not 10 hours (ROO-30).
+      const sec = Math.max(1, require('../services/stepUnits').timeStepSeconds(step) || 300);
+      return { seconds: sec, goal: fmtDuration(sec) };
+    }
     default: {
       const sec = Math.max(1, Math.round((v || 5) * 60));
       return { seconds: sec, goal: fmtDuration(sec) };

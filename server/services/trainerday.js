@@ -119,7 +119,8 @@ function stepDuration(step) {
     case "distance_km":
       return { durationType: "meter", durationValue: Math.max(1, Math.round(v * 1000)) };
     case "time": {
-      const sec = v > 180 && v % 30 === 0 ? v : v * 60;
+      // Minutes, unless it is clearly seconds (services/stepUnits.js, shared with the app).
+      const sec = require("./stepUnits").timeStepSeconds(step);
       return { durationType: "second", durationValue: Math.max(1, Math.round(sec || 300)) };
     }
     default:

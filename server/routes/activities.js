@@ -920,7 +920,7 @@ router.post("/api/micro-plan", authenticateToken, (req, res) => {
       description,
       target_rooka,
       details,
-      steps_json || "[]",
+      require("../services/stepUnits").normalizeStepsJson(steps_json || "[]"),
     ],
     (err) => {
       if (err) {
@@ -997,7 +997,7 @@ router.post("/api/micro-plan/day", authenticateToken, (req, res) => {
               w.description,
               w.target_rooka,
               w.details,
-              w.steps_json || "[]",
+              require("../services/stepUnits").normalizeStepsJson(w.steps_json || "[]"),
               // This route rewrites a whole day, so a caller replaying a
               // coach-written session has to say so or its provenance is lost.
               w.source === "coach" ? "coach" : "user",
@@ -1028,7 +1028,7 @@ router.put("/api/micro-plan/:id", authenticateToken, (req, res) => {
       description,
       target_rooka,
       details,
-      steps_json,
+      require("../services/stepUnits").normalizeStepsJson(steps_json),
       req.params.id,
       req.user.id,
     ],
@@ -1123,7 +1123,7 @@ router.post("/api/micro-plan/restore/:id", authenticateToken, (req, res) => {
           archived.description,
           archived.target_rooka,
           archived.details,
-          archived.steps_json || "[]",
+          require("../services/stepUnits").normalizeStepsJson(archived.steps_json || "[]"),
           archived.source || "coach",
         ],
         function (insertErr) {
@@ -1351,7 +1351,7 @@ router.post("/api/generate-plan", authenticateToken, requireAiConsent, userLimit
             8. STRENGTH & FUNCTIONAL TRAINING PARITY (CRITICAL):
                - Only prescribe 'Strength' workouts if the Athlete Context explicitly mentions strength training, weightlifting, or being a hybrid athlete.
                - EXERCISE & STEP PARITY MANDATE: EVERY single exercise, station, carry, lift, or core movement described in 'details' MUST have its own corresponding repeat block or step in the 'steps_json' array! NEVER omit exercises or only output 1 exercise when multiple exercises were prescribed in 'details'.
-               - For Strength workouts, put each exercise into 'steps_json' with "condition_type": "reps" (for reps), "distance" (in meters for carries/sled pushes, e.g. 100), or "time_sec"/"time" (for planks/timed holds). Set "condition_value" to the number of reps, meters, or seconds. Add "weight": <kg_number> and "exerciseName": "<name>" to the step object. Use standard exercise names (e.g., "Barbell Back Squat", "Farmers Carry", "Pallof Press").
+               - For Strength workouts, put each exercise into 'steps_json' with "condition_type": "reps" (for reps), "distance" (in meters for carries/sled pushes, e.g. 100), or "time_sec" (for planks/timed holds, in seconds). Set "condition_value" to the number of reps, meters, or seconds. "time" is always MINUTES (a 10-minute warm-up is "time" 10); seconds always go in "time_sec". Add "weight": <kg_number> and "exerciseName": "<name>" to the step object. Use standard exercise names (e.g., "Barbell Back Squat", "Farmers Carry", "Pallof Press").
                - Between sets, use a "rest" step with "condition_type": "time_sec" and set "condition_value" to the number of SECONDS to rest (e.g., 90 for 90 seconds).
                - Moves done per side (dead bugs, lunges, single-leg bridges): "condition_value" is the TOTAL for both sides (3x12 per side is 24 per set); say "per side" in 'details'.
                - SESSION LENGTH: The app times a session from its steps: about 3 seconds per rep plus 15 seconds per set, plus every rest, warm-up and cool-down. The steps MUST add up to the length you state. If you say 30 minutes, add sets, exercises or rest until the steps reach about 30 minutes.
@@ -1485,6 +1485,8 @@ router.post("/api/generate-plan", authenticateToken, requireAiConsent, userLimit
                             `);
 
                               planData.forEach((day) => {
+                                // Seconds written into "time" become "time_sec" before the load is scored (ROO-30).
+                                require('../services/stepUnits').normalizePlanDay(day);
                                 stmt.run(
                                   req.user.id,
                                   day.date,

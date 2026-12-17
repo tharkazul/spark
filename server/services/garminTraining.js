@@ -169,11 +169,9 @@ function strengthExercise(name) {
   return { exerciseCategory: cat, exerciseName: match.exercise_key };
 }
 
-/** Seconds of a time step: minutes, unless it is clearly seconds (rule shared with liveCoach/workoutPlanning). */
+/** Seconds of a time step: minutes, unless it is clearly seconds (services/stepUnits.js, shared with the app). */
 function stepSeconds(step) {
-  const v = Number(step.condition_value) || 0;
-  if (step.condition_type === "time_sec") return Math.round(v);
-  return Math.round(v > 180 && v % 30 === 0 ? v : v * 60);
+  return require("./stepUnits").timeStepSeconds(step) || 0;
 }
 
 const fmtDistance = (m) => (m >= 1000 ? `${Math.round(m / 100) / 10} km` : `${m} m`);

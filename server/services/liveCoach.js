@@ -47,8 +47,8 @@ function conditionOf(step) {
     case "time_sec":
       return { kind: "time", value: v };
     case "time":
-      // Minutes, unless it is clearly seconds (same rule as workoutPlanning's duration estimate).
-      return { kind: "time", value: v > 180 && v % 30 === 0 ? v : v * 60 };
+      // Minutes, unless it is clearly seconds (services/stepUnits.js, shared with the app).
+      return { kind: "time", value: require("./stepUnits").timeStepSeconds(step) };
     case "distance":
       return { kind: "distance", value: v };
     case "distance_km":

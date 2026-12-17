@@ -20,6 +20,7 @@ import { zonesApi, ZoneBandDto } from './apiServices';
 import { minutesFromRooka } from '../utils/format';
 import { assessRecoveryTrend, RECOVERY_TREND } from '../domain/recoveryTrend';
 import type { RecoveryTrend } from '../domain/recoveryTrend';
+import { timeStepIsSeconds } from '../domain/stepUnits';
 export { assessRecoveryTrend, RECOVERY_TREND };
 export type { RecoveryTrend };
 
@@ -382,6 +383,8 @@ function toKitStep(step: WorkoutStep, activityType: ActivityType, hrZones: ZoneB
 /**
  * rooka's units, matching the Garmin exporter on the server: `time` is minutes,
  * `time_sec` is seconds, `distance` is metres and `distance_km` is kilometres.
+ * A `time` step holding seconds (a warm-up stored as 600) goes as seconds: as minutes
+ * the Watch ran a 10-minute warm-up for 10 hours (ROO-30, domain/stepUnits.ts).
  */
 function toGoal(step: WorkoutStep): WorkoutGoal {
   const value = step.condition_value;
@@ -389,7 +392,9 @@ function toGoal(step: WorkoutStep): WorkoutGoal {
 
   switch (step.condition_type) {
     case 'time':
-      return { type: 'time', value, unit: 'minutes' };
+      return timeStepIsSeconds(step)
+        ? { type: 'time', value, unit: 'seconds' }
+        : { type: 'time', value, unit: 'minutes' };
     case 'time_sec':
       return { type: 'time', value, unit: 'seconds' };
     case 'distance':

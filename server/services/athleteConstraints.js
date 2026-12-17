@@ -505,7 +505,7 @@ async function repairStoredPlan(userId, fromDate, toDate, lang) {
     await run(
       `INSERT INTO micro_plan (user_id, date, sport, description, target_rooka, details, steps_json, source, origin)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [userId, p.date, p.sport, p.description, p.target_rooka, p.details, p.steps_json, p.source || "coach", p.origin || null]
+      [userId, p.date, p.sport, p.description, p.target_rooka, p.details, require("./stepUnits").normalizeStepsJson(p.steps_json), p.source || "coach", p.origin || null]
     );
   }
   return changes;

@@ -1066,6 +1066,7 @@ ${datesListWithAvailability}
 5. INJURIES: Respect active niggles and substitute lower impact activities where necessary.
 6. TARGETS & METRIC PARITY MANDATE (CRITICAL):
    - Metric units exclusively (km, kg, km/h, meters). Distance condition values must be in pure meters (e.g., use 5000 for 5km, 1000 for 1km).
+   - TIME UNITS: "time" is MINUTES (a 10-minute warm-up is "condition_type": "time", "condition_value": 10). "time_sec" is SECONDS (holds, rests and short reps: 90 seconds is "condition_type": "time_sec", "condition_value": 90). Never put seconds in "time": a warm-up of "time" 600 runs for 10 hours on the athlete's watch.
    - METRIC PARITY RULE: The structured metric you assign to each step MUST strictly match the coaching metric you prescribe in your conversational summary and workout 'details'!
    - EXACT RUNNING PACE: Whenever you prescribe a specific running pace in text or details (e.g. "run at 4:15 pace", "5:00 min/km", "threshold pace 4:05"): you MUST set "target_type": "pace.exact" and "target_value": "4:15" (pure mm:ss string, NEVER include "min/km" in target_value!). NEVER substitute or default to "heart.rate.zone" when you gave the athlete a pace target!
    - PACE ZONES: For a pace zone instead of an exact pace: set "target_type": "pace.zone" and "zone": <1-5>.
@@ -1078,8 +1079,8 @@ ${datesListWithAvailability}
    - NEVER output only 1 exercise in 'steps_json' when you prescribed multiple exercises in 'details'! If you prescribe 3 exercises (e.g. Barbell Back Squat, Farmers Carry, and Pallof Press), you MUST output 3 separate repeat blocks in 'steps_json'.
    - For each strength/functional step, include:
      * "exerciseName": exact movement name (e.g., "Barbell Back Squat", "Farmers Carry", "Pallof Press").
-     * "condition_type": "reps" (for reps), "distance" (in meters for carries/sleds, e.g. 100), or "time_sec"/"time" (for planks/holds).
-     * "condition_value": number of reps, meters, or seconds.
+     * "condition_type": "reps" (for reps), "distance" (in meters for carries/sleds, e.g. 100), or "time_sec" (for planks/holds, in seconds).
+     * "condition_value": number of reps, meters, or seconds (seconds only with "time_sec").
      * "weight": load in kg if applicable (e.g., 60 or 20).
      * "target_type": "weight" (or "no.target").
      * A "rest" step between sets with "condition_type": "time_sec" and seconds in "condition_value" (e.g., 60 or 90).
@@ -1179,11 +1180,12 @@ Analyze my current Form (TSB) and muscle readiness. Give me a brief, punchy coac
       : clubSport.planEntrySport(validSports.has(item.sport) ? item.sport : 'Run', item.description);
     const description = item.description || (sport === 'Rest' ? 'Rest & Recovery' : `${sport} Session`);
     const details = item.details || '';
-    const stepsJson = typeof item.steps === 'object'
+    // Seconds written into "time" (a warm-up of 600) become "time_sec" before the load is scored (ROO-30).
+    const stepsJson = require('./stepUnits').normalizeStepsJson(typeof item.steps === 'object'
       ? JSON.stringify(item.steps)
       : typeof item.steps_json === 'object'
       ? JSON.stringify(item.steps_json)
-      : (typeof item.steps_json === 'string' ? item.steps_json : '[]');
+      : (typeof item.steps_json === 'string' ? item.steps_json : '[]'));
 
     const targetRooka = planDayTargetRooka({
       sport,
@@ -1737,7 +1739,7 @@ function calculateWorkoutDurationMinutes(workout) {
             case "time_sec":
               return cVal / 60;
             case "time":
-              return cVal > 180 && cVal % 30 === 0 ? cVal / 60 : cVal;
+              return require("./stepUnits").timeStepSeconds(s) / 60;
             case "reps":
               return cVal > 0 ? (cVal * REP_SECONDS) / 60 + setupMins : 0;
             case "distance":

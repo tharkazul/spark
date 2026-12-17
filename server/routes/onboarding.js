@@ -326,6 +326,7 @@ CRITICAL RULES:
    - If prescribing a target running pace (e.g. 4:15 min/km): set "target_type": "pace.exact" and "target_value": "4:15" (pure mm:ss string, NEVER include "min/km"). NEVER substitute or default to "heart.rate.zone" when prescribing a running pace!
    - If prescribing heart rate targets (e.g. Zone 2 aerobic base): set "target_type": "heart.rate.zone" and "zone": <1-5>.
    - For warmups and cooldowns: set "target_type": "no.target".
+   - TIME UNITS: "time" is MINUTES (a 10-minute warm-up is "condition_type": "time", "condition_value": 10). "time_sec" is SECONDS (holds, rests and short reps: 90 seconds is "condition_type": "time_sec", "condition_value": 90). Never put seconds in "time": a warm-up of "time" 600 runs for 10 hours on the athlete's watch.
 5. Format output as a valid JSON array of 7 items at the very end of your response inside a \`\`\`json code block.
 Example format:
 \`\`\`json
@@ -381,7 +382,7 @@ Example format:
           day.date,
           day.sport || 'Run',
           day.description || 'Workout',
-          require('../services/zones').planDayTargetRooka(day) || 40,
+          require('../services/zones').planDayTargetRooka(require('../services/stepUnits').normalizePlanDay(day)) || 40,
           day.details || '',
           Array.isArray(day.steps) ? JSON.stringify(day.steps) : typeof day.steps_json === 'object' ? JSON.stringify(day.steps_json) : (day.steps_json || '[]')
         );
@@ -773,7 +774,7 @@ router.post('/finalize', authenticateToken, async (req, res) => {
         day.date,
         day.sport || 'Run',
         day.description || 'Workout',
-        require('../services/zones').planDayTargetRooka(day) || 40,
+        require('../services/zones').planDayTargetRooka(require('../services/stepUnits').normalizePlanDay(day)) || 40,
         day.details || '',
         Array.isArray(day.steps) ? JSON.stringify(day.steps) : typeof day.steps_json === 'object' ? JSON.stringify(day.steps_json) : (day.steps_json || '[]')
       );

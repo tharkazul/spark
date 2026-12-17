@@ -3,6 +3,18 @@
  * All functions accept an optional language code and use Intl for locale-aware formatting.
  */
 
+/**
+ * Seconds of a "time" step: minutes, unless it clearly holds seconds. A copy of
+ * timeStepSeconds in domain/stepUnits.ts (ROO-30): this file stays free of imports because
+ * the server's tests load it with plain Node. stepUnits.test.ts checks the two agree.
+ */
+export function timeStepSecondsForFormat(step: { type?: string | null; condition_value?: unknown }): number {
+  const v = Number(step?.condition_value) || 0;
+  if (v <= 0) return 0;
+  const short = ['warmup', 'cooldown', 'rest', 'recovery'].includes(String(step?.type || '').toLowerCase());
+  return Math.round((short && v >= 60) || (v > 180 && v % 30 === 0) ? v : v * 60);
+}
+
 function parseDateInput(date: string | Date): Date {
   if (date instanceof Date) return date;
   if (typeof date === 'string') {
@@ -341,7 +353,8 @@ export function calculateWorkoutDurationMinutes(workout: any): number {
             case 'time_sec':
               return cVal / 60;
             case 'time':
-              return cVal > 180 && cVal % 30 === 0 ? cVal / 60 : cVal;
+              // Minutes, unless it clearly holds seconds (domain/stepUnits.ts)
+              return timeStepSecondsForFormat(s) / 60;
             case 'reps':
               return cVal > 0 ? (cVal * REP_SECONDS) / 60 + setupMins : 0;
             case 'distance':
