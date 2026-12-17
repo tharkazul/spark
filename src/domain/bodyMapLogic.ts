@@ -158,6 +158,12 @@ export const PART_TO_MUSCLE_GROUP: Record<string, MuscleGroup> = {
 };
 
 /**
+ * Parts the map colours by heart & recovery strain instead of muscle fatigue, while that
+ * strain is above none (an active niggle still wins). The body-part sheet explains them.
+ */
+export const CARDIO_STRAIN_PARTS: readonly string[] = ['chest_left', 'chest_right', 'abs_left', 'abs_right'];
+
+/**
  * Calculates continuous RGB color gradient from fresh green towards fatigued red.
  */
 export function getFatigueColor(pct: number): string {

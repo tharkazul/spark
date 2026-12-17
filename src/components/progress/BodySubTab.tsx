@@ -1,10 +1,10 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, TouchableOpacity, ScrollView, DeviceEventEmitter } from 'react-native';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { View, Text, DeviceEventEmitter } from 'react-native';
+import { router } from 'expo-router';
 import { Card } from '../ui/Card';
-import { Button } from '../ui/Button';
-import { TextInput } from '../ui/TextInput';
-import { BottomSheetModal, BottomSheetHeader } from '../ui/BottomSheetModal';
 import { AnatomicalBodyMap, ActiveNiggle, partMatchesNiggle, getBodyPartLabel } from './AnatomicalBodyMap';
+import { BodyPartSheet } from './BodyPartSheet';
+import { LogNiggleModal } from '../dashboard/LogNiggleModal';
 import { NiggleCard } from '../health/NiggleCard';
 import { SonarSleepCard } from '../health/SonarSleepCard';
 import { SonarVitalsCard } from '../health/SonarVitalsCard';
@@ -21,9 +21,12 @@ import { useLanguage } from '../../context/LanguageContext';
 import { useUser } from '../../context/UserStore';
 import { useActivities } from '../../context/ActivityStore';
 import { usePhysique } from '../../context/PhysiqueStore';
+import { useCoachChat } from '../../context/CoachChatStore';
 import { useTheme } from '@/hooks/use-theme';
 import { calculatePMCMetrics } from '../../utils/pmcUtils';
+import { fatiguePercentages } from '../../domain/muscleLoad';
 import {
+  computeCardiovascularStrain,
   AppleHealthDailyBiometrics,
   getCachedTodayBiometrics,
   fetchTodayBiometricsFromServer,
@@ -50,8 +53,10 @@ export const BodySubTab: React.FC<BodySubTabProps> = ({
   const { physiqueLogs, logPhysique } = usePhysique();
   const { niggles: storeNiggles, saveNiggle: storeSaveNiggle, resolveNiggle: storeResolveNiggle } = useHealth();
   const niggles = storeNiggles as ActiveNiggle[];
+  const { sendMessage } = useCoachChat();
 
   const [modalVisible, setModalVisible] = useState(false);
+  const [logNewVisible, setLogNewVisible] = useState(false);
   const [logWeightModalVisible, setLogWeightModalVisible] = useState(false);
   const [todayBiometrics, setTodayBiometrics] = useState<AppleHealthDailyBiometrics | null>(null);
   const [recentBiometrics, setRecentBiometrics] = useState<AppleHealthDailyBiometrics[]>([]);
@@ -94,43 +99,42 @@ export const BodySubTab: React.FC<BodySubTabProps> = ({
     };
   }, [loadBiometrics]);
 
+  // Computed once for the map and the body-part sheet, so the sheet explains exactly the colour the
+  // athlete tapped (ROO-31).
+  const fatigueScores = useMemo(() => fatiguePercentages(activities as any), [activities]);
+  const cardioStrain = useMemo(
+    () => computeCardiovascularStrain(todayBiometrics, recentBiometrics, historyBiometrics),
+    // t: the strain's headline and advice are translated text, so a language switch recomputes them
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [todayBiometrics, recentBiometrics, historyBiometrics, t]
+  );
+
   const pmcMetrics = calculatePMCMetrics(
     activities,
     user?.athlete_metrics?.weight_kg || 0,
     physiqueLogs
   );
 
-  // Form state
+  // The tapped body part, for the body-part sheet
   const [selectedPartId, setSelectedPartId] = useState<string>('left_ankle_foot');
   const [selectedPartName, setSelectedPartName] = useState<string>(() => getBodyPartLabel('left_ankle_foot'));
-  const [severity, setSeverity] = useState<number>(1);
-  const [notes, setNotes] = useState<string>('');
-  const [editingNiggleId, setEditingNiggleId] = useState<number | string | null>(null);
+  const selectedNiggle = useMemo(
+    () => niggles.find((n) => partMatchesNiggle(selectedPartId, n.body_part)) || null,
+    [niggles, selectedPartId]
+  );
 
   const handleSelectBodyPart = (partId: string, displayName: string) => {
     setSelectedPartId(partId);
     setSelectedPartName(displayName);
-
-    // Check if an issue already exists for this body part
-    const existing = niggles.find((n) => partMatchesNiggle(partId, n.body_part));
-    if (existing) {
-      setEditingNiggleId(existing.id || null);
-      setSeverity(Number(existing.severity));
-      setNotes(existing.notes || '');
-    } else {
-      setEditingNiggleId(null);
-      setSeverity(1);
-      setNotes('');
-    }
-
     setModalVisible(true);
   };
 
-  const handleSave = () => {
+  const handleSave = (severity: number, notes: string) => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
 
     const newNiggle: ActiveNiggle = {
-      id: editingNiggleId || Date.now(),
+      // An existing niggle keeps its id, so saving updates it instead of adding a second one
+      id: selectedNiggle?.id || Date.now(),
       body_part: selectedPartId,
       severity,
       notes,
@@ -249,6 +253,8 @@ export const BodySubTab: React.FC<BodySubTabProps> = ({
           biometrics={todayBiometrics}
           recentBiometrics={recentBiometrics}
           historyBiometrics={historyBiometrics}
+          fatigueScores={fatigueScores}
+          cardioStrain={cardioStrain}
         />
       </Card>
 
@@ -257,7 +263,8 @@ export const BodySubTab: React.FC<BodySubTabProps> = ({
         niggles={niggles}
         onSelectBodyPart={handleSelectBodyPart}
         onResolveNiggle={handleResolve}
-        onLogNew={() => handleSelectBodyPart('left_calf', getBodyPartLabel('left_calf'))}
+        // No body part yet: the report form picks one (from the words or by hand), as from the + menu
+        onLogNew={() => setLogNewVisible(true)}
       />
 
       {/* 4. SONAR AI SLEEP ANALYSIS CARD */}
@@ -269,89 +276,37 @@ export const BodySubTab: React.FC<BodySubTabProps> = ({
       {/* 6. CYCLE TRACKER & COACH SYNC WIDGET */}
       <CycleTrackingWidget />
 
-      {/* NIGGLE LOGGING MODAL / BOTTOM SHEET */}
-      <BottomSheetModal
+      {/* BODY PART SHEET: fatigue, strain and niggle for the tapped part, then "Add niggle" */}
+      <BodyPartSheet
         visible={modalVisible}
         onClose={() => setModalVisible(false)}
-        showHandle={true}
-        header={
-          <View className="flex-row justify-between items-center pb-4 mb-4">
-            <View>
-              <Text className="text-xs font-bold text-theme-muted">
-                {t('dashboard.logNiggle', 'Log Issue / Soreness')}
-              </Text>
-              <Text className="text-lg font-extrabold text-theme-text mt-0.5">
-                {selectedPartName}
-              </Text>
-            </View>
-          </View>
-        }
-      >
-        <ScrollView showsVerticalScrollIndicator={false}>
-          {/* Severity Chips */}
-          <Text className="text-xs font-bold text-theme-muted mb-2">
-            {t('dashboard.severityRating', 'Severity Level')}
-          </Text>
-          <View className="flex-row justify-between mb-4">
-            {[1, 2, 3, 4, 5].map((level) => (
-              <TouchableOpacity
-                key={level}
-                onPress={() => {
-                  Haptics.selectionAsync();
-                  setSeverity(level);
-                }}
-                className={`w-12 h-12 rounded-xl items-center justify-center border ${
-                  severity === level
-                    ? 'bg-theme-accent/15 border-theme-accent'
-                    : 'bg-theme-bg border-transparent'
-                }`}
-              >
-                <Text
-                  className={`text-base font-extrabold ${
-                    severity === level ? 'text-theme-accent' : 'text-theme-text'
-                  }`}
-                >
-                  {level}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
+        partId={selectedPartId}
+        partName={selectedPartName}
+        fatigueScores={fatigueScores}
+        activities={activities as any}
+        cardioStrain={cardioStrain}
+        niggle={selectedNiggle}
+        onSave={handleSave}
+        onResolve={handleResolve}
+      />
 
-          <View className="flex-row justify-between text-xs text-theme-muted mb-5 px-1">
-            <Text className="text-xs text-theme-muted">{t('dashboard.gentleTwinge', '1: Gentle Twinge')}</Text>
-            <Text className="text-xs text-theme-muted">{t('dashboard.modifiesGait', '3: Modifies Gait')}</Text>
-            <Text className="text-xs text-theme-muted">{t('dashboard.cannotBearWeight', '5: Cannot Bear Weight')}</Text>
-          </View>
-
-          {/* Notes Input */}
-          <Text className="text-xs font-bold text-theme-muted mb-2">
-            {t('dashboard.notesOptional', 'Context & Pain Notes')}
-          </Text>
-          <TextInput
-            value={notes}
-            onChangeText={setNotes}
-            placeholder={t('dashboard.nigglePlaceholder', 'e.g. Sharp pain when stepping off curb...')}
-            multiline
-            numberOfLines={3}
-            className="bg-theme-bg text-theme-text rounded-xl p-3 text-sm mb-6"
-            style={{ textAlignVertical: 'top', minHeight: 80 }}
-          />
-
-          {/* Buttons */}
-          <View className="gap-y-3 mb-4">
-            <Button label={t('dashboard.saveIssue', 'Save Issue')} onPress={handleSave} className="mb-2" />
-
-            {editingNiggleId ? (
-              <Button
-                label={t('progress.markResolved', 'Mark as Resolved')}
-                onPress={() => handleResolve(editingNiggleId)}
-                variant="outline"
-                className="border-semantic-success text-semantic-success"
-              />
-            ) : null}
-          </View>
-        </ScrollView>
-      </BottomSheetModal>
+      {/* REPORT A NIGGLE WITHOUT A BODY PART (NiggleCard "Log new"): same flow as the + menu */}
+      <LogNiggleModal
+        visible={logNewVisible}
+        onClose={() => setLogNewVisible(false)}
+        onSendToCoach={(desc, sev, _partId, partName) => {
+          const areaPrefix = partName ? `[${partName}] ` : '';
+          sendMessage(
+            t('quickActions.niggleReportMessage', 'I have a niggle / injury to report: {area}{desc} (Severity: {sev}/10). Can you provide recovery advice?', {
+              area: areaPrefix,
+              desc,
+              sev,
+            })
+          );
+          setLogNewVisible(false);
+          router.push('/coach');
+        }}
+      />
 
       {/* LOG WEIGHT MODAL */}
       <LogWeightModal

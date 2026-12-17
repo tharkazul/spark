@@ -8,18 +8,20 @@ import { useUser } from '../../context/UserStore';
 import { useLanguage } from '../../context/LanguageContext';
 import { translate } from '../../locales/i18n';
 import { useActivities } from '../../context/ActivityStore';
-import { fatiguePercentages, WINDOW_DAYS } from '../../domain/muscleLoad';
+import { fatiguePercentages, WINDOW_DAYS, MuscleShares } from '../../domain/muscleLoad';
 import {
   BODY_PARTS_LOOKUP,
   PART_TO_MUSCLE_GROUP,
   getFatigueColor,
   partMatchesNiggle,
   getBodyPartFromCoordinates,
+  CARDIO_STRAIN_PARTS,
 } from '../../domain/bodyMapLogic';
 import { GarminAttribution, garminActivityLabel, garminHealthLabel } from '../ui/GarminAttribution';
 import { BottomSheetModal } from '../ui/BottomSheetModal';
 import {
   AppleHealthDailyBiometrics,
+  CardiovascularStrainResult,
   computeCardiovascularStrain,
 } from '../../services/appleHealthService';
 import {
@@ -54,6 +56,10 @@ export interface AnatomicalBodyMapProps {
   recentBiometrics?: AppleHealthDailyBiometrics[];
   /** Up to 30 days for the recovery trend (fetchRecoveryHistoryFromServer); without it, the trend only sees recentBiometrics. */
   historyBiometrics?: AppleHealthDailyBiometrics[];
+  /** Muscle fatigue computed by the parent, so a sheet next to the map shows the same numbers. Computed here when absent. */
+  fatigueScores?: MuscleShares;
+  /** Heart & recovery strain computed by the parent, for the same reason. Computed here from the biometrics when absent. */
+  cardioStrain?: CardiovascularStrainResult;
 }
 
 export {
@@ -99,6 +105,8 @@ export const AnatomicalBodyMap: React.FC<AnatomicalBodyMapProps> = ({
   historyBiometrics,
   highlightParts,
   initialView,
+  fatigueScores: fatigueScoresProp,
+  cardioStrain: cardioStrainProp,
 }) => {
   const isExerciseMode = Boolean(highlightParts);
   const isCompact = isExerciseMode || initialSize === 'small';
@@ -128,9 +136,10 @@ export const AnatomicalBodyMap: React.FC<AnatomicalBodyMapProps> = ({
   }, [genderOverride, user?.gender]);
 
   // Compute 7-day workload muscle fatigue percentages from activities:
-  const fatigueScores = useMemo(() => {
-    return fatiguePercentages(activities as any);
-  }, [activities]);
+  const ownFatigueScores = useMemo(() => {
+    return fatigueScoresProp ? null : fatiguePercentages(activities as any);
+  }, [activities, fatigueScoresProp]);
+  const fatigueScores = fatigueScoresProp ?? ownFatigueScores;
 
   // Garmin brand attribution when muscle load or cardio strain uses Garmin data
   const garminLabel = useMemo(() => {
@@ -139,14 +148,16 @@ export const AnatomicalBodyMap: React.FC<AnatomicalBodyMapProps> = ({
   }, [isExerciseMode, activities, biometrics, recentBiometrics]);
 
   // Compute systemic cardiovascular & autonomic recovery strain:
-  const cardioStrain = useMemo(() => {
+  const ownCardioStrain = useMemo(() => {
+    if (cardioStrainProp && !isExerciseMode) return null;
     return computeCardiovascularStrain(
       isExerciseMode ? null : biometrics,
       isExerciseMode ? [] : recentBiometrics,
       isExerciseMode ? [] : historyBiometrics
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [biometrics, recentBiometrics, historyBiometrics, t]);
+  }, [biometrics, recentBiometrics, historyBiometrics, t, cardioStrainProp, isExerciseMode]);
+  const cardioStrain = (cardioStrainProp && !isExerciseMode ? cardioStrainProp : ownCardioStrain)!;
 
   const frontSpec = useMemo(() => getBodyModelSpec(effectiveGender, 'front'), [effectiveGender]);
   const backSpec = useMemo(() => getBodyModelSpec(effectiveGender, 'back'), [effectiveGender]);
@@ -318,9 +329,7 @@ export const AnatomicalBodyMap: React.FC<AnatomicalBodyMapProps> = ({
     }
 
     // 3. Cardiovascular Core Strain on chest & upper core
-    const isChest = partId === 'chest_left' || partId === 'chest_right';
-    const isCore = partId === 'abs_left' || partId === 'abs_right';
-    if ((isChest || isCore) && cardioStrain.strainLevel !== 'none') {
+    if (CARDIO_STRAIN_PARTS.includes(partId) && cardioStrain.strainLevel !== 'none') {
       if (cardioStrain.strainLevel === 'high') {
         return {
           fill: '#EF4444',
@@ -372,12 +381,9 @@ export const AnatomicalBodyMap: React.FC<AnatomicalBodyMapProps> = ({
 
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
 
-    const isChest = partId === 'chest_left' || partId === 'chest_right';
-    if (isChest && cardioStrain.strainLevel !== 'none' && getNiggleSeverity(partId) === 0) {
-      setShowCardioModal(true);
-      return;
-    }
-
+    // The chest used to open the heart & recovery sheet here, which left no way to log a chest
+    // niggle while strain showed. The body-part sheet now explains the strain itself (ROO-31);
+    // the strain chip and the pulse marker still open the full heart & recovery sheet.
     const name = getBodyPartLabel(partId);
     onSelectBodyPart(partId, name);
   };
