@@ -1,5 +1,10 @@
 const express = require('express');
 const { resolveCoachName } = require("../services/coachPersona");
+const {
+  normalizeNigglePart,
+  nigglePartsMatch,
+  isMoreSpecificPart,
+} = require("../services/niggleParts");
 const i18n = require("../services/i18n");
 const router = express.Router();
 const db = require('../services/db');
@@ -106,22 +111,30 @@ router.get("/api/niggles/active", authenticateToken, (req, res) => {
 
 router.post("/api/niggles", authenticateToken, (req, res) => {
   const { body_part, severity, notes } = req.body;
-  if (!body_part || !severity)
+  const canonicalPart = normalizeNigglePart(body_part);
+  if (!canonicalPart || !severity)
     return res
       .status(400)
       .json({ error: "Body part and severity are required." });
 
-  db.get(
-    `SELECT id FROM athlete_niggles WHERE user_id = ? AND body_part = ? AND status = 'active'`,
-    [req.user.id, body_part],
-    (err, row) => {
+  db.all(
+    `SELECT id, body_part FROM athlete_niggles WHERE user_id = ? AND status = 'active'`,
+    [req.user.id],
+    (err, rows) => {
       if (err) return res.status(500).json({ error: "Database error." });
 
+      const row =
+        (rows || []).find((r) => normalizeNigglePart(r.body_part) === canonicalPart) ||
+        (rows || []).find((r) => nigglePartsMatch(r.body_part, canonicalPart));
+
       if (row) {
+        const updatedPart = isMoreSpecificPart(row.body_part, canonicalPart)
+          ? canonicalPart
+          : normalizeNigglePart(row.body_part) || row.body_part;
         // Update existing active niggle
         db.run(
-          `UPDATE athlete_niggles SET severity = ?, notes = ? WHERE id = ?`,
-          [severity, notes || "", row.id],
+          `UPDATE athlete_niggles SET body_part = ?, severity = ?, notes = ? WHERE id = ?`,
+          [updatedPart, severity, notes || "", row.id],
           (updateErr) => {
             if (updateErr)
               return res
@@ -135,7 +148,7 @@ router.post("/api/niggles", authenticateToken, (req, res) => {
         // Insert new niggle
         db.run(
           `INSERT INTO athlete_niggles (user_id, body_part, severity, notes, status) VALUES (?, ?, ?, ?, 'active')`,
-          [req.user.id, body_part, severity, notes || ""],
+          [req.user.id, canonicalPart, severity, notes || ""],
           (insertErr) => {
             if (insertErr)
               return res.status(500).json({ error: "Failed to log niggle." });

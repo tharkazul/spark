@@ -3281,7 +3281,8 @@ async function runDailyRecoveryJob() {
                   db.get(`SELECT coach_tone, coach_name, language FROM users WHERE id = ?`, [niggle.user_id], async (err, user) => {
                       if (!(await hasAiConsent(niggle.user_id))) return; // AI is off without the athlete's consent
                       const tone = user ? user.coach_tone : "Friendly";
-                      const prompt = `The athlete's ${niggle.body_part} injury has automatically fully healed and been marked as resolved after ${diffDays} days. Send a proactive, encouraging message (1-2 sentences) letting them know their ${niggle.body_part} is now cleared for full activity, but they should still listen to their body. DO NOT use JSON.`;
+                      const readablePart = require("./niggleParts").getNigglePartLabel(niggle.body_part);
+                      const prompt = `The athlete's ${readablePart} injury has automatically fully healed and been marked as resolved after ${diffDays} days. Send a proactive, encouraging message (1-2 sentences) letting them know their ${readablePart} is now cleared for full activity, but they should still listen to their body. DO NOT use JSON.`;
                       const systemPrompt = `You are ${resolveCoachName(user)}, an elite endurance coach. Your tone is: ${tone}. Act like a real human in a continuous text message thread. ${PLAIN_LANGUAGE_RULE}`;
                       
                       try {

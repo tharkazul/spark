@@ -27,32 +27,32 @@ export function NiggleCard({
 
   const getPlanAdjustmentForNiggle = (bodyPart: string, severity: number): string => {
     const p = (bodyPart || '').toLowerCase();
-    if (p.includes('foot') || p.includes('ankle') || p.includes('heel')) {
+    if (p.includes('foot') || p.includes('ankle') || p.includes('heel') || p.includes('achilles')) {
       return severity >= 3
         ? t('niggleAdjust.footHigh')
         : t('niggleAdjust.footLow');
     }
-    if (p.includes('calf') || p.includes('shin')) {
+    if (p.includes('calf') || p.includes('calves') || p.includes('shin')) {
       return severity >= 3
         ? t('niggleAdjust.calfHigh')
         : t('niggleAdjust.calfLow');
     }
-    if (p.includes('knee')) {
+    if (p.includes('knee') || p.includes('it_band') || p.includes('itb')) {
       return severity >= 3
         ? t('niggleAdjust.kneeHigh')
         : t('niggleAdjust.kneeLow');
     }
-    if (p.includes('hamstring') || p.includes('glute')) {
+    if (p.includes('hamstring') || p.includes('glute') || p.includes('hip') || p.includes('adductor') || p.includes('groin')) {
       return severity >= 3
         ? t('niggleAdjust.hamstringHigh')
         : t('niggleAdjust.hamstringLow');
     }
-    if (p.includes('shoulder') || p.includes('neck') || p.includes('arm')) {
+    if (p.includes('shoulder') || p.includes('delt') || p.includes('trap') || p.includes('neck') || p.includes('arm') || p.includes('bicep') || p.includes('tricep')) {
       return severity >= 3
         ? t('niggleAdjust.shoulderHigh')
         : t('niggleAdjust.shoulderLow');
     }
-    if (p.includes('back') || p.includes('core')) {
+    if (p.includes('back') || p.includes('lat') || p.includes('core') || p.includes('abs') || p.includes('oblique')) {
       return severity >= 3
         ? t('niggleAdjust.backHigh')
         : t('niggleAdjust.backLow');

@@ -222,11 +222,11 @@ export const BodySubTab: React.FC<BodySubTabProps> = ({
       {/* 1b. DAILY FUELING & NUTRITION (moved here from Overview) */}
       <FuelingPreviewCard onOpenNutrition={onOpenNutrition} />
 
-      {/* 2. INJURY TRACKER & ANATOMICAL BODY MAP CARD (CAPPED AT 260PT) */}
+      {/* 2. INJURY TRACKER & ANATOMICAL BODY MAP CARD */}
       <Card className="bg-theme-card">
         <View className="flex-row items-center justify-between mb-2">
           <View className="flex-row items-center gap-2">
-            <View className="w-2 h-2 rounded-full bg-theme-muted/50" />
+            <View className="w-2 h-2 rounded-full bg-theme-accent" />
             <Text className="text-xs font-bold text-theme-muted uppercase tracking-wider">
               {t('dashboard.injuryHeatmap', 'Injury & Soreness Heatmap')}
             </Text>
@@ -242,7 +242,7 @@ export const BodySubTab: React.FC<BodySubTabProps> = ({
           </Text>
         </View>
 
-        {/* Anatomical Mannequin Body Map Capped at 260pt */}
+        {/* High-detail Anatomical Body Map HUD */}
         <AnatomicalBodyMap
           activeNiggles={niggles}
           onSelectBodyPart={handleSelectBodyPart}

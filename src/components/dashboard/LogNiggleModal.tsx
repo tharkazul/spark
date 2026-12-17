@@ -22,6 +22,7 @@ import { Button } from '../ui/Button';
 import { ScalePressable } from '../ui/ScalePressable';
 import { TextInput } from '../ui/TextInput';
 import { useLanguage } from '../../context/LanguageContext';
+import { inferBodyPartFromText } from '../../domain/niggleTextInference';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -35,69 +36,29 @@ interface BodyRegion {
   key: string;
   name: string;
   isBilateral: boolean;
+  /** Canonical suffix format ('part_side') vs legacy prefix ('side_part') */
+  suffixSide?: boolean;
 }
 
 const BODY_REGIONS: BodyRegion[] = [
-  { key: 'ankle_foot', name: 'Ankle & Foot / Heel', isBilateral: true },
-  { key: 'calf', name: 'Calf & Shin', isBilateral: true },
-  { key: 'knee', name: 'Knee', isBilateral: true },
-  { key: 'hamstring', name: 'Hamstring', isBilateral: true },
-  { key: 'quad', name: 'Quadricep', isBilateral: true },
-  { key: 'glute', name: 'Glute & Hip', isBilateral: true },
+  { key: 'heel', name: 'Heel & Achilles', isBilateral: true, suffixSide: true },
+  { key: 'foot', name: 'Foot & Ankle', isBilateral: true, suffixSide: true },
+  { key: 'shin', name: 'Shin', isBilateral: true, suffixSide: true },
+  { key: 'calves', name: 'Calf', isBilateral: true, suffixSide: true },
+  { key: 'knee', name: 'Knee', isBilateral: true, suffixSide: true },
+  { key: 'it_band', name: 'IT Band', isBilateral: true, suffixSide: true },
+  { key: 'hamstrings', name: 'Hamstring', isBilateral: true, suffixSide: true },
+  { key: 'quads', name: 'Quadricep', isBilateral: true, suffixSide: true },
+  { key: 'adductors', name: 'Groin & Inner Thigh', isBilateral: true, suffixSide: true },
+  { key: 'hips', name: 'Hip Flexor', isBilateral: true, suffixSide: true },
+  { key: 'glutes', name: 'Glute', isBilateral: true, suffixSide: true },
   { key: 'lower_back', name: 'Lower Back', isBilateral: false },
   { key: 'upper_back', name: 'Upper Back', isBilateral: false },
-  { key: 'shoulder', name: 'Shoulder', isBilateral: true },
+  { key: 'shoulder', name: 'Shoulder', isBilateral: true, suffixSide: true },
   { key: 'arm', name: 'Arm & Elbow', isBilateral: true },
-  { key: 'core', name: 'Core & Groin', isBilateral: false },
+  { key: 'core', name: 'Core & Abdominals', isBilateral: false },
   { key: 'head_neck', name: 'Head & Neck', isBilateral: false },
 ];
-
-const inferBodyPartFromText = (text: string): { baseKey: string; side: 'left' | 'right' } => {
-  const lower = text.toLowerCase();
-  const isRight = lower.includes('right') || lower.includes('rechts');
-  const side: 'left' | 'right' = isRight ? 'right' : 'left';
-
-  if (/heel|achilles|plantar|foot|feet|ankle|toe|voet|enkel|hiel/i.test(lower)) {
-    return { baseKey: 'ankle_foot', side };
-  }
-  if (/calf|calves|shin|shins|soleus|kuit|scheen/i.test(lower)) {
-    return { baseKey: 'calf', side };
-  }
-  if (/knee|kneecap|patella|meniscus|itb|it band|knie/i.test(lower)) {
-    return { baseKey: 'knee', side };
-  }
-  if (/hamstring|hamstrings/i.test(lower)) {
-    return { baseKey: 'hamstring', side };
-  }
-  if (/quad|quads|quadricep|thigh|bovenbeen/i.test(lower)) {
-    return { baseKey: 'quad', side };
-  }
-  if (/glute|glutes|hip|hips|piriformis|butt|bil|heup/i.test(lower)) {
-    return { baseKey: 'glute', side };
-  }
-  if (/lower back|lumbar|spine|onderrug/i.test(lower)) {
-    return { baseKey: 'lower_back', side: 'left' };
-  }
-  if (/upper back|trap|traps|rhomboid|bovenrug/i.test(lower)) {
-    return { baseKey: 'upper_back', side: 'left' };
-  }
-  if (/shoulder|rotator|deltoid|schouder/i.test(lower)) {
-    return { baseKey: 'shoulder', side };
-  }
-  if (/arm|bicep|tricep|elbow|wrist|forearm|elleboog|pols/i.test(lower)) {
-    return { baseKey: 'arm', side };
-  }
-  if (/chest|pec|borst/i.test(lower)) {
-    return { baseKey: 'chest', side: 'left' };
-  }
-  if (/core|abs|abdominal|groin|lies|buik/i.test(lower)) {
-    return { baseKey: 'core', side: 'left' };
-  }
-  if (/neck|cervical|head|nek|hoofd/i.test(lower)) {
-    return { baseKey: 'head_neck', side: 'left' };
-  }
-  return { baseKey: 'ankle_foot', side };
-};
 
 export function LogNiggleModal({
   visible,
@@ -108,7 +69,7 @@ export function LogNiggleModal({
   const { saveNiggle } = useHealth();
   const [description, setDescription] = useState('');
   const [severity, setSeverity] = useState<number>(3); // 1-10
-  const [selectedBaseKey, setSelectedBaseKey] = useState<string>('ankle_foot');
+  const [selectedBaseKey, setSelectedBaseKey] = useState<string>('heel');
   const [selectedSide, setSelectedSide] = useState<'left' | 'right'>('left');
   const [isManuallySelected, setIsManuallySelected] = useState<boolean>(false);
 
@@ -132,7 +93,7 @@ export function LogNiggleModal({
   const getFullBodyPartId = (baseKey: string, side: 'left' | 'right'): string => {
     const region = BODY_REGIONS.find((r) => r.key === baseKey);
     if (region?.isBilateral) {
-      return `${side}_${baseKey}`;
+      return region.suffixSide ? `${baseKey}_${side}` : `${side}_${baseKey}`;
     }
     return baseKey;
   };

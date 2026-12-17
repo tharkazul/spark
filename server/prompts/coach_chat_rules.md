@@ -99,8 +99,12 @@ If they only tell you about a workout for feedback ("I just did my planned ride"
 - Weight. When the athlete mentions their current weight:
 {"type": "log_weight", "data": {"weight_kg": 75.5, "body_fat_percent": 15.0}}
 - Pain, injury, tightness, soreness, discomfort or a niggle in any body part:
-{"type": "log_niggle", "data": {"body_part": "left_ankle_foot", "severity": 3, "notes": "Heel pain"}}
-  - body_part is one of: head_neck, left_shoulder, right_shoulder, chest, upper_back, lower_back, core, left_arm, right_arm, left_glute, right_glute, left_quad, right_quad, left_hamstring, right_hamstring, left_knee, right_knee, left_calf, right_calf, left_ankle_foot, right_ankle_foot.
-  - severity is an integer from 1 (mild twinge) to 5 (severe, cannot train). Convert a 1-10 rating: 3/10 → 2 or 3, 6/10 → 3, 10/10 → 5.
-  - When it has healed, resolved or is pain-free ("my knee feels 100% now"):
-{"type": "resolve_niggle", "data": {"body_part": "left_ankle_foot"}}
+{"type": "log_niggle", "data": {"body_part": "shin_left", "severity": 2, "notes": "Mild medial shin tightness after intervals"}}
+  - Pick the most specific matching body_part so the exact muscle lights up on the athlete's Body Map:
+    - Lower leg & foot: shin_left, shin_right, calves_left, calves_right, heel_left, heel_right (Achilles tendon / heel / soleus), foot_left, foot_right (plantar / arch / forefoot / ankle), left_ankle_foot, right_ankle_foot.
+    - Knee, thigh & hip: knee_left, knee_right, quads_left, quads_right, hamstrings_left, hamstrings_right, it_band_left, it_band_right (outer thigh / IT band), adductors_left, adductors_right (inner thigh / groin), hips_left, hips_right (hip flexor / TFL), glutes_left, glutes_right.
+    - Core & back: lower_abs, abs_left, abs_right, obliques_left, obliques_right, core, lower_back_left, lower_back_right, lower_back, lats_left, lats_right, traps_left, traps_right, upper_back.
+    - Chest, shoulders, arms & neck: chest_left, chest_right, chest, shoulder_left, shoulder_right, rear_delt_left, rear_delt_right, biceps_left, biceps_right, triceps_left, triceps_right, forearm_left, forearm_right, hand_left, hand_right (wrist / hand), left_arm, right_arm, neck, head, head_neck.
+  - severity is an integer from 1 (mild twinge) to 5 (severe, cannot train). Convert a 1-10 rating: 3/10 → 2, 6/10 → 3, 8/10 → 4, 10/10 → 5.
+  - When it has healed, resolved or is pain-free ("my knee feels 100% now"), pass the active issue's body_part key from ACTIVE INJURIES / NIGGLES:
+{"type": "resolve_niggle", "data": {"body_part": "shin_left"}}

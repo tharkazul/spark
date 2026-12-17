@@ -3,6 +3,12 @@ const express = require('express');
 const coachingTopics = require("../services/coachingTopics");
 const { resolveCoachName, PLAIN_LANGUAGE_RULE } = require("../services/coachPersona");
 const chatReply = require("../services/chatReply");
+const {
+  normalizeNigglePart,
+  nigglePartsMatch,
+  isMoreSpecificPart,
+  getNigglePartLabel,
+} = require("../services/niggleParts");
 const router = express.Router();
 const db = require('../services/db');
 const fs = require('fs');
@@ -662,7 +668,7 @@ router.post("/api/chat", authenticateToken, requireAiConsent, async (req, res) =
                                   nigglesText = activeNiggles
                                     .map(
                                       (n) =>
-                                        `- ${n.body_part}: Severity ${n.severity}/5. ${n.notes || ""}`,
+                                        `- ${n.body_part} (${getNigglePartLabel(n.body_part)}): Severity ${n.severity}/5. ${n.notes || ""}`,
                                     )
                                     .join("\n");
                                 }
@@ -1542,39 +1548,49 @@ Current activity streak: ${gamification.streak} days. Bonus rooka points earned:
                                             parsedData.data.body_part
                                           ) {
                                             const { body_part, severity, notes } = parsedData.data;
+                                            const canonicalPart = normalizeNigglePart(body_part);
                                             const sev = Math.max(1, Math.min(5, Math.round(Number(severity) || 2)));
-                                            await new Promise((resolveNiggle) => {
-                                              db.get(
-                                                `SELECT id FROM athlete_niggles WHERE user_id = ? AND body_part = ? AND status = 'active'`,
-                                                [req.user.id, body_part],
-                                                (err, row) => {
-                                                  if (err) {
-                                                    console.error("DB error checking niggle:", err);
-                                                    return resolveNiggle();
+                                            if (canonicalPart) {
+                                              await new Promise((resolveNiggle) => {
+                                                db.all(
+                                                  `SELECT id, body_part FROM athlete_niggles WHERE user_id = ? AND status = 'active'`,
+                                                  [req.user.id],
+                                                  (err, rows) => {
+                                                    if (err) {
+                                                      console.error("DB error checking niggle:", err);
+                                                      return resolveNiggle();
+                                                    }
+                                                    const exactOrMatching =
+                                                      (rows || []).find((r) => normalizeNigglePart(r.body_part) === canonicalPart) ||
+                                                      (rows || []).find((r) => nigglePartsMatch(r.body_part, canonicalPart));
+
+                                                    if (exactOrMatching) {
+                                                      const updatedPart = isMoreSpecificPart(exactOrMatching.body_part, canonicalPart)
+                                                        ? canonicalPart
+                                                        : normalizeNigglePart(exactOrMatching.body_part) || exactOrMatching.body_part;
+                                                      db.run(
+                                                        `UPDATE athlete_niggles SET body_part = ?, severity = ?, notes = ? WHERE id = ?`,
+                                                        [updatedPart, sev, notes || "", exactOrMatching.id],
+                                                        () => {
+                                                          triggerBackgroundSummary(req.user.id);
+                                                          resolveNiggle();
+                                                        }
+                                                      );
+                                                    } else {
+                                                      db.run(
+                                                        `INSERT INTO athlete_niggles (user_id, body_part, severity, notes, status) VALUES (?, ?, ?, ?, 'active')`,
+                                                        [req.user.id, canonicalPart, sev, notes || ""],
+                                                        () => {
+                                                          triggerBackgroundSummary(req.user.id);
+                                                          resolveNiggle();
+                                                        }
+                                                      );
+                                                    }
                                                   }
-                                                  if (row) {
-                                                    db.run(
-                                                      `UPDATE athlete_niggles SET severity = ?, notes = ? WHERE id = ?`,
-                                                      [sev, notes || "", row.id],
-                                                      () => {
-                                                        triggerBackgroundSummary(req.user.id);
-                                                        resolveNiggle();
-                                                      }
-                                                    );
-                                                  } else {
-                                                    db.run(
-                                                      `INSERT INTO athlete_niggles (user_id, body_part, severity, notes, status) VALUES (?, ?, ?, ?, 'active')`,
-                                                      [req.user.id, body_part, sev, notes || ""],
-                                                      () => {
-                                                        triggerBackgroundSummary(req.user.id);
-                                                        resolveNiggle();
-                                                      }
-                                                    );
-                                                  }
-                                                }
-                                              );
-                                            });
-                                            planUpdated = true;
+                                                );
+                                              });
+                                              planUpdated = true;
+                                            }
                                           } else if (
                                             parsedData &&
                                             parsedData.type === "resolve_niggle" &&
@@ -1582,18 +1598,36 @@ Current activity streak: ${gamification.streak} days. Bonus rooka points earned:
                                             parsedData.data.body_part
                                           ) {
                                             const { body_part } = parsedData.data;
-                                            await new Promise((resolveNiggle) => {
-                                              db.run(
-                                                `UPDATE athlete_niggles SET status = 'resolved', resolved_date = CURRENT_TIMESTAMP WHERE user_id = ? AND body_part = ? AND status = 'active'`,
-                                                [req.user.id, body_part],
-                                                (err) => {
-                                                  if (err) console.error("Failed to resolve niggle via chat:", err);
-                                                  triggerBackgroundSummary(req.user.id);
-                                                  resolveNiggle();
-                                                }
-                                              );
-                                            });
-                                            planUpdated = true;
+                                            const targetPart = normalizeNigglePart(body_part);
+                                            if (targetPart) {
+                                              await new Promise((resolveNiggle) => {
+                                                db.all(
+                                                  `SELECT id, body_part FROM athlete_niggles WHERE user_id = ? AND status = 'active'`,
+                                                  [req.user.id],
+                                                  (err, rows) => {
+                                                    if (err) {
+                                                      console.error("Failed to query active niggles via chat:", err);
+                                                      return resolveNiggle();
+                                                    }
+                                                    const matchingIds = (rows || [])
+                                                      .filter((r) => nigglePartsMatch(r.body_part, targetPart))
+                                                      .map((r) => r.id);
+                                                    if (matchingIds.length === 0) return resolveNiggle();
+                                                    const placeholders = matchingIds.map(() => "?").join(",");
+                                                    db.run(
+                                                      `UPDATE athlete_niggles SET status = 'resolved', resolved_date = CURRENT_TIMESTAMP WHERE user_id = ? AND id IN (${placeholders})`,
+                                                      [req.user.id, ...matchingIds],
+                                                      (updateErr) => {
+                                                        if (updateErr) console.error("Failed to resolve niggle via chat:", updateErr);
+                                                        triggerBackgroundSummary(req.user.id);
+                                                        resolveNiggle();
+                                                      }
+                                                    );
+                                                  }
+                                                );
+                                              });
+                                              planUpdated = true;
+                                            }
                                           } else if (
                                             parsedData &&
                                             parsedData.type === "generate_image" &&
