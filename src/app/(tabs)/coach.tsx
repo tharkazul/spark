@@ -1,5 +1,5 @@
 import { useTheme } from '@/hooks/use-theme';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
@@ -18,16 +18,19 @@ import {
   Platform,
   Image as RNImage,
   TextInput as RNTextInput,
-  ScrollView,
   Text,
   TouchableOpacity,
   View,
-  useColorScheme
 } from 'react-native';
 import Reanimated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useKeyboardMotionContext } from '../../context/KeyboardMotionContext';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { getDisciplineConfig } from '../../utils/disciplineConfig';
+import { ChatWorkoutSheet } from '../../components/chat/ChatWorkoutSheet';
+import { ChatFuelingSheet } from '../../components/chat/ChatFuelingSheet';
+import { InvitePartnerModal } from '../../components/dashboard/InvitePartnerModal';
+import { canEditWorkouts } from '../../utils/permissions';
+import type { PlannedWorkout } from '../../types/plan';
+import type { WorkoutItem } from '../../types/dashboard';
 
 const getImageManipulator = () => {
   try {
@@ -74,9 +77,8 @@ import { ChatMessage, ProposedWorkoutItem, ReplyReference } from '../../types/ch
 import { getCoachAvatarSource, getCoachDisplayName, resolveChatImageUrl } from '../../utils/avatarUtils';
 import { canAccessQuests, hasSubscriptionTier } from '../../utils/permissions';
 
-import { MacroRingGauge } from '../../components/dashboard/MacroRingGauge';
 import { DeviceSyncBanner } from '../../components/dashboard/DeviceSyncBanner';
-import { BottomSheetModal, BottomSheetHeader } from '../../components/ui/BottomSheetModal';
+import { BottomSheetModal } from '../../components/ui/BottomSheetModal';
 import { Chip } from '../../components/ui/Chip';
 import { RookaPoints } from '../../components/ui/RookaPoints';
 import { SportMedallion } from '../../components/ui/SportMedallion';
@@ -104,26 +106,6 @@ function formatDateHeader(dateObj: Date, t?: any, locale?: string): string {
     return dateObj.toLocaleDateString(locale || [], { weekday: 'short', day: 'numeric', month: 'short' });
   }
   return dateObj.toLocaleDateString(locale || [], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
-}
-
-function formatPillWorkoutDate(dateStr?: string, t?: any, locale?: string): string {
-  if (!dateStr) return '';
-  try {
-    const [y, m, d] = dateStr.split('-').map((v) => parseInt(v, 10));
-    if (!y || !m || !d) return dateStr;
-    const target = new Date(y, m - 1, d);
-    const now = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const diffDays = Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-
-    if (diffDays === 0) return t ? t('common.today', 'Today') : 'Today';
-    if (diffDays === 1) return t ? t('common.tomorrow', 'Tomorrow') : 'Tomorrow';
-    if (diffDays === -1) return t ? t('common.yesterday', 'Yesterday') : 'Yesterday';
-
-    return target.toLocaleDateString(locale || 'en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-  } catch (_) {
-    return dateStr;
-  }
 }
 
 type ChatListItem =
@@ -430,7 +412,7 @@ export default function CoachScreen() {
   } = useCoachChat();
   const { user } = useUser();
   const aiEnabled = user?.aiConsent === true;
-  const { presentPaywall } = useSubscription();
+  const { presentPaywall, isSubscribed } = useSubscription();
   const { plan } = usePlan();
   const { nutrition, clearLoggedNutrition } = usePhysique();
   const insets = useSafeAreaInsets();
@@ -444,6 +426,15 @@ export default function CoachScreen() {
 
   const [isWorkoutModalOpen, setIsWorkoutModalOpen] = useState(false);
   const [selectedPillWorkout, setSelectedPillWorkout] = useState<ProposedWorkoutItem | null>(null);
+  const [inviteWorkout, setInviteWorkout] = useState<WorkoutItem | null>(null);
+  // What a button in the workout or fueling sheet does once that sheet has closed: iOS shows
+  // no other sheet or tab's editor while one is still closing.
+  const afterSheetRef = useRef<(() => void) | null>(null);
+  const runAfterSheet = useCallback(() => {
+    const next = afterSheetRef.current;
+    afterSheetRef.current = null;
+    next?.();
+  }, []);
   const [authToken, setAuthTokenState] = useState<string | null>(getAuthToken());
   const [isNutritionModalOpen, setIsNutritionModalOpen] = useState(false);
   const [isQuestModalOpen, setIsQuestModalOpen] = useState(false);
@@ -666,7 +657,8 @@ export default function CoachScreen() {
     return plan.filter((w) => w.date === todayStr || w.day === 'TODAY');
   }, [plan]);
 
-  const handlePickImage = async () => {
+  /** `onPicked` runs as soon as photos are chosen, before they are resized. */
+  const handlePickImage = async (onPicked?: () => void) => {
     try {
       if (!ImagePicker || typeof ImagePicker.launchImageLibraryAsync !== 'function') {
         return;
@@ -682,6 +674,7 @@ export default function CoachScreen() {
       if (!result.canceled && result.assets && result.assets.length > 0) {
         const validAssets = result.assets.filter((a) => !!a.uri);
         if (validAssets.length === 0) return;
+        onPicked?.();
 
         // Show skeleton loading tiles right away while images are resized and base64-encoded.
         setPendingImageCount((prev) => prev + validAssets.length);
@@ -1016,13 +1009,44 @@ export default function CoachScreen() {
   const primaryWorkoutDuration = useMemo(() => {
     return primaryWorkout ? calculateWorkoutDurationMinutes(primaryWorkout) : 0;
   }, [primaryWorkout]);
-  const totalTodayRooka = todayWorkouts.reduce((acc, w) => acc + (w.target_rooka || (w as any).rookaPoints || 0), 0);
-  const totalTargetKcal = useMemo(() => {
-    const carbs = nutrition?.carbsTarget || 280;
-    const protein = nutrition?.proteinTarget || 200;
-    const fat = nutrition?.fatTarget || 80;
-    return carbs * 4 + protein * 4 + fat * 9;
-  }, [nutrition]);
+  const fueling = useMemo(
+    () => ({
+      target: { carbs: nutrition?.carbsTarget || 280, protein: nutrition?.proteinTarget || 200, fat: nutrition?.fatTarget || 80 },
+      logged: { carbs: nutrition?.loggedCarbs || 0, protein: nutrition?.loggedProtein || 0, fat: nutrition?.loggedFat || 0 },
+    }),
+    [nutrition]
+  );
+
+  // The plan's row for the workout open in the sheet. A card in the chat carries only the date,
+  // sport and title the coach sent; editing it or inviting someone needs the row's id.
+  const selectedPlanWorkout = useMemo<PlannedWorkout | null>(() => {
+    const w: any = selectedPillWorkout;
+    if (!w || !Array.isArray(plan)) return null;
+    if (w.id != null) {
+      const byId = plan.find((p) => String(p.id) === String(w.id));
+      if (byId) return byId;
+    }
+    return plan.find((p) => p.date === w.date && (p.description || p.title) === w.description) || null;
+  }, [selectedPillWorkout, plan]);
+
+  // The invite sheet takes a Planning workout; it shows the title, date and day.
+  const toInviteItem = (p: PlannedWorkout): WorkoutItem => {
+    const d = new Date(`${p.date}T12:00:00`);
+    const locale = getLocaleTag(language);
+    return {
+      id: String(p.id),
+      date: p.date,
+      day: d.toLocaleDateString(locale, { weekday: 'short' }),
+      dateStr: d.toLocaleDateString(locale, { day: 'numeric', month: 'short' }),
+      type: p.sport as WorkoutItem['type'],
+      sport: p.sport,
+      title: p.title || p.description,
+      duration: '',
+      rookaPoints: p.target_rooka || 0,
+      isStructured: false,
+      isCompleted: Boolean(p.isCompleted),
+    };
+  };
 
   const activeQuest = quests?.find((q) => q.status === 'active') || null;
   const questProgressPercent = activeQuest
@@ -1045,10 +1069,6 @@ export default function CoachScreen() {
       setQuestLoading(false);
     }
   };
-
-  // One palette for every screen; see utils/disciplineConfig.
-  const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
-  const getSportIconConfig = (sport?: string) => getDisciplineConfig(sport, scheme);
 
 
   const now = new Date();
@@ -1103,271 +1123,65 @@ export default function CoachScreen() {
           </TouchableOpacity>
         </Modal>
 
-        {/* Workout Detail Sheet Modal */}
-        <BottomSheetModal
+        {/* A workout card in the chat, or the workout button above it. Closing keeps the
+            workout, so the sheet doesn't change while it slides away. */}
+        <ChatWorkoutSheet
           visible={isWorkoutModalOpen}
-          onClose={() => {
+          onClose={() => setIsWorkoutModalOpen(false)}
+          onHidden={runAfterSheet}
+          workout={selectedPillWorkout}
+          planWorkout={selectedPlanWorkout}
+          canEdit={canEditWorkouts(user?.subscription_tier, isSubscribed)}
+          onEdit={(p) => {
+            // The editor lives on the Planning page, which opens it for this parameter.
+            afterSheetRef.current = () => router.navigate({ pathname: '/(tabs)', params: { editWorkout: String(p.id) } });
             setIsWorkoutModalOpen(false);
-            setSelectedPillWorkout(null);
           }}
-          showHandle
-          header={
-            selectedPillWorkout ? (
-              <View className="flex-row items-center justify-between mb-4">
-                <View className="flex-row items-center gap-3">
-                  <SportMedallion sport={selectedPillWorkout.sport} title={selectedPillWorkout.description} size={40} />
-                  <View>
-                    <Text className="text-lg font-extrabold text-theme-text">
-                      {(selectedPillWorkout.sport || '').toLowerCase() === 'rest'
-                        ? t('common.restDay', 'Rest Day')
-                        : t('dashboard.workoutDetails', 'Workout Details')}
-                    </Text>
-                    <Text className="text-xs text-theme-muted font-bold">
-                      {formatPillWorkoutDate(selectedPillWorkout.date, t, language) ||
-                        selectedPillWorkout.date ||
-                        t('common.today', 'Today')}
-                    </Text>
-                  </View>
-                </View>
-                {selectedPillWorkout.target_rooka && selectedPillWorkout.target_rooka > 0 ? (
-                  <Chip
-                    variant="points"
-                    size="md"
-                    label={Math.round(selectedPillWorkout.target_rooka)}
-                  />
-                ) : null}
-              </View>
-            ) : null
-          }
-        >
-          {selectedPillWorkout ? (
-            (() => {
-              const cfg = getSportIconConfig(selectedPillWorkout.sport);
-              let steps: any[] = [];
-              if (selectedPillWorkout.steps_json) {
-                try {
-                  steps = typeof selectedPillWorkout.steps_json === 'string'
-                    ? JSON.parse(selectedPillWorkout.steps_json)
-                    : selectedPillWorkout.steps_json;
-                } catch (_) {}
-              }
+          onUpgrade={() => {
+            setIsWorkoutModalOpen(false);
+            presentPaywall('coach');
+          }}
+          onInvite={(p) => {
+            afterSheetRef.current = () => setInviteWorkout(toInviteItem(p));
+            setIsWorkoutModalOpen(false);
+          }}
+          onViewPlan={() => {
+            setIsWorkoutModalOpen(false);
+            // `/(tabs)/planning` was an alias route re-exporting the Planning
+            // screen. The tab pager only carries the five declared screens, so
+            // go to the real one.
+            router.push('/(tabs)');
+          }}
+        />
+        <InvitePartnerModal visible={!!inviteWorkout} onClose={() => setInviteWorkout(null)} workout={inviteWorkout} />
 
-              return (
-                <>
-                  <View className="bg-theme-bg p-4 rounded-2xl border border-theme-border/60 mb-5">
-                    {/* Top Sport Line */}
-                    <View className="flex-row items-center justify-between mb-2 pb-2 border-b border-theme-border/40">
-                      <View className="flex-row items-center gap-2">
-                        <View
-                          style={{ backgroundColor: cfg.tint }}
-                          className="w-7 h-7 rounded-lg items-center justify-center"
-                        >
-                          {cfg.family === 'MaterialCommunityIcons' ? (
-                            <MaterialCommunityIcons name={cfg.icon as any} size={15} color={cfg.color} />
-                          ) : (
-                            <Ionicons name={cfg.icon as any} size={15} color={cfg.color} />
-                          )}
-                        </View>
-                        <Text className="text-sm font-extrabold text-theme-text">
-                          {selectedPillWorkout.sport ? t(`sports.${selectedPillWorkout.sport.toLowerCase()}`, selectedPillWorkout.sport) : t('activityDetail.workout')}
-                        </Text>
-                      </View>
-                      {selectedPillWorkout.target_rooka && selectedPillWorkout.target_rooka > 0 ? (
-                        <RookaPoints value={Math.round(selectedPillWorkout.target_rooka)} variant="badge" />
-                      ) : null}
-                    </View>
-
-                    {/* Workout Title / Name */}
-                    {selectedPillWorkout.description ? (
-                      <Text className="text-sm font-extrabold text-theme-text mb-1.5 leading-snug">
-                        {selectedPillWorkout.description}
-                      </Text>
-                    ) : null}
-
-                    {/* Workout Focus / Instructions */}
-                    {selectedPillWorkout.details ? (
-                      <Text className="text-xs text-theme-muted font-normal leading-relaxed mb-2">
-                        {selectedPillWorkout.details}
-                      </Text>
-                    ) : null}
-
-                    
-                  </View>
-                </>
-              );
-            })()
-          ) : (
-            <>
-              <View className="flex-row items-center justify-between mb-4">
-                <View className="flex-row items-center gap-3">
-                  <SportMedallion sport={primaryWorkout?.sport || 'Rest'} title={primaryWorkout?.description} size={40} />
-                  <View>
-                    <Text className="text-lg font-extrabold text-theme-text">
-                      {todayWorkouts.length > 1 ? t('coach.todaysWorkouts', "Today's Workouts") : t('coach.todaysWorkout', "Today's Workout")}
-                    </Text>
-                    <Text className="text-xs text-theme-muted font-bold">{dateBadgeStr}</Text>
-                  </View>
-                </View>
-                {totalTodayRooka > 0 ? (
-                  <Chip
-                    variant="points"
-                    size="md"
-                    label={Math.round(totalTodayRooka)}
-                  />
-                ) : null}
-              </View>
-
-              {todayWorkouts.length > 0 ? (
-                <View className="gap-y-3 mb-5">
-                  {todayWorkouts.map((w, idx) => {
-                    return (
-                      <View key={`modal-w-${idx}`} className="bg-theme-bg p-4 rounded-2xl border border-theme-border/60">
-                        {/* Top Sport Line */}
-                        <View className="flex-row items-center justify-between mb-2 pb-2 border-b border-theme-border/40">
-                          <View className="flex-row items-center gap-2">
-                            <SportMedallion sport={w.sport || 'Workout'} title={w.description} size={24} />
-                            <Text className="text-sm font-extrabold text-theme-text">{w.sport ? t(`sports.${w.sport.toLowerCase()}`, w.sport) : t('activityDetail.workout')}</Text>
-                          </View>
-                          {w.target_rooka ? (
-                            <RookaPoints value={Math.round(w.target_rooka)} variant="badge" />
-                          ) : null}
-                        </View>
-
-                        {/* Workout Title / Name */}
-                        {w.description ? (
-                          <Text className="text-sm font-extrabold text-theme-text mb-1.5 leading-snug">
-                            {w.description}
-                          </Text>
-                        ) : null}
-
-                        {/* Workout Focus / Instructions */}
-                        {w.details ? (
-                          <Text className="text-xs text-theme-muted font-normal leading-relaxed">
-                            {w.details}
-                          </Text>
-                        ) : null}
-                      </View>
-                    );
-                  })}
-                </View>
-              ) : (
-                <View className="bg-theme-bg p-5 rounded-2xl border border-theme-border/60 mb-5 items-center">
-                  <Ionicons name="moon-outline" size={28} color={theme.textSecondary} />
-                  <Text className="text-sm font-bold text-theme-text mt-2">{t('coach.restRecoveryDay', 'Rest & Recovery Day')}</Text>
-                  <Text className="text-xs text-theme-muted text-center mt-1">{t('coach.noWorkoutScheduled', 'No structured workout scheduled for today.')}</Text>
-                </View>
-              )}
-            </>
-          )}
-
-          <View className="flex-row gap-3">
-            <TouchableOpacity
-              onPress={() => {
-                setIsWorkoutModalOpen(false);
-                setSelectedPillWorkout(null);
-                // `/(tabs)/planning` was an alias route re-exporting the Planning
-                // screen. The tab pager only carries the five declared screens, so
-                // go to the real one.
-                router.push('/(tabs)');
-              }}
-              className="flex-1 py-3.5 bg-theme-bg border border-theme-border rounded-xl flex-row items-center justify-center gap-2"
-            >
-              <Ionicons name="calendar-outline" size={16} color={theme.tint} />
-              <Text className="text-xs font-extrabold text-theme-accent">{t('coach.viewFullPlan', 'View Full Plan')}</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={() => {
-                setIsWorkoutModalOpen(false);
-                setSelectedPillWorkout(null);
-              }}
-              className="flex-1 py-3.5 bg-theme-accent-strong rounded-xl items-center justify-center"
-            >
-              <Text className="text-xs font-extrabold text-white">{t('common.gotIt', 'Got it')}</Text>
-            </TouchableOpacity>
-          </View>
-        </BottomSheetModal>
-
-        {/* Nutrition Detail Sheet Modal */}
-        <BottomSheetModal
+        <ChatFuelingSheet
           visible={isNutritionModalOpen}
           onClose={() => setIsNutritionModalOpen(false)}
-          showHandle
-          header={
-            <View className="flex-row items-center justify-between mb-4">
-              <View className="flex-row items-center gap-3">
-                <View className="w-10 h-10 rounded-full bg-theme-accent/15 items-center justify-center">
-                  <Ionicons name="restaurant-outline" size={20} color={theme.tint} />
-                </View>
-                <View>
-                  <Text className="text-base font-bold text-theme-text font-rajdhani">{t('coach.todaysFueling', "Today's Fueling")}</Text>
-                  <Text className="text-xs text-theme-muted font-medium">{t('coach.macroTargetsEnergyBudget', 'Macro targets & energy budget')}</Text>
-                </View>
-              </View>
-              {((nutrition?.loggedCarbs || 0) > 0 || (nutrition?.loggedProtein || 0) > 0 || (nutrition?.loggedFat || 0) > 0) && (
-                <TouchableOpacity
-                  onPress={async () => {
-                    try {
-                      await clearLoggedNutrition();
-                    } catch (e) {
-                      console.error('Failed to clear nutrition:', e);
-                    }
-                  }}
-                  className="flex-row items-center gap-1 bg-theme-bg px-2.5 py-1 rounded-full border border-theme-border"
-                >
-                  <Ionicons name="refresh-outline" size={12} color={theme.textSecondary} />
-                  <Text className="text-[11px] font-bold text-theme-muted">{t('common.reset', 'Reset')}</Text>
-                </TouchableOpacity>
-              )}
-            </View>
-          }
-        >
-
-          {/* Total Target Energy Hero */}
-          <View className="mb-4 items-center py-1">
-            <Text className="text-[11px] font-bold text-theme-muted uppercase tracking-wider mb-0.5">
-              {t('dashboard.dailyEnergyTarget')}
-            </Text>
-            <Text className="text-3xl font-rajdhani font-bold text-theme-text tabular-nums">
-              {totalTargetKcal.toLocaleString()} <Text className="text-base text-theme-muted font-normal">kcal</Text>
-            </Text>
-            <Text className="text-xs text-theme-muted mt-0.5 text-center font-medium">
-              {t('coach.calculatedFromVolume', 'Calculated from your training volume and target weight')}
-            </Text>
-          </View>
-
-          {/* 3 Live Macro Rings Row */}
-          <View className="bg-theme-card p-4 rounded-2xl border border-theme-border mb-5 flex-row justify-around items-center">
-            <MacroRingGauge
-              label="Carbs"
-              target={nutrition?.carbsTarget || 280}
-              logged={nutrition?.loggedCarbs || 0}
-              size={88}
-            />
-            <MacroRingGauge
-              label="Protein"
-              target={nutrition?.proteinTarget || 200}
-              logged={nutrition?.loggedProtein || 0}
-              size={88}
-            />
-            <MacroRingGauge
-              label="Fat"
-              target={nutrition?.fatTarget || 80}
-              logged={nutrition?.loggedFat || 0}
-              size={88}
-            />
-          </View>
-
-          {/* Footer Actions */}
-          <View className="flex-row gap-3">
-            <TouchableOpacity
-              onPress={() => setIsNutritionModalOpen(false)}
-              className="flex-1 py-3.5 bg-theme-accent-strong rounded-button items-center justify-center"
-            >
-              <Text className="text-xs font-bold text-white">{t('common.gotIt', 'Got it')}</Text>
-            </TouchableOpacity>
-          </View>
-        </BottomSheetModal>
+          onHidden={runAfterSheet}
+          fueling={fueling}
+          coachName={getCoachDisplayName(user)}
+          onLogMeal={() => {
+            // A meal is logged by sending the coach a photo of it (the camera is off in the app).
+            // The picker opens over this sheet: opened while the sheet closes, iOS hangs it on the
+            // closing sheet, out of sight, and no picker opens after it. Photos chosen, the sheet
+            // closes, so they show in the message box; cancelled, the athlete is back on the sheet.
+            handlePickImage(() => setIsNutritionModalOpen(false));
+          }}
+          onAskWhatToEat={() => {
+            // Into the message box, not sent: the athlete can still add to it.
+            setInputText(t('coach.whatToEatPrompt', 'What should I eat for the rest of today?'));
+            afterSheetRef.current = () => inputRef.current?.focus();
+            setIsNutritionModalOpen(false);
+          }}
+          onReset={async () => {
+            try {
+              await clearLoggedNutrition();
+            } catch (e) {
+              console.error('Failed to clear nutrition:', e);
+            }
+          }}
+        />
 
         {/* Quest Detail Sheet Modal */}
         <BottomSheetModal
@@ -1479,21 +1293,10 @@ export default function CoachScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* Docked Glanceable Telemetry Micro-Pill Strip */}
+        {/* Docked Glanceable Telemetry Micro-Pill Strip. A plain row, not a scroller: the pills
+            share it equally (flex 1), whatever their labels, and a long label is cut short. */}
         <View className="py-2 bg-theme-bg border-b border-theme-border/20">
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{
-              flexGrow: 1,
-              minWidth: '100%',
-              paddingHorizontal: 16,
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 8,
-            }}
-            className="flex-row gap-2"
-          >
+          <View style={{ paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             {/* 1. Workout Micro-Pill */}
             <TouchableOpacity
               onPress={() => {
@@ -1502,7 +1305,7 @@ export default function CoachScreen() {
                 setIsWorkoutModalOpen(true);
               }}
               activeOpacity={0.75}
-              style={{ flexGrow: 1 }}
+              style={{ flex: 1 }}
               className="h-9 bg-theme-card border border-theme-border px-3 rounded-full flex-row items-center justify-center gap-2"
             >
               <SportMedallion sport={primaryWorkout?.sport || 'Rest'} title={primaryWorkout?.description} size={20} />
@@ -1538,7 +1341,7 @@ export default function CoachScreen() {
                   setIsNutritionModalOpen(true);
                 }}
                 activeOpacity={0.75}
-                style={{ flexGrow: 1 }}
+                style={{ flex: 1 }}
                 className="h-9 bg-theme-card border border-theme-border px-3 rounded-full flex-row items-center justify-center gap-2"
               >
                 <Ionicons name="restaurant-outline" size={15} color="#F59E0B" />
@@ -1556,7 +1359,7 @@ export default function CoachScreen() {
                   setIsQuestModalOpen(true);
                 }}
                 activeOpacity={0.75}
-                style={{ flexGrow: 1 }}
+                style={{ flex: 1 }}
                 className="h-9 bg-theme-card border border-theme-border px-3 rounded-full flex-row items-center justify-center gap-2"
               >
                 <Ionicons name="trophy-outline" size={15} color="#FB923C" />
@@ -1568,7 +1371,7 @@ export default function CoachScreen() {
                 </Text>
               </TouchableOpacity>
             )}
-          </ScrollView>
+          </View>
         </View>
 
         {/* Day-1 Full-Access Welcome Pass Banner (ROO-8: free users on signup calendar day) */}
@@ -1757,7 +1560,7 @@ export default function CoachScreen() {
             {!isRecording && !isTranscribing && (
               <View className="self-start pt-1">
                 <TouchableOpacity
-                  onPress={handlePickImage}
+                  onPress={() => handlePickImage()}
                   hitSlop={6}
                   className="w-9 h-9 rounded-full bg-theme-bg border border-theme-border items-center justify-center active:opacity-70"
                 >

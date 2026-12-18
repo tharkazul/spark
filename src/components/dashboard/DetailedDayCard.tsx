@@ -15,7 +15,7 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
 import { calculateWorkoutDurationMinutes, formatDuration } from '../../utils/format';
 import { firstSentence } from '../../utils/stepSummary';
-import { getSportArt } from '../../utils/sportIcons';
+import { getSportArt, SPORT_ART_FOCUS } from '../../utils/sportIcons';
 import { WorkoutStructureBar } from './WorkoutStructureBar';
 import { WhyThisWorkoutSheet } from './WhyThisWorkoutSheet';
 import { MethodChip } from '../training/MethodChip';
@@ -78,8 +78,6 @@ interface DetailedDayCardProps {
   weekHasMissed?: boolean;
 }
 
-/** The row thumbnails and the art cards crop the 2:1 sport art around its subject, which sits right of centre. */
-const ART_FOCUS = { left: '70%' } as const;
 const THUMB = 56;
 
 const isRest = (sport?: SportType | string) => String(sport || '').toUpperCase() === 'REST';
@@ -233,7 +231,7 @@ export function DetailedDayCard({
             className="overflow-hidden bg-theme-inset items-center justify-center"
           >
             {art ? (
-              <Image source={art} contentFit="cover" contentPosition={ART_FOCUS} style={StyleSheet.absoluteFill} accessible={false} />
+              <Image source={art} contentFit="cover" contentPosition={SPORT_ART_FOCUS} style={StyleSheet.absoluteFill} accessible={false} />
             ) : (
               <Ionicons name="moon" size={22} color={theme.textSecondary} />
             )}
@@ -335,7 +333,7 @@ export function DetailedDayCard({
                   <Image
                     source={getSportArt(workout.type, workout.title, scheme)}
                     contentFit="cover"
-                    contentPosition={ART_FOCUS}
+                    contentPosition={SPORT_ART_FOCUS}
                     transition={150}
                     style={StyleSheet.absoluteFill}
                     accessible={false}

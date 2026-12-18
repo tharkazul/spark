@@ -3,7 +3,7 @@ import { useLanguage } from '@/context/LanguageContext';
 import { useTheme } from '@/hooks/use-theme';
 import { View, Text, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { SportMedallion } from '../ui/SportMedallion';
+import { SportArtThumb } from '../ui/SportArtThumb';
 import { EventInvitePayload } from '../../types/chat';
 
 interface EventInviteCardProps {
@@ -52,7 +52,7 @@ export const EventInviteCard: React.FC<EventInviteCardProps> = ({
   return (
     <View className="my-3 bg-theme-card/90 border border-theme-border rounded-tile p-4 shadow-sm">
       <View className="flex-row items-center gap-3 mb-3">
-        <SportMedallion sport={payload.sport} title={payload.description} size={36} />
+        <SportArtThumb sport={payload.sport} title={payload.description} size={44} radius={10} />
         <View className="flex-1">
           <Text className="text-theme-text font-bold text-sm">
             {payload.inviter_name ? t('chatCards.invitedYou', { name: payload.inviter_name }) : t('chatCards.eventInvitation')}

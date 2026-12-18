@@ -2,8 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { track } from '../../services/analytics';
 import { View, Text, Alert, ActivityIndicator, TextInput, KeyboardAvoidingView, Platform, FlatList } from 'react-native';
 import { ScalePressable } from '../ui/ScalePressable';
-import { Image } from 'expo-image';
-import { getFullProfilePhotoUrl } from '../../utils/avatarUtils';
+import { UserAvatar } from '../ui/UserAvatar';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../hooks/use-theme';
 import { useLanguage } from '../../context/LanguageContext';
@@ -162,18 +161,8 @@ export function InvitePartnerModal({ visible, onClose, workout }: InvitePartnerM
             : 'border-slate-200 dark:border-theme-border/50 bg-slate-50/60 dark:bg-theme-bg'
         }`}
       >
-        {item.profile_picture_url ? (
-          <Image
-            source={{ uri: getFullProfilePhotoUrl(item.profile_picture_url) || undefined }}
-            className="w-10 h-10 rounded-full mr-3"
-          />
-        ) : (
-          <View className="w-10 h-10 rounded-full bg-emerald-500/15 items-center justify-center mr-3">
-            <Text className="text-sm font-extrabold text-emerald-600 dark:text-emerald-400">
-              {item.username.charAt(0).toUpperCase()}
-            </Text>
-          </View>
-        )}
+        {/* The shared avatar: the photo, or initials when there is none or it fails to load. */}
+        <UserAvatar photoUrl={item.profile_picture_url} userId={item.friend_id} name={item.username} size="md" className="mr-3" />
 
         <View className="flex-1 ml-1">
           <Text className="text-slate-900 dark:text-theme-text font-bold text-base">{item.username}</Text>
