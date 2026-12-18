@@ -26,7 +26,6 @@ import Animated, { FadeInDown, FadeOutUp, LinearTransition } from 'react-native-
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { ScreenHeaderTitleRow } from '../../components/ui/ScreenHeaderTitleRow';
-import { Button } from '../../components/ui/Button';
 import { PagerTabs } from '../../components/ui/PagerTabs';
 import { PagerLockContext } from '../../context/PagerLockContext';
 import { useSeason } from '../../context/SeasonStore';
@@ -49,7 +48,7 @@ import { canEditWorkouts } from '../../utils/permissions';
 import { planApi } from '../../services/apiServices';
 
 import { DetailedDayCard } from '../../components/dashboard/DetailedDayCard';
-import { SideBySideWeekBar } from '../../components/dashboard/SideBySideWeekBar';
+import { EarlierDaysToggle, WeekProgressSummary } from '../../components/dashboard/WeekPageParts';
 import { TodaysPlanSkeleton } from '../../components/skeletons/TodaysPlanSkeleton';
 import { HomeAskCoachCard } from '../../components/home/HomeAskCoachCard';
 
@@ -285,6 +284,9 @@ export default function PlanningHomeScreen() {
 
   const initialTodayIndex = (new Date().getDay() + 6) % 7;
   const [selectedDayIndex, setSelectedDayIndex] = useState<number>(initialTodayIndex);
+  // This week's days before today stay folded into one row until it is tapped. Opening it
+  // holds for that week only (the Monday's time), so another week starts folded again.
+  const [earlierOpenFor, setEarlierOpenFor] = useState<number | null>(null);
   const [dayYPositions, setDayYPositions] = useState<Record<number, number>>({});
   const dayYPositionsRef = useRef<Record<number, number>>({});
   const dayCardRefs = useRef<(View | null)[]>([]);
@@ -360,7 +362,7 @@ export default function PlanningHomeScreen() {
         clearTimeout(t2);
         clearTimeout(t3);
       };
-    }, [refreshPlan, scrollToSelectedDay])
+    }, [refreshPlan, scrollToSelectedDay, setWeekStart])
   );
 
   useEffect(() => {
@@ -435,7 +437,7 @@ export default function PlanningHomeScreen() {
 
   const weekEnd = new Date(weekStart);
   weekEnd.setDate(weekEnd.getDate() + 6);
-  const weekRangeLabel = `${formatShortDate(weekStart, language)} - ${formatShortDate(weekEnd, language)}`;
+  const weekRangeLabel = `${formatShortDate(weekStart, language)} – ${formatShortDate(weekEnd, language)}`;
 
   // Compute 7-Day Agenda Dynamically from weekStart
   const DAYS_HEADER = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
@@ -553,11 +555,21 @@ export default function PlanningHomeScreen() {
     d.workouts.filter((w) => String(w.type).toUpperCase() !== 'REST')
   );
   const totalPlannedCount = allActiveWorkouts.length;
-  const doneCount = allActiveWorkouts.filter((w) => w.isCompleted).length;
   const totalPoints = Math.round(
     allActiveWorkouts.reduce((sum, w) => sum + (w.rookaPoints || 0), 0)
   );
-  const progressPct = totalPlannedCount > 0 ? Math.round((doneCount / totalPlannedCount) * 100) : 0;
+  // This week's days before today fold into one row, except the one that is open.
+  const todayIdxInWeek = weeklyAgenda.findIndex((d) => d.isToday);
+  const showEarlierDays = earlierOpenFor === weekStart.getTime();
+  const isFoldedDay = (idx: number) => isCurrentWeek && idx < todayIdxInWeek && idx !== selectedDayIndex;
+  const firstFoldedIdx = weeklyAgenda.findIndex((_, idx) => isFoldedDay(idx));
+  // The fold row rides at the top of the first day shown at or after it, so scrolling to
+  // that day (today, as the page opens) keeps the row in view right above it.
+  const foldRowHostIdx =
+    firstFoldedIdx < 0
+      ? -1
+      : weeklyAgenda.findIndex((_, idx) => idx >= firstFoldedIdx && (showEarlierDays || !isFoldedDay(idx)));
+
   // Same rule as the Home week dots: a past day with a session that wasn't done.
   const weekHasMissed = weeklyAgenda.some(
     (d) =>
@@ -839,18 +851,57 @@ export default function PlanningHomeScreen() {
           <Text className="text-3xl font-extrabold text-theme-text tracking-tight" numberOfLines={1}>
             {pageIndex === 0 ? t('home.segmentToday') : t('tabs.planning', 'Planning')}
           </Text>
-          <View className="flex-row items-center gap-1.5 mt-0.5">
-            <Text className="text-base font-bold text-theme-muted" numberOfLines={1}>
-              {headerDate}
-            </Text>
-            {todayWeather?.tempMax ? (
-              <>
-                <Text className="text-base font-bold text-theme-muted">·</Text>
-                <Ionicons name={(todayWeather.icon as any) || 'partly-sunny-outline'} size={15} color={theme.textSecondary} />
-                <Text className="text-base font-bold text-theme-muted">{todayWeather.tempMax}</Text>
-              </>
-            ) : null}
-          </View>
+          {pageIndex === 0 ? (
+            <View className="flex-row items-center gap-1.5 mt-0.5">
+              <Text className="text-base font-bold text-theme-muted" numberOfLines={1}>
+                {headerDate}
+              </Text>
+              {todayWeather?.tempMax ? (
+                <>
+                  <Text className="text-base font-bold text-theme-muted">·</Text>
+                  <Ionicons name={(todayWeather.icon as any) || 'partly-sunny-outline'} size={15} color={theme.textSecondary} />
+                  <Text className="text-base font-bold text-theme-muted">{todayWeather.tempMax}</Text>
+                </>
+              ) : null}
+            </View>
+          ) : (
+            // The week on show, with its arrows, in the date's place.
+            <View className="flex-row items-center gap-1 mt-0.5">
+              <TouchableOpacity
+                onPress={handlePrevWeek}
+                hitSlop={{ top: 12, bottom: 12, left: 12, right: 8 }}
+                accessibilityRole="button"
+                accessibilityLabel={t('dashboard.weekPrev', 'Previous week')}
+                className="-ml-1"
+              >
+                <Ionicons name="chevron-back" size={18} color={theme.textSecondary} />
+              </TouchableOpacity>
+              <Text className="text-base font-bold text-theme-muted" numberOfLines={1}>
+                {weekRangeLabel}
+              </Text>
+              <TouchableOpacity
+                onPress={handleNextWeek}
+                hitSlop={{ top: 12, bottom: 12, left: 8, right: 12 }}
+                accessibilityRole="button"
+                accessibilityLabel={t('dashboard.weekNext', 'Next week')}
+              >
+                <Ionicons name="chevron-forward" size={18} color={theme.textSecondary} />
+              </TouchableOpacity>
+              {!isCurrentWeek ? (
+                <TouchableOpacity
+                  onPress={() => {
+                    Haptics.selectionAsync();
+                    setWeekStart(getMonday(new Date()));
+                  }}
+                  hitSlop={{ top: 12, bottom: 12, left: 6, right: 6 }}
+                  accessibilityRole="button"
+                  className="ml-1.5 px-2.5 rounded-full bg-theme-accent/15"
+                >
+                  <Text className="text-sm font-bold text-theme-accent">{t('dashboard.thisWeek', 'This week')}</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          )}
         </ScreenHeaderTitleRow>
 
         <PagerTabs
@@ -975,99 +1026,18 @@ export default function PlanningHomeScreen() {
 
         {/* PAGE 1: WEEK */}
         <View style={{ width: SCREEN_WIDTH }} className="flex-1">
-          <View className="bg-theme-bg px-4 pb-3 border-b border-theme-border z-10">
-          {/* Date Pager Row */}
-          <View className="flex-row items-center justify-between mt-2 mb-2.5">
-            <View className="flex-row items-center gap-1.5">
-              <TouchableOpacity
-                onPress={handlePrevWeek}
-                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                className="w-8 h-8 items-center justify-center rounded-full"
-              >
-                <Ionicons
-                  name="chevron-back"
-                  size={18}
-                  color={isDark ? '#94A3B8' : '#64748B'}
-                />
-              </TouchableOpacity>
+          <View className="bg-theme-bg px-4 pt-3 pb-2 z-10 gap-y-4">
+          <TodayWeekStrip week={weeklyAgenda} selectedIndex={selectedDayIndex} labelsAbove onPressDay={handleSelectDay} />
 
-              <Text className="text-base font-bold text-theme-text px-1">
-                {weekRangeLabel}
-              </Text>
-
-              <TouchableOpacity
-                onPress={handleNextWeek}
-                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                className="w-8 h-8 items-center justify-center rounded-full"
-              >
-                <Ionicons
-                  name="chevron-forward"
-                  size={18}
-                  color={isDark ? '#94A3B8' : '#64748B'}
-                />
-              </TouchableOpacity>
-            </View>
-
-            {/* This week jump button if not currently viewing this week */}
-            {!isCurrentWeek && (
-              <Button
-                variant="ghost"
-                size="sm"
-                label={t('dashboard.thisWeek', 'This week')}
-                onPress={() => {
-                  Haptics.selectionAsync();
-                  setWeekStart(getMonday(new Date()));
-                }}
-              />
-            )}
-          </View>
-
-          {/* 7-Tile Week Strip (Height 84, no card around it) */}
-          <SideBySideWeekBar
-            agenda={weeklyAgenda}
-            selectedDayIndex={selectedDayIndex}
-            onSelectDay={handleSelectDay}
+          <WeekProgressSummary
+            workouts={allActiveWorkouts}
+            points={totalPoints}
+            sendWeek={
+              hasAnyDevices && totalPlannedCount > 0
+                ? { onPress: handleSendWeekToDevices, loading: isSyncing, sent: isSyncedSuccess }
+                : null
+            }
           />
-
-          {/* Week Summary Line & Progress Bar */}
-          <View className="flex-row items-center justify-between mt-2.5 min-h-[34px]">
-            <Text className="text-[12px] text-theme-muted flex-1 pr-2" numberOfLines={1}>
-              {t('dashboard.weekSummary', '{done} of {total} done · {points} rooka planned', {
-                done: doneCount,
-                total: totalPlannedCount,
-                points: totalPoints,
-              })}
-            </Text>
-
-            {hasAnyDevices && totalPlannedCount > 0 && (
-              <Button
-                // Neutral: this sends the whole week. The day card's solid
-                // "Send to device" is the screen's one action.
-                variant="neutral"
-                size="sm"
-                label={
-                  isSyncedSuccess
-                    ? t('dashboard.devicesSynced', 'Sent ✓')
-                    : t('dashboard.sendToDevice', 'Send to device')
-                }
-                leftIcon={
-                  isSyncedSuccess ? (
-                    <Ionicons name="checkmark-circle" size={13} color="#10B981" />
-                  ) : (
-                    <Ionicons name="watch-outline" size={13} color={theme.textSecondary} />
-                  )
-                }
-                isLoading={isSyncing}
-                onPress={handleSendWeekToDevices}
-              />
-            )}
-          </View>
-          <View className="h-1 w-full bg-theme-inset rounded-full mt-1.5 overflow-hidden">
-            <View
-              style={{ width: `${progressPct}%` }}
-              className="h-full bg-theme-accent-strong rounded-full"
-            />
-          </View>
 
           {/* Standard (rule-based) week: invite the athlete to have the coach tailor it */}
           {weeklyAgenda.some((d) => d.workouts.some((w) => w.isTemplate)) && (
@@ -1078,7 +1048,7 @@ export default function PlanningHomeScreen() {
               }}
               activeOpacity={0.8}
               accessibilityRole="button"
-              className="flex-row items-center gap-1.5 mt-2 self-start bg-theme-accent/15 px-2.5 py-1 rounded-full"
+              className="flex-row items-center gap-1.5 -mt-1 self-start bg-theme-accent/15 px-2.5 py-1 rounded-full"
             >
               <Text className="text-[11px] font-semibold text-theme-accent">
                 {t('dashboard.templatePlanChip', 'Standard plan · Ask your coach to tailor it')}
@@ -1124,9 +1094,12 @@ export default function PlanningHomeScreen() {
             ) : (
               <>
               <TrainingMethodBanner />
-              {weeklyAgenda.map((day, idx) => (
+              {weeklyAgenda.map((day, idx) => {
+                if (isFoldedDay(idx) && !showEarlierDays) return null;
+                return (
                 <Animated.View
                   key={`${day.dayName}-${day.dateStr}`}
+                  className="gap-y-3"
                   ref={(el: View | null) => {
                     dayCardRefs.current[idx] = el as any;
                   }}
@@ -1145,6 +1118,13 @@ export default function PlanningHomeScreen() {
                     }
                   }}
                 >
+                  {idx === foldRowHostIdx ? (
+                    <EarlierDaysToggle
+                      days={weeklyAgenda.filter((_, i) => isFoldedDay(i))}
+                      open={showEarlierDays}
+                      onToggle={() => setEarlierOpenFor(showEarlierDays ? null : weekStart.getTime())}
+                    />
+                  ) : null}
                   {(() => {
                     const dayWeather = day.fullDate ? weatherForecast[day.fullDate] : undefined;
                     return (
@@ -1173,7 +1153,8 @@ export default function PlanningHomeScreen() {
                     );
                   })()}
                 </Animated.View>
-              ))}
+                );
+              })}
               </>
             )}
             {Object.keys(weatherForecast).length > 0 ? <WeatherAttribution attribution={weatherAttribution} /> : null}

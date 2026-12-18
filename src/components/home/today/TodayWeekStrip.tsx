@@ -15,6 +15,10 @@ interface TodayWeekStripProps {
   /** The current Monday-to-Sunday week. */
   week: DayAgenda[];
   onPressDay: (index: number) => void;
+  /** The Week page's open day: it gets the ring instead of today. */
+  selectedIndex?: number;
+  /** Day letters above the circles (Week page) instead of below (Today). */
+  labelsAbove?: boolean;
 }
 
 /** "#RRGGBB" + two-digit hex alpha. */
@@ -42,9 +46,9 @@ function summarizeDay(day: DayAgenda) {
  * The week on the Today screen: one circle per day with that day's sport, a green check
  * once it is done, and a ring around today. A brick day splits its circle, bike left and
  * run right, like the old week hero's two-part capsule. Tapping a day opens it in the
- * Week view.
+ * Week view. The Week page uses the same strip with the ring on its open day.
  */
-export function TodayWeekStrip({ week, onPressDay }: TodayWeekStripProps) {
+export function TodayWeekStrip({ week, onPressDay, selectedIndex, labelsAbove = false }: TodayWeekStripProps) {
   const { t } = useLanguage();
   const theme = useTheme();
   const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
@@ -70,6 +74,15 @@ export function TodayWeekStrip({ week, onPressDay }: TodayWeekStripProps) {
         });
         const color = paint[0]?.color ?? theme.textSecondary;
         const dayName = getLocalizedDayName(day.dayName, t);
+        const ringed = selectedIndex === undefined ? day.isToday : idx === selectedIndex;
+        const label = (
+          <Text
+            className={`text-xs ${day.isToday ? 'font-extrabold' : ringed ? 'font-extrabold text-theme-text' : 'font-bold text-theme-muted'}`}
+            style={day.isToday ? { color: theme.tint } : undefined}
+          >
+            {dayName.charAt(0)}
+          </Text>
+        );
 
         return (
           <TouchableOpacity
@@ -77,17 +90,19 @@ export function TodayWeekStrip({ week, onPressDay }: TodayWeekStripProps) {
             onPress={() => onPressDay(idx)}
             activeOpacity={0.75}
             accessibilityRole="button"
+            accessibilityState={selectedIndex === undefined ? undefined : { selected: ringed }}
             accessibilityLabel={[dayName, ...titles, done ? t('common.done', 'Done') : null].filter(Boolean).join(', ')}
             className="items-center gap-1.5"
             style={{ width: ring }}
           >
+            {labelsAbove ? label : null}
             <View
               style={{
                 width: ring,
                 height: ring,
                 borderRadius: ring / 2,
                 borderWidth: 2,
-                borderColor: day.isToday ? theme.tint : 'transparent',
+                borderColor: ringed ? theme.tint : 'transparent',
               }}
               className="items-center justify-center"
             >
@@ -153,12 +168,7 @@ export function TodayWeekStrip({ week, onPressDay }: TodayWeekStripProps) {
                 </View>
               ) : null}
             </View>
-            <Text
-              className={`text-xs ${day.isToday ? 'font-extrabold' : 'font-bold text-theme-muted'}`}
-              style={day.isToday ? { color: theme.tint } : undefined}
-            >
-              {dayName.charAt(0)}
-            </Text>
+            {labelsAbove ? null : label}
           </TouchableOpacity>
         );
       })}

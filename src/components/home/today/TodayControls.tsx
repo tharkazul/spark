@@ -80,6 +80,45 @@ export function TodayActionButton({
   );
 }
 
+/**
+ * The square button beside a TodayActionButton (Invite, Send to device on the Week
+ * page): same 52 pt height and corners, icon only, inset fill. Green once done.
+ */
+export function TodayIconButton({
+  icon,
+  label,
+  onPress,
+  loading = false,
+  done = false,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  /** Read out by screen readers; the button shows no text. */
+  label: string;
+  onPress: () => void;
+  loading?: boolean;
+  done?: boolean;
+}) {
+  const theme = useTheme();
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      disabled={loading || done}
+      activeOpacity={0.85}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: loading || done, busy: loading }}
+      accessibilityLabel={label}
+      className={`w-[52px] h-[52px] items-center justify-center rounded-control ${done ? '' : 'bg-theme-inset'}`}
+      style={done ? { backgroundColor: 'rgba(47, 182, 115, 0.18)', borderWidth: 1, borderColor: 'rgba(47, 182, 115, 0.45)' } : undefined}
+    >
+      {loading ? (
+        <ActivityIndicator size="small" color={theme.text} />
+      ) : (
+        <Ionicons name={done ? 'checkmark-circle' : icon} size={22} color={done ? SemanticColors.success.main : theme.text} />
+      )}
+    </TouchableOpacity>
+  );
+}
+
 /** The × that closes an optional card on the Today screen for good. */
 export function TodayCloseButton({ onPress, label, disabled }: { onPress: () => void; label: string; disabled?: boolean }) {
   const theme = useTheme();

@@ -1,42 +1,30 @@
 import { SheetSurface, SHEET_BACKDROP } from '@/components/ui/SheetSurface';
-import React, { useEffect, useRef, useState } from 'react';
-import {
-  Text,
-  TouchableOpacity,
-  View,
-  useColorScheme,
-  Modal,
-  Pressable,
-} from 'react-native';
-import Animated, {
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withSequence,
-  withSpring,
-} from 'react-native-reanimated';
+import React, { useState } from 'react';
+import { Modal, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { SportType, WorkoutItem } from '../../types/dashboard';
 import type { Activity } from '../../types/activity';
-import { Card } from '../ui/Card';
-import { Button } from '../ui/Button';
-import { Chip } from '../ui/Chip';
-import { SportMedallion } from '../ui/SportMedallion';
 import { DayAgenda } from './MicroPlanAgendaCard';
 import { MatchedActualStrip, UnplannedActivityCard } from './ActualActivityStrip';
 import { formatActualSummary, isRestDayHonored } from '../../utils/dayActuals';
-import { sportColor } from '../../constants/theme';
+import { SemanticColors } from '../../constants/theme';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
 import { calculateWorkoutDurationMinutes, formatDuration } from '../../utils/format';
-import { firstSentence, summarizeSteps } from '../../utils/stepSummary';
+import { firstSentence } from '../../utils/stepSummary';
+import { getSportArt } from '../../utils/sportIcons';
 import { WorkoutStructureBar } from './WorkoutStructureBar';
 import { WhyThisWorkoutSheet } from './WhyThisWorkoutSheet';
 import { MethodChip } from '../training/MethodChip';
 import { TrainingMethodSheet } from '../training/TrainingMethodSheet';
+import { TodayActionButton, TodayIconButton } from '../home/today/TodayControls';
 import { isMethodKey } from '../../utils/trainingMethods';
 import type { TrainingMethodKey } from '../../types/season';
 import { useLanguage } from '../../context/LanguageContext';
+import { getLocaleTag } from '../../locales/i18n';
 
 export const getLocalizedDayName = (dayName: string, t: any) => {
   const upper = (dayName || '').toUpperCase();
@@ -66,6 +54,7 @@ interface DetailedDayCardProps {
   day: DayAgenda;
   weatherTemp?: string;
   weatherIcon?: string;
+  /** The open day: its sessions as art cards. The other days are one row each. */
   isExpanded?: boolean;
   onToggleExpand?: () => void;
   onAdaptPress: () => void;
@@ -89,6 +78,21 @@ interface DetailedDayCardProps {
   weekHasMissed?: boolean;
 }
 
+/** The row thumbnails and the art cards crop the 2:1 sport art around its subject, which sits right of centre. */
+const ART_FOCUS = { left: '70%' } as const;
+const THUMB = 56;
+
+const isRest = (sport?: SportType | string) => String(sport || '').toUpperCase() === 'REST';
+
+/** "#RRGGBB" + two-digit hex alpha. */
+const withAlpha = (hex: string, alpha: string) => (hex.length === 7 ? hex + alpha : hex);
+
+/** "30 min · +38 rooka" */
+function workoutMeta(workout: WorkoutItem) {
+  const mins = calculateWorkoutDurationMinutes(workout);
+  const points = Math.round(workout.rookaPoints || 0);
+  return [mins > 0 ? formatDuration(mins) : null, points > 0 ? `+${points} rooka` : null].filter(Boolean).join(' · ');
+}
 
 /** Small "🔒 ROOKA+" pill shown on actions that need a Rooka+ subscription (tapping opens the paywall). */
 function RookaPlusBadge() {
@@ -101,36 +105,27 @@ function RookaPlusBadge() {
   );
 }
 
-function PulseOnConfirmWrap({
-  justConfirmed,
-  children,
-}: {
-  justConfirmed: boolean;
-  children: React.ReactNode;
-}) {
-  const reducedMotion = useReducedMotion();
-  const scale = useSharedValue(1);
-
-  useEffect(() => {
-    if (justConfirmed && !reducedMotion) {
-      scale.value = withSequence(
-        withSpring(1.08, { damping: 12, stiffness: 360 }),
-        withSpring(1, { damping: 14, stiffness: 260 })
-      );
-    }
-  }, [justConfirmed, reducedMotion, scale]);
-
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-  }));
-
+/** The green check on a finished day's thumbnail or rest moon, ringed in the card colour. */
+function DoneBadge({ size = 18 }: { size?: number }) {
+  const theme = useTheme();
   return (
-    <Animated.View style={animatedStyle} className="flex-[1.25]">
-      {children}
-    </Animated.View>
+    <View style={{ position: 'absolute', right: -4, bottom: -4, backgroundColor: theme.card, borderRadius: size, padding: 2 }}>
+      <View
+        style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: SemanticColors.success.main }}
+        className="items-center justify-center"
+      >
+        <Ionicons name="checkmark" size={Math.round(size * 0.7)} color="#FFFFFF" />
+      </View>
+    </View>
   );
 }
 
+/**
+ * One day of the Week page. The open day (`isExpanded`) shows each session as a card
+ * over its sport art: title, time and points, the steps bar, the actual activity once
+ * done, the coach's point, and Edit / Send / Invite, with the rest in the ⋯ menu.
+ * Every other day is a single row with an art thumbnail; tapping it opens that day.
+ */
 export function DetailedDayCard({
   day,
   weatherTemp,
@@ -155,25 +150,13 @@ export function DetailedDayCard({
 }: DetailedDayCardProps) {
   const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
   const theme = useTheme();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const [activeMenuWorkout, setActiveMenuWorkout] = useState<WorkoutItem | null>(null);
   const [whyWorkout, setWhyWorkout] = useState<WorkoutItem | null>(null);
   const [openMethod, setOpenMethod] = useState<TrainingMethodKey | null>(null);
   const [localSyncedIds, setLocalSyncedIds] = useState<Record<string, boolean>>({});
-  const [justConfirmedId, setJustConfirmedId] = useState<string | null>(null);
-  const syncedWorkoutIds = externalSyncedIds ?? localSyncedIds;
-  const prevSyncedRef = useRef<Record<string, boolean>>({});
+  const syncedWorkoutIds = { ...localSyncedIds, ...(externalSyncedIds || {}) };
 
-  useEffect(() => {
-    for (const id of Object.keys(syncedWorkoutIds)) {
-      if (syncedWorkoutIds[id] && !prevSyncedRef.current[id]) {
-        setJustConfirmedId(id);
-      }
-    }
-    prevSyncedRef.current = { ...syncedWorkoutIds };
-  }, [syncedWorkoutIds]);
-
-  const isRest = (sport?: SportType | string) => String(sport || '').toUpperCase() === 'REST';
   const activeWorkouts = (day.workouts || []).filter((w) => !isRest(w.type));
   const loggedActivities = day.loggedActivities || [];
   const unplannedActivities = day.unplannedActivities || [];
@@ -182,487 +165,259 @@ export function DetailedDayCard({
   // A rest day only counts as "honored" once it is over, if the plan actually scheduled
   // rest (a REST entry), AND if no activity was logged on that day.
   const isRestExecuted = isRestDayHonored(day);
-  // Today's rest is still in progress: show a neutral "on track" state only while no activity is logged.
+  // Today's rest is still in progress: "on track" only while nothing is logged and nothing was missed.
   const isRestToday = isRestDay && Boolean(day.isToday);
   const showRestOnTrack = isRestToday && !hasLoggedActivities && !weekHasMissed;
+  const allDone = !isRestDay && activeWorkouts.every((w) => w.isCompleted);
+  const missed = !isRestDay && Boolean(day.isPast) && !day.isToday && !allDone;
 
-  // Primary active workout for collapsed summary
-  const primaryWorkout = activeWorkouts[0];
+  // "Sat 19": the short day and the day of the month from the localized date ("Dec 19", "19 dec").
+  const shortLabel = `${getLocalizedDayName(day.dayName, t)} ${(day.dateStr.match(/\d+/) || [''])[0]}`.trim();
+
+  const addWorkout = () => {
+    if (!canEdit) {
+      onUpgradePress?.();
+    } else {
+      onAddWorkout(day.dayName, day.dateStr);
+    }
+  };
 
   // -------------------------------------------------------------
-  // 1. COLLAPSED REST DAY ROW (96pt)
+  // A DAY THAT ISN'T OPEN: one row with an art thumbnail
   // -------------------------------------------------------------
-  if (!isExpanded && isRestDay) {
-    const firstUnplanned = unplannedActivities[0] || loggedActivities[0];
-    const firstUnplannedSummary = firstUnplanned ? formatActualSummary(firstUnplanned) : null;
-    const totalUnplannedPoints = loggedActivities.reduce((sum, a) => sum + Math.round(Number(a.rooka_score) || 0), 0);
+  if (!isExpanded) {
+    const primary = activeWorkouts[0];
+    const firstLogged = unplannedActivities[0] || loggedActivities[0];
+    const more = (n: number) => (n > 0 ? t('home.tomorrowMore', { count: n }) : null);
+
+    let art: ReturnType<typeof getSportArt> | null = null;
+    let title: string;
+    let meta: string | null;
+    let done = false;
+    if (primary) {
+      art = getSportArt(primary.type, primary.title, scheme);
+      title = primary.title;
+      meta = [missed ? t('dashboard.weekMissed', 'Missed') : null, workoutMeta(primary), more(activeWorkouts.length - 1)]
+        .filter(Boolean)
+        .join(' · ');
+      done = allDone;
+    } else if (firstLogged) {
+      // A rest day with an activity anyway: the row is that activity.
+      const sport = String(firstLogged.sport_type || firstLogged.type || '');
+      const points = loggedActivities.reduce((sum, a) => sum + Math.round(Number(a.rooka_score) || 0), 0);
+      art = getSportArt(sport, firstLogged.name, scheme);
+      title = firstLogged.name || sport;
+      meta = [formatActualSummary(firstLogged).durationText, points > 0 ? `+${points} rooka` : null, more(loggedActivities.length - 1)]
+        .filter(Boolean)
+        .join(' · ');
+      done = true;
+    } else {
+      title = t('common.restDay', 'Rest Day');
+      meta = null;
+      done = isRestExecuted;
+    }
 
     return (
-      <Card
-        variant="default"
-        activeScale={1}
-        onPress={() => {
-          onToggleExpand?.();
-        }}
-        className="mb-3 px-4 py-3 min-h-[96px] justify-center"
+      <TouchableOpacity
+        onPress={() => onToggleExpand?.()}
+        activeOpacity={0.8}
+        accessibilityRole="button"
+        accessibilityLabel={[day.isToday ? t('common.today', 'Today') : shortLabel, title, meta, done ? t('common.done', 'Done') : null]
+          .filter(Boolean)
+          .join(', ')}
+        className="flex-row items-center gap-3.5 bg-theme-card border border-theme-border rounded-card p-3"
       >
-        <View className="flex-row items-center justify-between">
-          <View className="flex-row items-center gap-3 flex-1 mr-2">
-            <View className="w-10 h-10 rounded-full bg-theme-inset items-center justify-center relative">
-              <Ionicons name="moon" size={18} color={isRestExecuted ? "#10B981" : "#94A3B8"} />
-              {isRestExecuted && (
-                <View className="absolute -top-1 -right-1 bg-white dark:bg-theme-card rounded-full">
-                  <Ionicons name="checkmark-circle" size={14} color="#10B981" />
-                </View>
-              )}
-            </View>
-            <View className="flex-1">
-              <View className="flex-row items-center gap-2 flex-wrap">
-                <Text className="text-base font-bold text-theme-text">
-                  {getLocalizedDayName(day.dayName, t)} {day.dateStr}
-                </Text>
-                {day.isToday && (
-                  <Chip variant="neutral" size="sm" label={t('common.today', 'Today')} />
-                )}
-                {isRestExecuted && (
-                  <View className="flex-row items-center gap-1 bg-semantic-success-bg px-2 py-0.5 rounded-full">
-                    <Ionicons name="checkmark-circle" size={10} color="#10B981" />
-                    <Text className="text-[9px] font-extrabold text-semantic-success-text">
-                      {t('dashboard.restHonored', 'HONORED')}
-                    </Text>
-                  </View>
-                )}
-                {hasLoggedActivities && (
-                  <View className="flex-row items-center gap-1 bg-semantic-warning/15 px-2 py-0.5 rounded-full">
-                    <Text className="text-[9px] font-extrabold uppercase text-semantic-warning">
-                      {t('dashboard.unplannedBadge', 'UNPLANNED')}
-                    </Text>
-                  </View>
-                )}
-                {showRestOnTrack && (
-                  <View className="flex-row items-center gap-1 bg-theme-accent/15 px-2 py-0.5 rounded-full">
-                    <Ionicons name="time-outline" size={10} color={theme.tint} />
-                    <Text className="text-[9px] font-extrabold text-theme-accent">
-                      {t('dashboard.restOnTrack', 'ON TRACK')}
-                    </Text>
-                  </View>
-                )}
-              </View>
-              <Text numberOfLines={1} className="text-xs text-theme-muted mt-0.5">
-                {hasLoggedActivities && firstUnplanned
-                  ? `${t('common.restDay', 'Rest Day')} + ${firstUnplanned.name || firstUnplanned.sport_type}${
-                      firstUnplannedSummary?.durationText ? ` (${firstUnplannedSummary.durationText})` : ''
-                    }${loggedActivities.length > 1 ? ` +${loggedActivities.length - 1}` : ''}`
-                  : isRestExecuted
-                  ? t('dashboard.restDayHonoredSummary', 'Rest day completed')
-                  : isRestToday
-                  ? t('dashboard.restDayTodayDetails', 'Rest today. Aim for good sleep and some gentle mobility.')
-                  : t('dashboard.restDaySummary', 'Rest Day · Aim for 8 hours of sleep & gentle mobility')}
-              </Text>
-            </View>
-          </View>
-
-          {hasLoggedActivities && totalUnplannedPoints > 0 ? (
-            <View className="flex-row items-center gap-2">
-              <Chip variant="points" size="sm" label={totalUnplannedPoints} />
-              <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
-            </View>
-          ) : (
-            <Button
-              variant="ghost"
-              size="sm"
-              label={t('common.add', 'Add')}
-              rightIcon={!canEdit ? <RookaPlusBadge /> : undefined}
-              onPress={() => {
-                if (!canEdit) {
-                  onUpgradePress?.();
-                } else {
-                  onAddWorkout(day.dayName, day.dateStr);
-                }
-              }}
-            />
-          )}
-        </View>
-      </Card>
-    );
-  }
-
-  // -------------------------------------------------------------
-  // 2. COLLAPSED WORKOUT ROW (72pt)
-  // -------------------------------------------------------------
-  if (!isExpanded && primaryWorkout) {
-    const durMins = calculateWorkoutDurationMinutes(primaryWorkout);
-
-    return (
-      <Card
-        variant="default"
-        activeScale={1}
-        onPress={() => {
-          onToggleExpand?.();
-        }}
-        className="mb-3 px-4 py-3 h-[72px] justify-center"
-      >
-        <View className="flex-row items-center justify-between">
-          <View className="flex-row items-center gap-3 flex-1 mr-2">
-            <SportMedallion sport={primaryWorkout.type} title={primaryWorkout.title} size={40} />
-            <View className="flex-1">
-              <View className="flex-row items-center gap-2">
-                <Text className="text-xs font-semibold text-theme-muted uppercase">
-                  {getLocalizedDayName(day.dayName, t)} {day.dateStr}
-                </Text>
-                {day.isToday && (
-                  <Chip variant="neutral" size="sm" label={t('common.today', 'Today')} />
-                )}
-                {/* Same rule as the week bar's check: every workout that day is done. */}
-                {activeWorkouts.every((w) => w.isCompleted) && (
-                  <View className="flex-row items-center gap-1 bg-semantic-success-bg px-2 py-0.5 rounded-full">
-                    <Ionicons name="checkmark-circle" size={11} color="#10B981" />
-                    <Text className="text-[10px] font-extrabold text-semantic-success-text">
-                      {t('common.doneUpper', 'DONE')}
-                    </Text>
-                  </View>
-                )}
-              </View>
-              <Text numberOfLines={1} className="text-sm font-bold text-theme-text mt-0.5">
-                {primaryWorkout.title}
-              </Text>
-            </View>
-          </View>
-
-          <View className="flex-row items-center gap-2">
-            <Chip variant="points" size="sm" label={Math.round(primaryWorkout.rookaPoints || 0)} />
-            <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
-          </View>
-        </View>
-      </Card>
-    );
-  }
-
-  // -------------------------------------------------------------
-  // 3. EXPANDED DAY CARD
-  // -------------------------------------------------------------
-  return (
-    <Card
-      variant="default"
-      className={`mb-4 ${
-        day.isToday ? 'border-[1.5px] border-theme-accent' : ''
-      }`}
-    >
-      {/* Header Row */}
-      <View className="flex-row items-center justify-between pb-3 border-b border-theme-border/40">
-        <View className="flex-row items-center gap-2.5">
-          <View>
-            <View className="flex-row items-center gap-2">
-              <Text className="text-lg font-extrabold text-theme-text">
-                {getLocalizedDayName(day.dayName, t)} {day.dateStr}
-              </Text>
-              {day.isToday && (
-                <Chip variant="neutral" size="sm" label={t('common.today', 'Today')} />
-              )}
-            </View>
-            {weatherTemp ? (
-              <View className="flex-row items-center gap-1.5 mt-0.5">
-                <Ionicons name={(weatherIcon as any) || 'partly-sunny-outline'} size={13} color="#94A3B8" />
-                <Text className="text-xs font-medium text-theme-muted">
-                  {weatherTemp}
-                </Text>
-              </View>
-            ) : null}
-          </View>
-        </View>
-
-        {/* Header Actions: Adapt Button & Overflow Menu */}
-        <View className="flex-row items-center gap-1">
-          <Button
-            variant="neutral"
-            size="sm"
-            label={t('dashboard.adapt', 'Adapt')}
-            leftIcon={<Ionicons name="flash" size={13} color={theme.textSecondary} />}
-            onPress={() => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              onAdaptPress();
-            }}
-          />
-
-          <TouchableOpacity
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            className="w-10 h-10 items-center justify-center rounded-full"
-            onPress={() => {
-              Haptics.selectionAsync();
-              if (primaryWorkout) {
-                setActiveMenuWorkout(primaryWorkout);
-              } else {
-                if (!canEdit) {
-                  onUpgradePress?.();
-                } else {
-                  onAddWorkout(day.dayName, day.dateStr);
-                }
-              }
-            }}
+        <View style={{ width: THUMB, height: THUMB }}>
+          <View
+            style={{ width: THUMB, height: THUMB, borderRadius: 14, opacity: missed ? 0.45 : 1 }}
+            className="overflow-hidden bg-theme-inset items-center justify-center"
           >
-            <Ionicons name="ellipsis-horizontal" size={18} color="#94A3B8" />
-          </TouchableOpacity>
+            {art ? (
+              <Image source={art} contentFit="cover" contentPosition={ART_FOCUS} style={StyleSheet.absoluteFill} accessible={false} />
+            ) : (
+              <Ionicons name="moon" size={22} color={theme.textSecondary} />
+            )}
+          </View>
+          {done ? <DoneBadge /> : null}
         </View>
+        <View className="flex-1">
+          <Text
+            className={`text-xs font-bold ${day.isToday ? '' : 'text-theme-muted'}`}
+            style={day.isToday ? { color: theme.tint } : undefined}
+          >
+            {day.isToday ? t('common.today', 'Today') : shortLabel}
+          </Text>
+          <Text className="text-base font-bold text-theme-text mt-0.5" numberOfLines={1}>
+            {title}
+          </Text>
+          {meta ? (
+            <Text className="text-sm text-theme-muted mt-0.5" numberOfLines={1}>
+              {meta}
+            </Text>
+          ) : null}
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={theme.textSecondary} />
+      </TouchableOpacity>
+    );
+  }
+
+  // -------------------------------------------------------------
+  // THE OPEN DAY
+  // -------------------------------------------------------------
+  const longLabel = (() => {
+    if (day.isToday) return t('common.today', 'Today');
+    if (!day.fullDate) return shortLabel;
+    const s = new Date(`${day.fullDate}T12:00:00`).toLocaleDateString(getLocaleTag(language), {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'short',
+    });
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  })();
+  const chipFill = scheme === 'dark' ? 'rgba(15, 23, 42, 0.6)' : 'rgba(255, 255, 255, 0.8)';
+
+  return (
+    <View className="gap-y-3 mt-1">
+      {/* The day, and its weather */}
+      <View className="flex-row items-center justify-between px-0.5">
+        <Text className="text-xl font-extrabold text-theme-text">{longLabel}</Text>
+        {weatherTemp ? (
+          <View className="flex-row items-center gap-1.5">
+            <Ionicons name={(weatherIcon as any) || 'partly-sunny-outline'} size={16} color={theme.textSecondary} />
+            <Text className="text-sm font-bold text-theme-muted">{weatherTemp}</Text>
+          </View>
+        ) : null}
       </View>
 
-      {/* Workouts List / Rest Day Content */}
       {isRestDay ? (
-        <View className="py-4">
-          <View className="items-center justify-center">
-            <View className="w-12 h-12 rounded-full bg-theme-inset items-center justify-center mb-2 relative">
-              <Ionicons name="moon" size={24} color={isRestExecuted ? "#10B981" : "#94A3B8"} />
-              {isRestExecuted && (
-                <View className="absolute -top-1 -right-1 bg-white dark:bg-theme-card rounded-full">
-                  <Ionicons name="checkmark-circle" size={18} color="#10B981" />
-                </View>
-              )}
-            </View>
-            <View className="flex-row items-center gap-1.5 flex-wrap justify-center">
-              <Text className="text-base font-bold text-theme-text">
-                {t('common.restDay', 'Rest Day')}
-              </Text>
-              {isRestExecuted && (
-                <View className="flex-row items-center gap-1 bg-semantic-success-bg px-2 py-0.5 rounded-full">
-                  <Ionicons name="checkmark-circle" size={11} color="#10B981" />
-                  <Text className="text-[10px] font-extrabold text-semantic-success-text">
-                    {t('dashboard.restHonored', 'HONORED')}
-                  </Text>
-                </View>
-              )}
-              {hasLoggedActivities && (
-                <View className="flex-row items-center gap-1 bg-semantic-warning/15 px-2 py-0.5 rounded-full">
-                  <Text className="text-[10px] font-extrabold uppercase text-semantic-warning">
-                    {t('dashboard.unplannedBadge', 'UNPLANNED')}
-                  </Text>
-                </View>
-              )}
-              {showRestOnTrack && (
-                <View className="flex-row items-center gap-1 bg-theme-accent/15 px-2 py-0.5 rounded-full">
-                  <Ionicons name="time-outline" size={11} color={theme.tint} />
-                  <Text className="text-[10px] font-extrabold text-theme-accent">
-                    {t('dashboard.restOnTrack', 'ON TRACK')}
-                  </Text>
-                </View>
-              )}
-            </View>
-            <Text className="text-xs text-theme-muted text-center max-w-[260px] mt-1">
-              {hasLoggedActivities
-                ? t('dashboard.restDayActiveDetails', 'Planned as a rest day — activity logged below.')
-                : isRestExecuted
-                ? t('dashboard.restDayHonoredDetails', 'Great recovery discipline! Rest allows your muscle fibers to repair and cardiovascular adaptations to consolidate.')
-                : isRestToday
-                ? t('dashboard.restDayTodayDetails', 'Rest today. Aim for good sleep and some gentle mobility.')
-                : t('dashboard.restDayDetails', 'Aim for 8 hours of sleep and adequate hydration to prepare for upcoming workouts.')}
-            </Text>
+        <View className="rounded-card bg-theme-card border border-theme-border px-5 py-6 items-center">
+          <View style={{ width: 56, height: 56, borderRadius: 28 }} className="bg-theme-inset items-center justify-center">
+            <Ionicons
+              name="moon"
+              size={26}
+              color={isRestExecuted ? SemanticColors.success.main : showRestOnTrack ? theme.tint : theme.textSecondary}
+            />
+            {isRestExecuted ? <DoneBadge /> : null}
           </View>
-
-          {loggedActivities.length > 0 && (
-            <View className="mt-3.5 gap-y-2">
+          <Text className="text-lg font-extrabold text-theme-text mt-3">{t('common.restDay', 'Rest Day')}</Text>
+          <Text className="text-sm text-theme-muted text-center mt-1 max-w-[280px]">
+            {hasLoggedActivities
+              ? t('dashboard.restDayActiveDetails', 'Planned as a rest day — activity logged below.')
+              : isRestExecuted
+              ? t('dashboard.restDayHonoredSummary', 'Rest day completed')
+              : isRestToday
+              ? t('dashboard.restDayTodayDetails', 'Rest today. Aim for good sleep and some gentle mobility.')
+              : t('dashboard.restDayDetails', 'Aim for 8 hours of sleep and adequate hydration to prepare for upcoming workouts.')}
+          </Text>
+          {loggedActivities.length > 0 ? (
+            <View className="self-stretch mt-4 gap-y-2">
               {loggedActivities.map((act) => (
-                <UnplannedActivityCard
-                  key={String(act.id)}
-                  activity={act}
-                  onPress={onSelectActivity}
-                />
+                <UnplannedActivityCard key={String(act.id)} activity={act} onPress={onSelectActivity} />
               ))}
             </View>
-          )}
-
-          <View className="items-center">
-            <Button
-              variant="ghost"
-              size="sm"
-              label={t('dashboard.addWorkoutBtn', '+ Add Workout')}
-              rightIcon={!canEdit ? <RookaPlusBadge /> : undefined}
-              className="mt-3"
-              onPress={() => {
-                if (!canEdit) {
-                  onUpgradePress?.();
-                } else {
-                  onAddWorkout(day.dayName, day.dateStr);
-                }
-              }}
-            />
-          </View>
+          ) : null}
         </View>
       ) : (
-        <View className="pt-2">
-          {activeWorkouts.map((workout, wIdx) => {
-            const sportColorCode = sportColor(workout.type, scheme);
-            const durMins = calculateWorkoutDurationMinutes(workout);
-            const stepLine = summarizeSteps(workout.steps, workout.type, t);
-            const notePreview = firstSentence(workout.coachNote);
-            const isWorkoutSynced = Boolean(workout.isSynced || syncedWorkoutIds[workout.id]);
+        activeWorkouts.map((workout) => {
+          const meta = workoutMeta(workout);
+          const notePreview = firstSentence(workout.coachNote);
+          const isWorkoutSynced = Boolean(workout.isSynced || syncedWorkoutIds[workout.id]);
+          const open = () => {
+            Haptics.selectionAsync();
+            onSelectWorkout(workout);
+          };
 
-            return (
-              <View
-                key={workout.id}
-                className={`py-3.5 ${
-                  wIdx < activeWorkouts.length - 1 ? 'border-b border-theme-border/40' : ''
-                }`}
-              >
-                <View className="flex-row items-start gap-3">
-                  {/* Left Sport Rail */}
-                  <View
-                    style={{ backgroundColor: sportColorCode }}
-                    className="w-1 self-stretch rounded-full my-0.5"
+          return (
+            <View key={workout.id} className="rounded-card overflow-hidden bg-theme-card border border-theme-border">
+              {/* Art, fading into the card */}
+              <Pressable onPress={open} accessibilityRole="button" accessibilityLabel={`${workout.title}, ${meta}`}>
+                <View style={{ aspectRatio: 2.2 }}>
+                  <Image
+                    source={getSportArt(workout.type, workout.title, scheme)}
+                    contentFit="cover"
+                    contentPosition={ART_FOCUS}
+                    transition={150}
+                    style={StyleSheet.absoluteFill}
+                    accessible={false}
                   />
-
-                  {/* Sport Medallion */}
-                  <TouchableOpacity
-                    activeOpacity={0.8}
-                    onPress={() => {
-                      Haptics.selectionAsync();
-                      onSelectWorkout(workout);
-                    }}
-                  >
-                    <SportMedallion sport={workout.type} title={workout.title} size={48} />
-                  </TouchableOpacity>
-
-                  {/* Workout Info */}
-                  <View className="flex-1">
-                    <TouchableOpacity
-                      activeOpacity={0.8}
-                      onPress={() => {
-                        Haptics.selectionAsync();
-                        onSelectWorkout(workout);
-                      }}
-                    >
-                      <Text
-                        numberOfLines={2}
-                        className="text-base font-bold text-theme-text leading-snug"
-                      >
-                        {workout.title}
-                      </Text>
-                    </TouchableOpacity>
-
-                    {/* Meta Row */}
-                    <View className="flex-row items-center gap-2 mt-1.5 flex-wrap">
-                      <Text
-                        style={{ fontVariant: ['tabular-nums'] }}
-                        className="text-sm font-bold text-theme-muted font-rajdhani"
-                      >
-                        {formatDuration(durMins)}
-                      </Text>
-                      <Text className="text-theme-muted/50">·</Text>
-                      <Chip
-                        variant="points"
-                        size="sm"
-                        label={Math.round(workout.rookaPoints || 0)}
-                      />
-                      {workout.isCompleted && (
-                        <View className="flex-row items-center gap-1 bg-semantic-success-bg px-2 py-0.5 rounded-full">
-                          <Ionicons name="checkmark-circle" size={11} color="#10B981" />
-                          <Text className="text-[10px] font-extrabold text-semantic-success-text">
-                            {t('common.doneUpper', 'DONE')}
-                          </Text>
-                        </View>
-                      )}
-                      {isMethodKey(workout.method) ? (
-                        <MethodChip method={workout.method} onPress={() => setOpenMethod(workout.method as TrainingMethodKey)} />
-                      ) : null}
-                      <TouchableOpacity
-                        onPress={() => {
-                          Haptics.selectionAsync();
-                          setWhyWorkout(workout);
-                        }}
-                        activeOpacity={0.7}
-                        className="flex-row items-center gap-1 px-2.5 py-0.5 rounded-full border border-theme-border"
-                        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                      >
-                        <Ionicons name="sparkles" size={11} color={theme.textSecondary} />
-                        <Text className="text-[11px] font-bold text-theme-text">
-                          {t('whyWorkout.titleShort')}
-                        </Text>
-                      </TouchableOpacity>
-                    </View>
-                  </View>
+                  <LinearGradient
+                    colors={[withAlpha(theme.card, '00'), theme.card]}
+                    locations={[0.72, 1]}
+                    style={StyleSheet.absoluteFill}
+                  />
                 </View>
+              </Pressable>
+              {workout.isCompleted ? (
+                <View
+                  pointerEvents="none"
+                  className="absolute top-3 left-3 flex-row items-center gap-1 px-2.5 py-1 rounded-full"
+                  style={{ backgroundColor: SemanticColors.success.main }}
+                >
+                  <Ionicons name="checkmark-circle" size={13} color="#FFFFFF" />
+                  <Text className="text-xs font-extrabold text-white">{t('common.done', 'Done')}</Text>
+                </View>
+              ) : null}
+              <TouchableOpacity
+                onPress={() => {
+                  Haptics.selectionAsync();
+                  setActiveMenuWorkout(workout);
+                }}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={t('dashboard.weekMoreOptions', 'More options')}
+                className="absolute top-3 right-3 items-center justify-center rounded-full"
+                style={{ width: 36, height: 36, backgroundColor: chipFill }}
+              >
+                <Ionicons name="ellipsis-horizontal" size={18} color={theme.text} />
+              </TouchableOpacity>
 
-                {/* Matched Actual Activity Metrics (Planned vs Actual) */}
-                {workout.matchedActivity ? (
-                  <View className="mt-2.5">
-                    <MatchedActualStrip
-                      activity={workout.matchedActivity}
-                      onPress={onSelectActivity}
-                    />
-                  </View>
-                ) : null}
-
-                {/* Structure Bar (if structured steps exist) */}
-                {workout.steps && workout.steps.length > 0 && (
-                  <View className="mt-2.5">
-                    <WorkoutStructureBar steps={workout.steps} sport={workout.type} />
-                  </View>
-                )}
-
-                {/* The structure in one line, then the coach's point in one
-                    line. The coach's full note, which used to sit here as a
-                    paragraph and mostly repeated the steps, is in the Why
-                    sheet the preview opens. */}
-                {stepLine ? (
-                  <Text className="mt-2 text-[13px] leading-[18px] text-theme-muted" numberOfLines={2}>
-                    {stepLine}
+              <View className="px-4 pb-4 gap-y-3">
+                <Pressable onPress={open} accessibilityRole="button">
+                  <Text numberOfLines={2} className="text-lg font-extrabold text-theme-text leading-snug">
+                    {workout.title}
                   </Text>
-                ) : null}
-                {notePreview ? (
-                  <TouchableOpacity
-                    onPress={() => {
-                      Haptics.selectionAsync();
-                      setWhyWorkout(workout);
-                    }}
-                    activeOpacity={0.7}
-                    accessibilityRole="button"
-                    accessibilityLabel={workout.coachNote}
-                    className="mt-2 flex-row items-center gap-2"
-                  >
-                    <Ionicons name="chatbubble-ellipses-outline" size={14} color={theme.tint} />
-                    <Text className="flex-1 text-sm text-theme-text" numberOfLines={1}>
-                      {notePreview}
-                    </Text>
-                    <Ionicons name="chevron-forward" size={14} color={theme.textSecondary} />
-                  </TouchableOpacity>
+                  <View className="flex-row items-center gap-2 mt-1 flex-wrap">
+                    {meta ? (
+                      <Text style={{ fontVariant: ['tabular-nums'] }} className="text-sm font-semibold text-theme-muted">
+                        {meta}
+                      </Text>
+                    ) : null}
+                    {isMethodKey(workout.method) ? (
+                      <MethodChip method={workout.method} onPress={() => setOpenMethod(workout.method as TrainingMethodKey)} />
+                    ) : null}
+                  </View>
+                </Pressable>
+
+                {workout.steps && workout.steps.length > 0 ? (
+                  <WorkoutStructureBar steps={workout.steps} sport={workout.type} className="my-0" />
                 ) : null}
 
-                {/* Workout Actions */}
-                <View className="mt-2.5 flex-row items-center gap-2 w-full">
-                  {hasAnyDevices && onSendWorkoutToDevice && (
-                    isWorkoutSynced ? (
-                      <PulseOnConfirmWrap justConfirmed={justConfirmedId === workout.id}>
-                        <Button
-                          variant="neutral"
-                          size="sm"
-                          disabled
-                          className="w-full"
-                          label={t('dashboard.onDevice', 'On device ✓')}
-                          leftIcon={<Ionicons name="checkmark-circle" size={13} color="#10B981" />}
-                        />
-                      </PulseOnConfirmWrap>
-                    ) : (
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        isLoading={syncingWorkoutId === workout.id}
-                        className="flex-[1.25]"
-                        label={t('dashboard.sendToDevice', 'Send to device')}
-                        leftIcon={<Ionicons name="watch-outline" size={13} color="#FFFFFF" />}
-                        onPress={async () => {
-                          const ok = await onSendWorkoutToDevice(workout);
-                          if (ok !== false) {
-                            setLocalSyncedIds((prev) => ({ ...prev, [workout.id]: true }));
-                            setJustConfirmedId(workout.id);
-                          }
-                        }}
-                      />
-                    )
-                  )}
-                  <Button
-                    variant="neutral"
-                    size="sm"
+                {workout.matchedActivity ? <MatchedActualStrip activity={workout.matchedActivity} onPress={onSelectActivity} /> : null}
+
+                {/* The coach's point in one line; the whole note is in the Why sheet. */}
+                <TouchableOpacity
+                  onPress={() => {
+                    Haptics.selectionAsync();
+                    setWhyWorkout(workout);
+                  }}
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                  accessibilityLabel={workout.coachNote || t('whyWorkout.titleShort')}
+                  className="flex-row items-center gap-2"
+                >
+                  <Ionicons name={notePreview ? 'chatbubble-ellipses-outline' : 'sparkles'} size={15} color={theme.tint} />
+                  <Text className="flex-1 text-sm text-theme-text" numberOfLines={1}>
+                    {notePreview || t('whyWorkout.titleShort')}
+                  </Text>
+                  <Ionicons name="chevron-forward" size={14} color={theme.textSecondary} />
+                </TouchableOpacity>
+
+                <View className="flex-row items-center gap-2">
+                  <TodayActionButton
                     className="flex-1"
-                    label={t('common.edit', 'Edit')}
-                    // A lock instead of the ROOKA+ pill: the pill doesn't fit a third-width button.
-                    leftIcon={<Ionicons name={canEdit ? 'create-outline' : 'lock-closed-outline'} size={13} color={theme.textSecondary} />}
+                    label={t('dashboard.weekEditWorkout', 'Edit workout')}
+                    // A lock instead of the ROOKA+ pill, as on the old Edit button.
+                    icon={canEdit ? 'create-outline' : 'lock-closed-outline'}
                     onPress={() => {
                       if (!canEdit) {
                         onUpgradePress?.();
@@ -671,50 +426,54 @@ export function DetailedDayCard({
                       }
                     }}
                   />
-                  <Button
-                    variant="neutral"
-                    size="sm"
-                    className="flex-1"
-                    label={t('common.inviteWithPlus', '+ Invite')}
-                    leftIcon={<Ionicons name="person-add-outline" size={13} color={theme.textSecondary} />}
+                  {hasAnyDevices && onSendWorkoutToDevice ? (
+                    <TodayIconButton
+                      icon="watch-outline"
+                      label={isWorkoutSynced ? t('dashboard.onDevice', 'On device ✓') : t('dashboard.sendToDevice', 'Send to device')}
+                      loading={syncingWorkoutId === workout.id}
+                      done={isWorkoutSynced}
+                      onPress={async () => {
+                        const ok = await onSendWorkoutToDevice(workout);
+                        if (ok !== false) setLocalSyncedIds((prev) => ({ ...prev, [workout.id]: true }));
+                      }}
+                    />
+                  ) : null}
+                  <TodayIconButton
+                    icon="person-add-outline"
+                    label={t('common.invite', 'Invite')}
                     onPress={() => onInvitePartner(workout)}
                   />
                 </View>
               </View>
-            );
-          })}
-
-          {/* Extra / Unplanned Activities logged on this day */}
-          {unplannedActivities.length > 0 && (
-            <View className="pt-3 mt-1 border-t border-theme-border/40 gap-y-2">
-              {unplannedActivities.map((act) => (
-                <UnplannedActivityCard
-                  key={String(act.id)}
-                  activity={act}
-                  onPress={onSelectActivity}
-                />
-              ))}
             </View>
-          )}
-
-          {/* Footer: Add Workout button */}
-          <View className="pt-1.5 items-center">
-            <Button
-              variant="ghost"
-              size="sm"
-              label={t('dashboard.addWorkoutBtn', '+ Add workout')}
-              rightIcon={!canEdit ? <RookaPlusBadge /> : undefined}
-              onPress={() => {
-                if (!canEdit) {
-                  onUpgradePress?.();
-                } else {
-                  onAddWorkout(day.dayName, day.dateStr);
-                }
-              }}
-            />
-          </View>
-        </View>
+          );
+        })
       )}
+
+      {/* Extra activities logged on a training day */}
+      {!isRestDay && unplannedActivities.length > 0 ? (
+        <View className="gap-y-2">
+          {unplannedActivities.map((act) => (
+            <UnplannedActivityCard key={String(act.id)} activity={act} onPress={onSelectActivity} />
+          ))}
+        </View>
+      ) : null}
+
+      <TouchableOpacity
+        onPress={() => {
+          Haptics.selectionAsync();
+          addWorkout();
+        }}
+        activeOpacity={0.75}
+        accessibilityRole="button"
+        className="h-[52px] flex-row items-center justify-center gap-2 rounded-control border border-dashed border-theme-border"
+      >
+        <Ionicons name="add" size={20} color={theme.tint} />
+        <Text className="text-base font-bold" style={{ color: theme.tint }}>
+          {t('dashboard.menuAddWorkout', 'Add workout')}
+        </Text>
+        {!canEdit ? <RookaPlusBadge /> : null}
+      </TouchableOpacity>
 
       {/* Overflow Menu Modal */}
       {activeMenuWorkout && (
@@ -736,11 +495,7 @@ export function DetailedDayCard({
               <TouchableOpacity
                 onPress={() => {
                   setActiveMenuWorkout(null);
-                  if (!canEdit) {
-                    onUpgradePress?.();
-                  } else {
-                    onAddWorkout(day.dayName, day.dateStr);
-                  }
+                  addWorkout();
                 }}
                 className="py-3 px-2 flex-row items-center gap-3 border-b border-theme-border/40"
               >
@@ -831,7 +586,7 @@ export function DetailedDayCard({
         dayName={day.dayName}
         onClose={() => setWhyWorkout(null)}
       />
-    </Card>
+    </View>
   );
 }
 
