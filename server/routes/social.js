@@ -492,13 +492,14 @@ router.post("/api/social/kudos", authenticateToken, (req, res) => {
         return;
       }
 
-      // Sparks are only for your own activities and those of accepted connections.
+      // Sparks are encouragement from friends: only activities of accepted connections,
+      // never your own (that only inflated the count). Taking one back (above) still works.
       db.get(
         `SELECT a.user_id, a.name FROM activities a
-          WHERE a.id = ? AND (a.user_id = ? OR a.user_id IN (SELECT friend_id FROM connections WHERE user_id = ? AND status = 'accepted'))`,
-        [activityId, req.user.id, req.user.id],
+          WHERE a.id = ? AND a.user_id IN (SELECT friend_id FROM connections WHERE user_id = ? AND status = 'accepted')`,
+        [activityId, req.user.id],
         (permErr, act) => {
-          if (permErr || !act) {
+          if (permErr || !act || String(act.user_id) === String(req.user.id)) {
             return res.status(403).json({ error: "You can only spark activities of your connections." });
           }
           db.run(
@@ -506,7 +507,6 @@ router.post("/api/social/kudos", authenticateToken, (req, res) => {
             [activityId, req.user.id],
             () => {
               res.json({ success: true, added: true });
-              if (act.user_id === req.user.id) return;
 
               sendSSEEvent(act.user_id, "kudos_received", {
                 activityName: act.name,

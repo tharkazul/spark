@@ -59,9 +59,11 @@ interface KudosButtonProps {
   hasKudosed: boolean;
   kudosCount: number;
   onPress: () => void;
+  /** Your own activity: the tally shows, but you can't spark yourself. */
+  readOnly?: boolean;
 }
 
-const KudosButton: React.FC<KudosButtonProps> = ({ hasKudosed, kudosCount, onPress }) => {
+const KudosButton: React.FC<KudosButtonProps> = ({ hasKudosed, kudosCount, onPress, readOnly = false }) => {
   const theme = useTheme();
   const reducedMotion = useReducedMotion();
   const scale = useSharedValue(1);
@@ -84,8 +86,9 @@ const KudosButton: React.FC<KudosButtonProps> = ({ hasKudosed, kudosCount, onPre
   return (
     <Pressable
       onPress={handlePress}
+      disabled={readOnly}
       hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-      className="flex-row items-center gap-x-1.5 py-1.5 px-2 rounded-button-md active:opacity-70"
+      className={`flex-row items-center gap-x-1.5 py-1.5 px-2 rounded-button-md ${readOnly ? '' : 'active:opacity-70'}`}
     >
       <Animated.View style={animatedStyle}>
         <Ionicons
@@ -648,6 +651,7 @@ export const FeedSubTab: React.FC<FeedSubTabProps> = ({
                   hasKudosed={hasKudosed}
                   kudosCount={totalKudos}
                   onPress={() => handleToggleKudos(group.activities)}
+                  readOnly={user?.id != null && String(group.user_id) === String(user.id)}
                 />
 
               </View>

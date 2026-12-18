@@ -880,6 +880,9 @@ export const ActivityDetailView: React.FC<ActivityDetailViewProps> = ({
     (activity as any)?.profile_picture_url || (activity as any)?.user?.profile_picture_url
   );
   const isOwner = Boolean(user?.id && (athleteUserId === user?.id || (activity as any)?.user_id === user?.id || !athleteUserId));
+  // Stricter than isOwner (which also assumes "mine" while the owner is unknown): a friend's
+  // activity must never lose its spark button while it loads.
+  const isOwnActivity = user?.id != null && athleteUserId != null && String(athleteUserId) === String(user.id);
 
   const MAP_HEIGHT = Math.min(SCREEN_HEIGHT * 0.4, 320);
 
@@ -1228,8 +1231,9 @@ export const ActivityDetailView: React.FC<ActivityDetailViewProps> = ({
             <View className="flex-row items-center justify-between py-2 border-t border-b border-theme-border">
               <Pressable
                 onPress={handleToggleKudos}
+                disabled={isOwnActivity}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                className="flex-row items-center gap-x-1.5 py-1.5 px-2 active:opacity-70"
+                className={`flex-row items-center gap-x-1.5 py-1.5 px-2 ${isOwnActivity ? '' : 'active:opacity-70'}`}
               >
                 <Animated.View style={kudosAnimatedStyle}>
                   <Ionicons
