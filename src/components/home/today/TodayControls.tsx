@@ -14,7 +14,7 @@ interface TodayActionButtonProps {
   disabled?: boolean;
   /** Green and quiet: the action already happened ("On device"). */
   done?: boolean;
-  /** On the always-dark Next up card: the dark-theme blue in both themes. */
+  /** On the Next up card in dark mode, over its art: the dark-theme blue whatever the app's mode. */
   onMedia?: boolean;
   /** The quiet second action under a blue one (Cancel, Mark as resolved): same shape, inset fill. */
   secondary?: boolean;

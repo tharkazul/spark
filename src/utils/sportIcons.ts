@@ -1,5 +1,6 @@
 import { ComponentProps } from 'react';
 import { Ionicons } from '@expo/vector-icons';
+import type { ImageSourcePropType } from 'react-native';
 import { sportColor } from '../constants/theme';
 
 export type IoniconsName = ComponentProps<typeof Ionicons>['name'];
@@ -335,38 +336,62 @@ export function getSportFilledIcon(sportType?: string, activityName?: string): I
   return getSportIconConfig(sportType, activityName).name as IoniconsName;
 }
 
-/**
- * The designer's art for a sport (assets/images/placeholders): the Today card's background
- * and the activity detail when there is no route. Hikes have their own art, though their
- * icon and label are WALK's.
- */
-export function getSportArt(sportType?: string, activityName?: string) {
-  const { label } = getSportIconConfig(sportType, activityName);
-  if (label === 'WALK' && /hik/i.test(`${sportType || ''} ${activityName || ''}`)) {
-    return require('../../assets/images/placeholders/hike-placeholder.png');
-  }
-  return getSportPlaceholderImage(label);
-}
+export type ArtScheme = 'light' | 'dark';
 
 /**
- * Returns the placeholder image for a given sport label.
+ * The designer's sport art (assets/images/placeholders): `<sport>-placeholder.webp` in dark
+ * mode, `light-<sport>-placeholder.webp` in light mode. These are 1600x800 WebP made from the
+ * designer's 2700x1350 PNGs of the same name, which are the source and are not bundled. To change
+ * a sport's art, replace its PNG and make the WebP again at that size. The requires stay static so
+ * Metro bundles every image. DEFAULT is for sports without their own art.
  */
-export function getSportPlaceholderImage(sportLabel?: string) {
-  switch (sportLabel) {
-    case 'BIKE': return require('../../assets/images/placeholders/bike-placeholder.png');
-    case 'SWIM': return require('../../assets/images/placeholders/swim-placeholder.png');
-    case 'STRENGTH': return require('../../assets/images/placeholders/strength-placeholder.png');
-    case 'MOBILITY': return require('../../assets/images/placeholders/mobility-placeholder.png');
-    case 'WALK': return require('../../assets/images/placeholders/walk-placeholder.png');
-    case 'RUN': return require('../../assets/images/placeholders/run-placeholder.png');
-    case 'ROWING': return require('../../assets/images/placeholders/rowing-placeholder.png');
-    case 'WINTER': return require('../../assets/images/placeholders/winter-placeholder.png');
-    case 'RACQUET': return require('../../assets/images/placeholders/racquet-placeholder.png');
-    case 'SOCCER': return require('../../assets/images/placeholders/soccer-placeholder.png');
-    case 'BASKETBALL': return require('../../assets/images/placeholders/basketball-placeholder.png');
-    case 'GOLF': return require('../../assets/images/placeholders/golf-placeholder.png');
-    case 'COMBAT': return require('../../assets/images/placeholders/combat-placeholder.png');
-    case 'FITNESS': return require('../../assets/images/placeholders/fitness-placeholder.png');
-    default: return require('../../assets/images/placeholders/default-placeholder.png');
-  }
+const SPORT_ART: Record<ArtScheme, Record<string, ImageSourcePropType>> = {
+  dark: {
+    BIKE: require('../../assets/images/placeholders/bike-placeholder.webp'),
+    SWIM: require('../../assets/images/placeholders/swim-placeholder.webp'),
+    STRENGTH: require('../../assets/images/placeholders/strength-placeholder.webp'),
+    MOBILITY: require('../../assets/images/placeholders/mobility-placeholder.webp'),
+    WALK: require('../../assets/images/placeholders/walk-placeholder.webp'),
+    HIKE: require('../../assets/images/placeholders/hike-placeholder.webp'),
+    RUN: require('../../assets/images/placeholders/run-placeholder.webp'),
+    ROWING: require('../../assets/images/placeholders/rowing-placeholder.webp'),
+    WINTER: require('../../assets/images/placeholders/winter-placeholder.webp'),
+    RACQUET: require('../../assets/images/placeholders/racquet-placeholder.webp'),
+    SOCCER: require('../../assets/images/placeholders/soccer-placeholder.webp'),
+    BASKETBALL: require('../../assets/images/placeholders/basketball-placeholder.webp'),
+    GOLF: require('../../assets/images/placeholders/golf-placeholder.webp'),
+    COMBAT: require('../../assets/images/placeholders/combat-placeholder.webp'),
+    FITNESS: require('../../assets/images/placeholders/fitness-placeholder.webp'),
+    DEFAULT: require('../../assets/images/placeholders/default-placeholder.webp'),
+  },
+  light: {
+    BIKE: require('../../assets/images/placeholders/light-bike-placeholder.webp'),
+    SWIM: require('../../assets/images/placeholders/light-swim-placeholder.webp'),
+    STRENGTH: require('../../assets/images/placeholders/light-strength-placeholder.webp'),
+    MOBILITY: require('../../assets/images/placeholders/light-mobility-placeholder.webp'),
+    WALK: require('../../assets/images/placeholders/light-walk-placeholder.webp'),
+    HIKE: require('../../assets/images/placeholders/light-hike-placeholder.webp'),
+    RUN: require('../../assets/images/placeholders/light-run-placeholder.webp'),
+    ROWING: require('../../assets/images/placeholders/light-rowing-placeholder.webp'),
+    WINTER: require('../../assets/images/placeholders/light-winter-placeholder.webp'),
+    RACQUET: require('../../assets/images/placeholders/light-racquet-placeholder.webp'),
+    SOCCER: require('../../assets/images/placeholders/light-soccer-placeholder.webp'),
+    BASKETBALL: require('../../assets/images/placeholders/light-basketball-placeholder.webp'),
+    GOLF: require('../../assets/images/placeholders/light-golf-placeholder.webp'),
+    COMBAT: require('../../assets/images/placeholders/light-combat-placeholder.webp'),
+    FITNESS: require('../../assets/images/placeholders/light-fitness-placeholder.webp'),
+    DEFAULT: require('../../assets/images/placeholders/light-default-placeholder.webp'),
+  },
+};
+
+/**
+ * The art for a sport in the app's light or dark mode: the Today card's background and the
+ * activity detail when there is no route. Hikes have their own art, though their icon and
+ * label are WALK's.
+ */
+export function getSportArt(sportType: string | undefined, activityName: string | undefined, scheme: ArtScheme): ImageSourcePropType {
+  const { label } = getSportIconConfig(sportType, activityName);
+  const key = label === 'WALK' && /hik/i.test(`${sportType || ''} ${activityName || ''}`) ? 'HIKE' : label;
+  const art = SPORT_ART[scheme];
+  return art[key] ?? art.DEFAULT;
 }

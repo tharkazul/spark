@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { track } from '../../services/analytics';
 import { useTheme } from '@/hooks/use-theme';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import {
   View,
   Text,
@@ -394,6 +395,7 @@ export const ActivityDetailView: React.FC<ActivityDetailViewProps> = ({
   isPushScreen = false,
 }) => {
   const theme = useTheme();
+  const colorScheme = useColorScheme();
   const insets = useSafeAreaInsets();
   const { user } = useUser();
   const { t, language } = useLanguage();
@@ -921,7 +923,7 @@ export const ActivityDetailView: React.FC<ActivityDetailViewProps> = ({
             </Pressable>
           ) : (
             <Image
-              source={getSportArt(activity?.sport_type, activity?.name)}
+              source={getSportArt(activity?.sport_type, activity?.name, colorScheme === 'dark' ? 'dark' : 'light')}
               style={{ width: '100%', height: '100%' }}
               resizeMode="cover"
             />

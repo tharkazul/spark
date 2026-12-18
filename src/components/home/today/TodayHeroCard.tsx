@@ -24,6 +24,7 @@ import type { Activity } from '../../../types/activity';
 import type { TrainingMethodKey } from '../../../types/season';
 import { isMethodKey } from '../../../utils/trainingMethods';
 import { calculateWorkoutDurationMinutes, formatDuration } from '../../../utils/format';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import { heroImageFor } from './heroImages';
 import { TodayActionButton } from './TodayControls';
 import { groupTodaySessions } from './todaySessions';
@@ -43,19 +44,39 @@ interface TodayHeroCardProps {
 }
 
 /**
- * The card is a dark media surface in both themes: art behind white type. These are its
- * own colours, not the theme's, so the art reads the same in light mode.
+ * The card is a media surface: the sport's art behind the type. It follows the app's light or
+ * dark mode with the art (light art on a light card, dark art on a dark one). The surface is
+ * the art's own background colour, so the art fades into the card without an edge.
  */
-const SURFACE = '#0B1220';
-const SURFACE_RGB = '11, 18, 32';
-const BORDER = 'rgba(148, 163, 184, 0.18)';
-const MUTED = 'rgba(226, 232, 240, 0.8)';
-const BOLT = BrandColors.accentDark;
-const LINK = BrandColors.accentTextDark;
+const PALETTES = {
+  dark: {
+    surface: '#0B1220',
+    surfaceRgb: '11, 18, 32',
+    border: 'rgba(148, 163, 184, 0.18)',
+    text: '#FFFFFF',
+    muted: 'rgba(226, 232, 240, 0.8)',
+    bolt: BrandColors.accentDark,
+    clock: '#93C5FD',
+    link: BrandColors.accentTextDark,
+    chip: 'rgba(15, 23, 42, 0.55)',
+    /** A soft shadow under the type where it crosses bright parts of the art. */
+    onArt: { textShadowColor: 'rgba(0, 0, 0, 0.45)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 6 },
+  },
+  light: {
+    surface: '#F2F6FD',
+    surfaceRgb: '242, 246, 253',
+    border: 'rgba(148, 163, 184, 0.35)',
+    text: '#0F172A',
+    muted: 'rgba(51, 65, 85, 0.85)',
+    bolt: BrandColors.accentStrong,
+    clock: BrandColors.accentDark,
+    link: BrandColors.accentText,
+    chip: 'rgba(255, 255, 255, 0.75)',
+    onArt: { textShadowColor: 'rgba(255, 255, 255, 0.7)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 6 },
+  },
+} as const;
 /** Width to height of the art's frame: a one-session card's own shape. */
 const ART_FRAME = 1.6;
-/** A soft shadow under white type that crosses light parts of the art. */
-const ON_ART = { textShadowColor: 'rgba(0, 0, 0, 0.45)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 6 };
 
 const minutesOf = (legs: WorkoutItem[]) => legs.reduce((sum, w) => sum + calculateWorkoutDurationMinutes(w), 0);
 const pointsOf = (legs: WorkoutItem[]) => Math.round(legs.reduce((sum, w) => sum + (w.rookaPoints || 0), 0));
@@ -80,6 +101,8 @@ export function TodayHeroCard({
   onOpenDay,
 }: TodayHeroCardProps) {
   const { t } = useLanguage();
+  const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
+  const P = PALETTES[scheme];
   const [whyWorkout, setWhyWorkout] = useState<WorkoutItem | null>(null);
   const [openMethod, setOpenMethod] = useState<TrainingMethodKey | null>(null);
 
@@ -96,8 +119,8 @@ export function TodayHeroCard({
   const whyLeg = pendingLegs[0];
 
   const sport = lead ? lead.type || lead.sport : 'REST';
-  const tint = sportColor(getSportColorKey(sport, lead?.title), 'dark');
-  const image = lead ? heroImageFor(sport, lead.title) : null;
+  const tint = sportColor(getSportColorKey(sport, lead?.title), scheme);
+  const image = lead ? heroImageFor(sport, lead.title, scheme) : null;
   const isSynced = pendingLegs.length > 0 && pendingLegs.every((w) => Boolean(w.isSynced || syncedWorkoutIds[w.id]));
   const isSyncing = Boolean(legs?.some((w) => w.id === syncingWorkoutId));
   // Done: the recorded activity of the last leg that has one.
@@ -111,7 +134,7 @@ export function TodayHeroCard({
 
   return (
     <View className="gap-y-3">
-      <View className="rounded-card overflow-hidden" style={{ backgroundColor: SURFACE, borderWidth: 1, borderColor: BORDER }}>
+      <View className="rounded-card overflow-hidden" style={{ backgroundColor: P.surface, borderWidth: 1, borderColor: P.border }}>
         {/* Art: the sport's image, or a sport-tinted glow with its glyph */}
         {image ? (
           // The art keeps one frame at the top, the size of a one-session card, and fades into
@@ -129,7 +152,7 @@ export function TodayHeroCard({
               accessible={false}
             />
             <LinearGradient
-              colors={[`rgba(${SURFACE_RGB}, 0)`, SURFACE]}
+              colors={[`rgba(${P.surfaceRgb}, 0)`, P.surface]}
               locations={[0.6, 1]}
               style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
             />
@@ -153,14 +176,14 @@ export function TodayHeroCard({
         )}
         {/* Legibility: dark from the left behind the title, and from the bottom behind the button */}
         <LinearGradient
-          colors={[`rgba(${SURFACE_RGB}, 0.9)`, `rgba(${SURFACE_RGB}, 0.55)`, `rgba(${SURFACE_RGB}, 0.15)`]}
+          colors={[`rgba(${P.surfaceRgb}, 0.9)`, `rgba(${P.surfaceRgb}, 0.55)`, `rgba(${P.surfaceRgb}, 0.15)`]}
           locations={[0, 0.5, 1]}
           start={{ x: 0, y: 0.5 }}
           end={{ x: 1, y: 0.5 }}
           style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
         />
         <LinearGradient
-          colors={[`rgba(${SURFACE_RGB}, 0)`, `rgba(${SURFACE_RGB}, 0.92)`]}
+          colors={[`rgba(${P.surfaceRgb}, 0)`, `rgba(${P.surfaceRgb}, 0.92)`]}
           locations={[0.35, 0.8]}
           style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
         />
@@ -183,10 +206,10 @@ export function TodayHeroCard({
                 accessibilityRole="button"
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 className="flex-row items-center gap-1 px-2.5 py-1 rounded-full"
-                style={{ backgroundColor: 'rgba(15, 23, 42, 0.55)', borderWidth: 1, borderColor: BORDER }}
+                style={{ backgroundColor: P.chip, borderWidth: 1, borderColor: P.border }}
               >
-                <Ionicons name="flash" size={12} color={MUTED} />
-                <Text className="text-xs font-bold" style={{ color: '#FFFFFF' }}>
+                <Ionicons name="flash" size={12} color={P.muted} />
+                <Text className="text-xs font-bold" style={{ color: P.text }}>
                   {t('dashboard.adapt', 'Adapt')}
                 </Text>
               </TouchableOpacity>
@@ -203,7 +226,7 @@ export function TodayHeroCard({
           >
             <Text
               className="text-2xl font-extrabold"
-              style={{ color: '#FFFFFF', ...ON_ART }}
+              style={{ color: P.text, ...P.onArt }}
               numberOfLines={2}
             >
               {isBrick ? t('home.brickTitle') : lead ? lead.title : t('home.tomorrowRest')}
@@ -217,7 +240,7 @@ export function TodayHeroCard({
             <View className="mt-3 gap-y-2">
               {legs.map((leg) => {
                 const legSport = leg.type || leg.sport;
-                const color = sportColor(getSportColorKey(legSport, leg.title), 'dark');
+                const color = sportColor(getSportColorKey(legSport, leg.title), scheme);
                 return (
                   <TouchableOpacity
                     key={leg.id}
@@ -236,12 +259,12 @@ export function TodayHeroCard({
                     <View className="flex-row items-center gap-1.5" style={{ flexShrink: 1 }}>
                       <Text
                         className="text-base font-semibold"
-                        style={{ color: '#FFFFFF', flexShrink: 1, ...ON_ART }}
+                        style={{ color: P.text, flexShrink: 1, ...P.onArt }}
                         numberOfLines={1}
                       >
                         {legTitle(leg.title)}
                       </Text>
-                      <Text className="text-base font-semibold" style={{ color: MUTED, ...ON_ART }}>
+                      <Text className="text-base font-semibold" style={{ color: P.muted, ...P.onArt }}>
                         · {formatDuration(calculateWorkoutDurationMinutes(leg))}
                       </Text>
                     </View>
@@ -256,17 +279,17 @@ export function TodayHeroCard({
           {legs ? (
             <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1.5 mt-2.5">
               <View className="flex-row items-center gap-1.5">
-                <Ionicons name="time" size={18} color="#93C5FD" />
-                <Text className="text-base font-bold" style={{ color: '#FFFFFF' }}>
+                <Ionicons name="time" size={18} color={P.clock} />
+                <Text className="text-base font-bold" style={{ color: P.text }}>
                   {formatDuration(minutesOf(legs))}
                 </Text>
               </View>
               {pointsOf(legs) > 0 ? (
                 <>
-                  <Text style={{ color: MUTED }}>·</Text>
+                  <Text style={{ color: P.muted }}>·</Text>
                   <View className="flex-row items-center gap-1">
-                    <Ionicons name="flash" size={18} color={BOLT} />
-                    <Text className="text-base font-bold" style={{ color: '#FFFFFF' }}>
+                    <Ionicons name="flash" size={18} color={P.bolt} />
+                    <Text className="text-base font-bold" style={{ color: P.text }}>
                       {t('home.heroPoints', { points: pointsOf(legs) })}
                     </Text>
                   </View>
@@ -277,7 +300,7 @@ export function TodayHeroCard({
               ) : null}
             </View>
           ) : (
-            <Text className="text-sm mt-1.5" style={{ color: MUTED }} numberOfLines={2}>
+            <Text className="text-sm mt-1.5" style={{ color: P.muted }} numberOfLines={2}>
               {unplanned.length > 0
                 ? t('dashboard.restDayActiveDetails', 'Planned as a rest day — activity logged below.')
                 : t('dashboard.restDayTodayDetails', 'Rest today. Aim for good sleep and some gentle mobility.')}
@@ -294,7 +317,7 @@ export function TodayHeroCard({
               accessibilityRole="button"
               className="self-start mt-2"
             >
-              <Text className="text-sm font-semibold" style={{ color: MUTED }}>
+              <Text className="text-sm font-semibold" style={{ color: P.muted }}>
                 {t('home.moreToday', { count: otherSessions })} ›
               </Text>
             </TouchableOpacity>
@@ -304,6 +327,7 @@ export function TodayHeroCard({
           {lead ? (
             <View className="mt-4">
               <HeroAction
+                onDarkCard={scheme === 'dark'}
                 allDone={allDone}
                 hasAnyDevices={hasAnyDevices}
                 isSyncing={isSyncing}
@@ -326,7 +350,7 @@ export function TodayHeroCard({
               accessibilityRole="button"
               className="items-center py-3"
             >
-              <Text className="text-base font-bold" style={{ color: LINK }}>
+              <Text className="text-base font-bold" style={{ color: P.link }}>
                 {t('home.whyThisWorkout')}
               </Text>
             </TouchableOpacity>
@@ -367,6 +391,7 @@ function StatusPill({ label, color, icon }: { label: string; color: string; icon
  * the recorded activity. The pop when the send lands is the old Today card's.
  */
 function HeroAction({
+  onDarkCard,
   allDone,
   hasAnyDevices,
   isSyncing,
@@ -376,6 +401,7 @@ function HeroAction({
   onOpenWorkout,
   onOpenActivity,
 }: {
+  onDarkCard: boolean;
   allDone: boolean;
   hasAnyDevices: boolean;
   isSyncing: boolean;
@@ -430,7 +456,7 @@ function HeroAction({
   return (
     <Animated.View style={animatedStyle}>
       <TodayActionButton
-        onMedia
+        onMedia={onDarkCard}
         label={label}
         icon={icon}
         onPress={onPress}
