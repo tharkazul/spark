@@ -26,6 +26,7 @@ export function useSheetPresentation(visible: boolean, onClose: () => void, { of
   const [backdropOpacity] = useState(() => new Animated.Value(0));
   const isClosingRef = useRef(false);
   const isPresentedRef = useRef(false);
+  const visibleRef = useRef(visible);
 
   if (visible && !showModal) {
     setShowModal(true);
@@ -52,6 +53,7 @@ export function useSheetPresentation(visible: boolean, onClose: () => void, { of
   };
 
   useEffect(() => {
+    visibleRef.current = visible;
     if (visible) {
       isClosingRef.current = false;
       // Reopened while still closing: the sheet is still laid out, so no new first layout comes.
@@ -68,8 +70,12 @@ export function useSheetPresentation(visible: boolean, onClose: () => void, { of
       Animated.timing(backdropOpacity, { toValue: 0, duration: 180, useNativeDriver: true }),
       Animated.timing(slideAnim, { toValue: offset, duration: 200, useNativeDriver: true }),
     ]).start(({ finished }) => {
-      // Not finished: it was reopened halfway and is sliding back up.
-      if (finished) hideModal();
+      // Not finished because it was reopened halfway: it is sliding back up, so keep it.
+      // Not finished because a touch on the grab area stopped the slide (the drag handler
+      // stops the animation on touch): still closed, so hide it. Without this the sheet
+      // sprang back up and stayed open while its screen thought it was closed, and the
+      // backdrop could no longer close it.
+      if (finished || !visibleRef.current) hideModal();
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);

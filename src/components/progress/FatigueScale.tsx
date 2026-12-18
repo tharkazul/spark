@@ -26,10 +26,10 @@ export function FatigueScale({ pct }: { pct: number }) {
       accessibilityValue={{ min: 0, max: 100, now: value, text: `${bandLabel}, ${value}%` }}
     >
       <View className="flex-row items-baseline justify-between mb-2">
-        <Text className="text-base font-extrabold" style={{ color }}>
+        <Text className="text-lg font-extrabold" style={{ color }}>
           {bandLabel}
         </Text>
-        <Text className="text-base font-bold font-rajdhani text-theme-text tabular-nums">{value}%</Text>
+        <Text className="text-lg font-bold font-rajdhani text-theme-text tabular-nums">{value}%</Text>
       </View>
 
       <View style={{ height: MARKER, justifyContent: 'center' }}>
@@ -66,8 +66,8 @@ export function FatigueScale({ pct }: { pct: number }) {
       </View>
 
       <View className="flex-row justify-between mt-1.5">
-        <Text className="text-[11px] font-semibold text-theme-muted">{t('bodyPartSheet.fatigue_fresh')}</Text>
-        <Text className="text-[11px] font-semibold text-theme-muted">{t('bodyPartSheet.fatigue_veryHigh')}</Text>
+        <Text className="text-xs font-semibold text-theme-muted">{t('bodyPartSheet.fatigue_fresh')}</Text>
+        <Text className="text-xs font-semibold text-theme-muted">{t('bodyPartSheet.fatigue_veryHigh')}</Text>
       </View>
     </View>
   );

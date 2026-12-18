@@ -16,6 +16,10 @@ interface TodayActionButtonProps {
   done?: boolean;
   /** On the always-dark Next up card: the dark-theme blue in both themes. */
   onMedia?: boolean;
+  /** The quiet second action under a blue one (Cancel, Mark as resolved): same shape, inset fill. */
+  secondary?: boolean;
+  /** Icon colour of a secondary button; the text colour by default. */
+  iconColor?: string;
   className?: string;
 }
 
@@ -33,6 +37,8 @@ export function TodayActionButton({
   disabled = false,
   done = false,
   onMedia = false,
+  secondary = false,
+  iconColor,
   className = '',
 }: TodayActionButtonProps) {
   const theme = useTheme();
@@ -40,6 +46,8 @@ export function TodayActionButton({
   const dark = onMedia || scheme === 'dark';
   const fill = dark ? BrandColors.accentDark : BrandColors.accentStrong;
   const doneText = onMedia ? '#FFFFFF' : theme.text;
+  const labelColor = done ? doneText : secondary ? theme.text : '#FFFFFF';
+  const glyphColor = done ? SemanticColors.success.main : secondary ? iconColor ?? theme.text : '#FFFFFF';
 
   return (
     <TouchableOpacity
@@ -49,19 +57,21 @@ export function TodayActionButton({
       accessibilityRole="button"
       accessibilityState={{ disabled: disabled || loading || done, busy: loading }}
       accessibilityLabel={label}
-      className={`h-[52px] flex-row items-center justify-center gap-2.5 px-4 rounded-control ${className}`}
+      className={`h-[52px] flex-row items-center justify-center gap-2.5 px-4 rounded-control ${secondary && !done ? 'bg-theme-inset' : ''} ${className}`}
       style={
         done
           ? { backgroundColor: 'rgba(47, 182, 115, 0.18)', borderWidth: 1, borderColor: 'rgba(47, 182, 115, 0.45)' }
+          : secondary
+          ? { opacity: disabled && !loading ? 0.5 : 1 }
           : { backgroundColor: fill, opacity: disabled && !loading ? 0.5 : 1 }
       }
     >
       {loading ? (
-        <ActivityIndicator size="small" color="#FFFFFF" />
+        <ActivityIndicator size="small" color={secondary ? theme.text : '#FFFFFF'} />
       ) : (
         <>
-          <Ionicons name={icon} size={20} color={done ? SemanticColors.success.main : '#FFFFFF'} />
-          <Text className="text-base font-extrabold" style={{ color: done ? doneText : '#FFFFFF' }} numberOfLines={1}>
+          <Ionicons name={icon} size={20} color={glyphColor} />
+          <Text className="text-base font-extrabold" style={{ color: labelColor }} numberOfLines={1}>
             {label}
           </Text>
         </>
