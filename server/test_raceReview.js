@@ -8,7 +8,7 @@ const db = require("./services/db");
 require("./services/racePlan");
 require("./services/seasonPlan");
 const seasonPlan = require("./services/seasonPlan");
-const { raceOnDate, racePrompt, raceReviewMarker } = require("./services/raceReview");
+const { raceOnDate, raceSegment, racePrompt, raceReviewMarker } = require("./services/raceReview");
 
 const dbRun = (q, p = []) => new Promise((resolve, reject) => db.run(q, p, (err) => (err ? reject(err) : resolve())));
 const dbAll = (q, p = []) => new Promise((resolve) => db.all(q, p, (err, rows) => resolve(rows || [])));
@@ -41,6 +41,38 @@ const ok = (label) => console.log(`✅ ${label}`);
   assert.match(prompt, /never call it a "great run"/);
   assert.match(racePrompt(race, { distanceKm: 3.1, movingTimeMin: 13, tone: "direct" }), /clearly shorter than the 5 km race/);
   ok("The review compares the result with the goal and plan, and notices a stopped attempt");
+
+  // ROO-34: rooka's race-day workout records an open warm-up, the race in pacing steps and a
+  // cool-down. The whole file (6.30 km in 38:30, 6:07/km) is not the race; laps 2-4 are.
+  const laps = JSON.stringify([
+    { distance: 1500, elapsed_time: 540, moving_time: 530, average_heartrate: 128, max_heartrate: 141 }, // warm-up until lap press
+    { distance: 1000, elapsed_time: 282, moving_time: 282, average_heartrate: 168, max_heartrate: 174 },
+    { distance: 3000, elapsed_time: 870, moving_time: 870, average_heartrate: 176, max_heartrate: 182 },
+    { distance: 1000, elapsed_time: 288, moving_time: 288, average_heartrate: 181, max_heartrate: 189 },
+    { distance: 800, elapsed_time: 330, moving_time: 325, average_heartrate: 142, max_heartrate: 160 }, // cool-down
+  ]);
+  const seg = raceSegment(race, laps);
+  assert.strictEqual(seg.first, 2);
+  assert.strictEqual(seg.last, 4);
+  assert.strictEqual(seg.metres, 5000);
+  assert.strictEqual(seg.seconds, 1440, "24:00 for the 5 km itself");
+  assert.deepStrictEqual(seg.before, { metres: 1500, seconds: 540 });
+  assert.deepStrictEqual(seg.after, { metres: 800, seconds: 330 });
+  const racePromptText = racePrompt(race, { distanceKm: 6.3, movingTimeMin: 32.67, tone: "direct", segment: seg });
+  assert.match(racePromptText, /Race result \(laps 2-4 of 5, the race itself\): 5\.00 km in 24:00 \(4:48\/km\), avg HR 175 bpm, max HR 189 bpm\./);
+  assert.match(racePromptText, /a warm-up before it \(1\.50 km in 9:00\) and a cool-down after it \(0\.80 km in 5:30\)/);
+  assert.match(racePromptText, /not part of the race/);
+  assert.doesNotMatch(racePromptText, /Recorded result|6\.30 km|clearly shorter/, "the whole recording is not the result");
+  ok("Warm-up + 5 km + cool-down laps give the 5 km time, with the warm-up and cool-down named apart");
+
+  // No laps to tell the race apart: the whole recording, flagged when it is longer than the race.
+  assert.strictEqual(raceSegment(race, "[]"), null);
+  assert.strictEqual(raceSegment(race, JSON.stringify([{ distance: 6300, elapsed_time: 1960 }])), null, "one lap for everything");
+  const noLaps = racePrompt(race, { distanceKm: 6.3, movingTimeMin: 32.67, tone: "direct", segment: null });
+  assert.match(noLaps, /Recorded result: 6\.30 km/);
+  assert.match(noLaps, /longer than the 5 km race/);
+  assert.doesNotMatch(racePrompt(race, { distanceKm: 5.02, movingTimeMin: 23.5, tone: "direct" }), /longer than/);
+  ok("Without such laps the whole recording is used, and a longer one is flagged");
 
   // Athlete 1 got a race review yesterday, athlete 2 didn't.
   await dbRun(`INSERT INTO chat_history (user_id, role, content, payload_json) VALUES (1, 'coach', 'Tough one: 23:30 against 20:00...', ?)`, [raceReviewMarker(yesterday)]);

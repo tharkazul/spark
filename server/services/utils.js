@@ -1384,10 +1384,11 @@ async function processActivityCoachAnalysis(internalUserId, activityData, option
 
                 // The stored row has the laps and heart rate whichever source it came from; Strava's
                 // webhook passes its raw activity, whose laps still need converting.
-                const lapsLine = clubSport ? "" : formatLapsForPrompt(
-                  actRow?.laps_json || activityData.laps_json || (activityData.laps ? stravaLapsJson(activityData) : ""),
-                  rookaSport,
-                );
+                const lapsJson = clubSport ? "" : actRow?.laps_json || activityData.laps_json || (activityData.laps ? stravaLapsJson(activityData) : "");
+                const lapsLine = clubSport ? "" : formatLapsForPrompt(lapsJson, rookaSport);
+                // On race day the recording also holds the warm-up and cool-down: the review judges
+                // the laps that make up the race, and the totals below are labelled as the whole file.
+                const raceSeg = race ? raceReview.raceSegment(race, lapsJson) : null;
                 const avgHr = Number(actRow?.average_heartrate || activityData.average_heartrate) || 0;
                 const maxHr = Number(actRow?.max_heartrate || activityData.max_heartrate) || 0;
                 const avgWatts = Number(actRow?.average_watts || activityData.average_watts) || 0;
@@ -1399,7 +1400,7 @@ async function processActivityCoachAnalysis(internalUserId, activityData, option
                     ? `, ${rideKmh.toFixed(1)}km/h`
                     : "";
 
-                let prompt = `The user just completed a ${clubSport || rookaSport} activity: "${activityName}". Actual execution: ${distanceKm > 0 ? `${distanceKm.toFixed(1)}km, ` : ""}${Math.round(movingTimeMin)} minutes${overallPace}` +
+                let prompt = `The user just completed a ${clubSport || rookaSport} activity: "${activityName}". ${raceSeg ? "Whole recording, warm-up and cool-down included" : "Actual execution"}: ${distanceKm > 0 ? `${distanceKm.toFixed(1)}km, ` : ""}${Math.round(movingTimeMin)} minutes${overallPace}` +
                   `${avgHr ? `, avg HR ${Math.round(avgHr)}bpm` : ""}${maxHr ? `, max HR ${Math.round(maxHr)}bpm` : ""}${avgWatts ? `, avg ${Math.round(avgWatts)}W` : ""}` +
                   ` (training load: ~${Math.round(rookaScore)} rooka).\n` +
                   (lapsLine ? `Laps as recorded by the watch (distance, pace or duration, avg HR): ${lapsLine}\n` : "");
@@ -1413,7 +1414,7 @@ async function processActivityCoachAnalysis(internalUserId, activityData, option
                   `- Only claim what the data shows. No generic praise, no guesses about things the data can't tell you.\n`;
 
                 if (race) {
-                  prompt += raceReview.racePrompt(race, { distanceKm, movingTimeMin, tone }) +
+                  prompt += raceReview.racePrompt(race, { distanceKm, movingTimeMin, tone, segment: raceSeg }) +
                     (plan ? `The planned race-day session was: "${plan.description}".\n` : "");
                 } else if (clubSport) {
                   // The game sets the intensity. Judging a match on pacing discipline made the
