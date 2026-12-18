@@ -531,7 +531,7 @@ export const de: TranslationKeys = {
     subtitle: 'Persönliche Trainings- und Erholungsberatung',
     inputPlaceholder: 'Frage zu Training, Ernährung oder Erholung...',
     send: 'Senden',
-    thinking: 'rooka tippt...',
+    thinking: '{coach} schreibt…',
     suggestedQuestions: 'VORSCHLÄGE:',
     suggested1: 'Wie sollte ich meine Einheiten diese Woche aufteilen?',
     suggested2: 'Wie steht es um meine aktuelle Bereitschaft & Erholung?',

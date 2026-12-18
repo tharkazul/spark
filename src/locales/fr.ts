@@ -531,7 +531,7 @@ export const fr: TranslationKeys = {
     subtitle: 'Conseils personnalisés d’entraînement et de récupération',
     inputPlaceholder: 'Posez une question sur votre entraînement, nutrition ou repos...',
     send: 'Envoyer',
-    thinking: 'rooka réfléchit...',
+    thinking: '{coach} écrit…',
     suggestedQuestions: 'SUGGESTIONS :',
     suggested1: 'Comment dois-je structurer mes entraînements cette semaine ?',
     suggested2: 'Quel est mon niveau actuel de forme et de récupération ?',

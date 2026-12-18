@@ -971,7 +971,7 @@ export default function CoachScreen() {
           <View className="px-4 py-3 flex-row items-center bg-theme-card border border-theme-border rounded-2xl rounded-bl-[6px]">
             <ActivityIndicator size="small" color={theme.tint} />
             <Text className="text-theme-muted text-xs font-semibold ml-2.5">
-              {t('chat.thinking')}
+              {t('chat.thinking', { coach: getCoachDisplayName(user) })}
             </Text>
           </View>
         </View>

@@ -532,7 +532,7 @@ export const pt: TranslationKeys = {
     subtitle: "Conselhos personalizados de treino e recuperação",
     inputPlaceholder: "Pergunta sobre treino, nutrição ou recuperação...",
     send: "Enviar",
-    thinking: "O rooka está a escrever...",
+    thinking: "{coach} está a escrever…",
     suggestedQuestions: "SUGESTÕES:",
     suggested1: "Como devo organizar os meus treinos esta semana?",
     suggested2: "Como estão a minha prontidão e recuperação?",

@@ -531,7 +531,7 @@ export const nl: TranslationKeys = {
     subtitle: 'Gepersonaliseerd trainings- en hersteladvies',
     inputPlaceholder: 'Vraag over training, voeding of herstel...',
     send: 'Verstuur',
-    thinking: 'rooka typt...',
+    thinking: '{coach} is aan het typen…',
     suggestedQuestions: 'SUGGESTIES:',
     suggested1: 'Hoe kan ik mijn workouts deze week het beste indelen?',
     suggested2: 'Wat is mijn huidige paraatheid & herstel?',
