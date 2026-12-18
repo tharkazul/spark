@@ -23,6 +23,7 @@ It does when any of these change:
 | 3 | [Voice conversation with the coach](#3-voice-conversation-with-the-coach) | Probably none; check when designed | Idea |
 | 4 | [Home screen widget](#4-home-screen-widget) | `expo-widgets` (iOS), Android widget library or SDK 58 | Idea |
 | 5 | [Android Health Connect](#5-android-health-connect) | `react-native-health-connect`, Health Connect permissions | Planned |
+| 6 | [Share photos to the coach](#6-share-photos-to-the-coach) | `expo-sharing` share extension (iOS), intent filter (Android), App Group | Planned |
 
 ### 1. Barcode scanner for food
 
@@ -63,6 +64,18 @@ Parity with Apple HealthKit on Android so athletes with Pixel Watch, Samsung Gal
 - **Native:** add `react-native-health-connect` + config plugin, Android `READ_SLEEP`, `READ_HEART_RATE`, `READ_HEART_RATE_VARIABILITY`, `READ_RESTING_HEART_RATE`, `READ_EXERCISE`, `READ_WEIGHT` permissions and the required Health Connect rationale activity.
 - **Play Console:** complete the Health Connect declaration form and update Data Safety before submitting `1.2.0`.
 - **Estimate:** 2–3 days.
+
+### 6. Share photos to the coach
+
+rooka shows up in the iOS and Android share sheet. Sharing a photo (a body-composition scan, a race result, a meal, a screenshot from another app) opens rooka on the coach chat with the photo attached in the input, so the athlete can add a question before sending. It doesn't send by itself: a photo without words gets a vaguer answer.
+
+- **Native:** `expo-sharing` in SDK 57 can receive shares (marked experimental). Its config plugin in `app.json`: `ios.enabled` adds a share extension target, `ios.activationRule` with `supportsImageWithMaxCount` (e.g. 4), `ios.appGroupId`; `android.enabled` with `singleShareMimeTypes: ["image/*"]` and `multipleShareMimeTypes: ["image/*"]` adds the intent filters.
+- **App Group:** the share extension needs one, and so does the widget (item 4). Use the same group (`group.io.rooka.app`) so both are set up and reviewed once.
+- **Routing:** `src/app/+native-intent.ts` with `redirectSystemPath` sends the `expo-sharing` link to `/coach`.
+- **App:** the coach screen reads the photos with `useIncomingShare()`, runs them through the existing attach path (resize, JPEG, base64, as in `launchImageLibraryAsync` in `src/app/(tabs)/coach.tsx`), puts them in the input, and calls `clearSharedPayloads()`. If the athlete isn't logged in, or hasn't given AI consent, the share waits until they have. Chat already checks `ai_consent` on the server.
+- **Risk:** on iOS the extension opens the main app instead of handling the photo in the share sheet. Expo's docs say Apple doesn't officially support this and a future iOS version may break it. Many apps do the same.
+- **Store forms:** no new data types (photos already go to the coach from the library), so privacy labels and Data safety stay the same.
+- **Estimate:** about 1 day, plus testing on a real iPhone and Android phone.
 
 ## Adding to the list
 
