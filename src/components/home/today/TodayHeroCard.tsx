@@ -97,7 +97,7 @@ export function TodayHeroCard({
 
   const sport = lead ? lead.type || lead.sport : 'REST';
   const tint = sportColor(getSportColorKey(sport, lead?.title), 'dark');
-  const image = lead ? heroImageFor(sport) : null;
+  const image = lead ? heroImageFor(sport, lead.title) : null;
   const isSynced = pendingLegs.length > 0 && pendingLegs.every((w) => Boolean(w.isSynced || syncedWorkoutIds[w.id]));
   const isSyncing = Boolean(legs?.some((w) => w.id === syncingWorkoutId));
   // Done: the recorded activity of the last leg that has one.

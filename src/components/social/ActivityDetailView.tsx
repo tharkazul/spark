@@ -45,7 +45,7 @@ import * as Haptics from 'expo-haptics';
 import { Activity, ActivityLap } from '../../types/activity';
 import { activitiesApi, socialApi } from '../../services/apiServices';
 import { decodePolyline, Coordinate } from '../../utils/polyline';
-import { getSportIconConfig, getSportPlaceholderImage } from '../../utils/sportIcons';
+import { getSportArt } from '../../utils/sportIcons';
 import {
   formatClock,
   formatDuration,
@@ -921,7 +921,7 @@ export const ActivityDetailView: React.FC<ActivityDetailViewProps> = ({
             </Pressable>
           ) : (
             <Image
-              source={getSportPlaceholderImage(getSportIconConfig(activity?.sport_type, activity?.name).label)}
+              source={getSportArt(activity?.sport_type, activity?.name)}
               style={{ width: '100%', height: '100%' }}
               resizeMode="cover"
             />

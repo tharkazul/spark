@@ -336,6 +336,19 @@ export function getSportFilledIcon(sportType?: string, activityName?: string): I
 }
 
 /**
+ * The designer's art for a sport (assets/images/placeholders): the Today card's background
+ * and the activity detail when there is no route. Hikes have their own art, though their
+ * icon and label are WALK's.
+ */
+export function getSportArt(sportType?: string, activityName?: string) {
+  const { label } = getSportIconConfig(sportType, activityName);
+  if (label === 'WALK' && /hik/i.test(`${sportType || ''} ${activityName || ''}`)) {
+    return require('../../assets/images/placeholders/hike-placeholder.png');
+  }
+  return getSportPlaceholderImage(label);
+}
+
+/**
  * Returns the placeholder image for a given sport label.
  */
 export function getSportPlaceholderImage(sportLabel?: string) {
