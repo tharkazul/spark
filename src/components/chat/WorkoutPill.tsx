@@ -3,7 +3,7 @@ import { View, Text, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/hooks/use-theme';
 import { ProposedWorkoutItem } from '../../types/chat';
-import { SportMedallion } from '../ui/SportMedallion';
+import { SportArtThumb } from '../ui/SportArtThumb';
 import { Chip } from '../ui/Chip';
 import { formatRelativeDay } from '../../utils/format';
 import { useLanguage } from '../../context/LanguageContext';
@@ -36,9 +36,9 @@ export const WorkoutPill: React.FC<WorkoutPillProps> = ({ workout, onPress }) =>
         isToday ? 'border border-theme-accent' : 'border border-transparent'
       } ${isMissed ? 'opacity-60' : 'opacity-100'}`}
     >
-      {/* Left: SportMedallion 40pt */}
+      {/* Left: the sport's art, as on the Today and Week pages */}
       <View className="flex-row items-center flex-1 pr-2.5">
-        <SportMedallion sport={workout?.sport} title={workout?.description} size={40} />
+        <SportArtThumb sport={workout?.sport} title={workout?.description} size={52} radius={12} />
 
         <View className="flex-1 ml-3">
           {/* Line 1: Caption "SWIM, YESTERDAY" */}

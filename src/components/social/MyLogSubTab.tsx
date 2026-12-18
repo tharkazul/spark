@@ -19,6 +19,7 @@ import { Chip } from '../ui/Chip';
 import { ActiveQuestSkeleton } from '../skeletons/ActiveQuestSkeleton';
 import { EmptyState } from '../ui/EmptyState';
 import { StatValue } from '../ui/StatValue';
+import { SportArtThumb } from '../ui/SportArtThumb';
 import { getPaceParts } from '../../utils/paceFormat';
 import { formatClock, formatDuration, formatRelativeDayAndTime } from '../../utils/format';
 import { getSportArt, SPORT_ART_FOCUS } from '../../utils/sportIcons';
@@ -163,7 +164,6 @@ function LatestActivityCard({ activity: act, onPress }: { activity: Activity; on
 /** An older workout: art thumbnail, title, date (with Garmin's attribution) and "12.5 km · 25:08". */
 function ActivityRow({ activity: act, onPress }: { activity: Activity; onPress: () => void }) {
   const theme = useTheme();
-  const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
   const { t, language } = useLanguage();
   const secs = movingSeconds(act);
   const date = act.start_date
@@ -183,18 +183,7 @@ function ActivityRow({ activity: act, onPress }: { activity: Activity; onPress: 
       accessibilityLabel={[titleOf(act, t), subtitle, stats].filter(Boolean).join(', ')}
       className="flex-row items-center gap-3.5 py-3"
     >
-      <View
-        style={{ width: THUMB, height: THUMB, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth }}
-        className="overflow-hidden bg-theme-inset border-theme-border"
-      >
-        <Image
-          source={getSportArt(act.sport_type || act.type, act.name, scheme)}
-          contentFit="cover"
-          contentPosition={SPORT_ART_FOCUS}
-          style={StyleSheet.absoluteFill}
-          accessible={false}
-        />
-      </View>
+      <SportArtThumb sport={act.sport_type || act.type} title={act.name} size={THUMB} radius={14} />
       <View className="flex-1">
         <Text className="text-base font-bold text-theme-text" numberOfLines={1}>
           {titleOf(act, t)}

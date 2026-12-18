@@ -1,7 +1,7 @@
 import { useTheme } from '@/hooks/use-theme';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 // React Navigation's own hooks: expo-router's versions subscribe to the navigation
 // state, which redrew this whole screen on every tab switch.
 import { useFocusEffect, useNavigation } from 'expo-router/react-navigation';
@@ -116,6 +116,7 @@ export default function PlanningHomeScreen() {
   const isDark = colorScheme === 'dark';
   const theme = useTheme();
   const router = useRouter();
+  const { editWorkout: editWorkoutParam } = useLocalSearchParams<{ editWorkout?: string }>();
   const { user, refreshUser } = useUser();
   const { isSubscribed, presentPaywall } = useSubscription();
   const canEdit = canEditWorkouts(user?.subscription_tier, isSubscribed);
@@ -634,6 +635,26 @@ export default function PlanningHomeScreen() {
     }
     setIsAddModalOpen(true);
   };
+
+  // "Edit workout" in the coach chat's workout sheet sends the athlete here with the workout's
+  // id: open the editor on it, from the week it is in, once the plan has it.
+  useEffect(() => {
+    if (!editWorkoutParam) return;
+    const row = plan.find((p) => String(p.id) === editWorkoutParam);
+    if (!row && planLoading) return;
+    // After the tab slide, as the plan refresh on focus waits for it.
+    const timer = setTimeout(() => {
+      router.setParams({ editWorkout: undefined });
+      if (!row) return;
+      const item = buildAgenda(getMonday(new Date(`${row.date}T12:00:00`)))
+        .flatMap((d) => d.workouts)
+        .find((w) => w.id === editWorkoutParam);
+      if (item) handleSelectWorkoutForEdit(item, { edit: true });
+    }, 300);
+    return () => clearTimeout(timer);
+    // Runs for a new id, or when the plan it waits for arrives; not on every redraw.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editWorkoutParam, plan, planLoading]);
 
   const handleSaveWorkout = async (workoutData: Omit<WorkoutItem, 'id'>, existingId?: string) => {
     const matchedDay = weeklyAgenda.find(

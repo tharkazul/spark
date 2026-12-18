@@ -4,7 +4,7 @@ import { View, Text } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Card } from '../ui/Card';
 import { Chip } from '../ui/Chip';
-import { SportMedallion } from '../ui/SportMedallion';
+import { SportArtThumb } from '../ui/SportArtThumb';
 import { WorkoutDebriefPayload } from '../../types/chat';
 import { useTheme } from '@/hooks/use-theme';
 import { formatDuration } from '../../utils/format';
@@ -28,7 +28,7 @@ export const WorkoutDebriefCard: React.FC<WorkoutDebriefCardProps> = ({
       {/* 1. HEADER ROW */}
       <View className="flex-row items-center justify-between pb-3 mb-3 border-b border-theme-border/40">
         <View className="flex-row items-center gap-2.5 flex-1 mr-2">
-          <SportMedallion sport={sport} title={workout_title} size={38} />
+          <SportArtThumb sport={sport} title={workout_title} size={44} radius={10} />
           <View className="flex-1">
             <View className="flex-row items-center gap-1.5">
               <View className="px-2 py-0.5 rounded-full bg-semantic-success-bg border border-semantic-success/20">

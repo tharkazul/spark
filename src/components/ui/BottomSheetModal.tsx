@@ -1,6 +1,6 @@
 import { SheetGrabber } from '@/components/ui/SheetGrabber';
 import { SheetSurface, SHEET_BACKDROP } from '@/components/ui/SheetSurface';
-import React, { createContext, useContext } from 'react';
+import React, { createContext, useContext, useEffect, useRef } from 'react';
 import {
   Modal,
   View,
@@ -55,6 +55,11 @@ export interface BottomSheetModalProps {
   style?: any;
   showHandle?: boolean;
   header?: React.ReactNode;
+  /**
+   * Called once the sheet has closed and its Modal is gone. Open the next sheet, a picker or
+   * another screen's modal from here: iOS refuses to present one while this is still closing.
+   */
+  onHidden?: () => void;
 }
 
 export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
@@ -66,8 +71,21 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
   style,
   showHandle = false,
   header,
+  onHidden,
 }) => {
   const { showModal, slideAnim: translateY, backdropOpacity, panHandlers, onSheetLayout } = useSheetPresentation(visible, onClose);
+
+  // An effect runs after the commit that removed the Modal, so iOS has been told to dismiss it.
+  const wasShownRef = useRef(showModal);
+  useEffect(() => {
+    if (showModal) {
+      wasShownRef.current = true;
+    } else if (wasShownRef.current) {
+      wasShownRef.current = false;
+      onHidden?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showModal]);
 
   if (!showModal) return null;
 
