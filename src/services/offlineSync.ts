@@ -32,10 +32,49 @@ export interface OfflineSyncStatus {
   lastSyncTime: number | null;
 }
 
+/** Why the last check of rooka's server failed, sorted from the error text the phone gave. */
+export type ConnectionProblemKind =
+  | 'tls'        // secure connection rejected: a VPN, ad blocker or security app inspecting traffic, or a wrong clock
+  | 'dns'        // the server's name can't be looked up (also what Android says with no internet at all)
+  | 'noInternet' // the phone itself says it has no connection
+  | 'timeout'    // no answer in time: slow network, or a connection that hangs (e.g. broken IPv6)
+  | 'blocked'    // refused or cut off: per-app data off, firewall app, unreachable network
+  | 'server'     // the server answered with a 5xx
+  | 'requests'   // /status answers, but the app's own requests keep failing
+  | 'unknown';
+
+export interface ConnectionProblem {
+  kind: ConnectionProblemKind;
+  /** The phone's own error text, or a short description when there is none. Kept on the device only. */
+  detail: string;
+  at: number;
+  /** For 'requests': the last API path that failed. */
+  endpoint?: string;
+}
+
 type SyncEventListener = (status: OfflineSyncStatus) => void;
 type SyncCompleteCallback = (count: number) => void;
 
 const QUEUE_STORAGE_KEY = '@rooka_offline_mutation_queue';
+const PROBE_TIMEOUT_MS = 3500;
+/** Request failures within this window while /status answers count as a 'requests' problem. */
+const REQUEST_FAILURE_WINDOW_MS = 2 * 60 * 1000;
+const REQUEST_FAILURES_FOR_PROBLEM = 3;
+
+const PROBLEM_PATTERNS: [ConnectionProblemKind, RegExp][] = [
+  // Android (OkHttp / Java) and iOS (NSURLError) wording.
+  ['tls', /trust anchor|certpath|certificate|ssl|handshake|tls|secure connection/i],
+  ['noInternet', /appears to be offline|not connected to the internet|network connection was lost/i],
+  ['dns', /unable to resolve host|unknownhost|no address associated|hostname could not be found|nodename nor servname|eai_/i],
+  ['timeout', /timed? ?out|timeout/i],
+  ['blocked', /refused|failed to connect|could not connect|unreachable|connection reset|econnreset|broken pipe|connection abort|not permitted|eacces|eperm/i],
+];
+
+/** Sorts an error text from the phone into a ConnectionProblemKind. Exported for tests. */
+export function classifyConnectionError(text: string): ConnectionProblemKind {
+  const found = PROBLEM_PATTERNS.find(([, re]) => re.test(text));
+  return found ? found[0] : 'unknown';
+}
 const MAX_RETRIES = 3;
 
 class OfflineSyncService {
@@ -49,6 +88,8 @@ class OfflineSyncService {
   private listeners: Set<SyncEventListener> = new Set();
   private completeCallbacks: Set<SyncCompleteCallback> = new Set();
   private heartbeatTimer: any = null;
+  private lastProblem: ConnectionProblem | null = null;
+  private requestFailures: { endpoint: string; at: number }[] = [];
 
   constructor() {
     this.init();
@@ -62,8 +103,8 @@ class OfflineSyncService {
     await this.loadQueue();
 
     // 2. Register apiClient network error interceptor
-    setOnNetworkErrorHandler(() => {
-      this.handleNetworkFailure();
+    setOnNetworkErrorHandler((endpoint) => {
+      this.handleNetworkFailure(endpoint);
     });
 
     // 3. Register AppState listener (check connectivity & flush on foreground resume)
@@ -161,7 +202,12 @@ class OfflineSyncService {
   /**
    * Directly called by apiClient when a fetch throws a network-level error.
    */
-  public handleNetworkFailure() {
+  public handleNetworkFailure(endpoint?: string) {
+    const now = Date.now();
+    this.requestFailures = this.requestFailures
+      .filter((f) => now - f.at < REQUEST_FAILURE_WINDOW_MS)
+      .concat({ endpoint: endpoint || '?', at: now })
+      .slice(-10);
     if (this.isOnline) {
       console.log('[OfflineSync] Network failure intercepted; transitioning to offline state.');
       this.setOnlineState(false);
@@ -186,23 +232,76 @@ class OfflineSyncService {
    * Actively checks if backend is reachable by pinging /status endpoint.
    */
   public async checkOnlineStatus(): Promise<boolean> {
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3500);
+    const result = await this.probeStatus();
+    if (!result.ok && result.problem) this.lastProblem = result.problem;
+    this.setOnlineState(result.ok);
+    return result.ok;
+  }
 
-      const res = await fetch(`${API_BASE_URL}/status`, {
-        method: 'GET',
-        signal: controller.signal,
-      });
-      clearTimeout(timeoutId);
-
-      const reachable = res.status >= 200 && res.status < 500;
-      this.setOnlineState(reachable);
-      return reachable;
-    } catch (_) {
-      this.setOnlineState(false);
-      return false;
+  /**
+   * What is wrong with the connection, if anything: the reason the last check failed while
+   * offline, or 'requests' when /status answers but the app's own requests keep failing.
+   * Shown when the athlete taps the offline banner, so a screenshot tells us the cause.
+   */
+  public getConnectionProblem(): ConnectionProblem | null {
+    if (!this.isOnline) return this.lastProblem;
+    const now = Date.now();
+    const recent = this.requestFailures.filter((f) => now - f.at < REQUEST_FAILURE_WINDOW_MS);
+    if (recent.length >= REQUEST_FAILURES_FOR_PROBLEM) {
+      const last = recent[recent.length - 1];
+      return {
+        kind: 'requests',
+        detail: `${recent.length} requests failed in the last ${Math.round(REQUEST_FAILURE_WINDOW_MS / 60000)} min; /status answers`,
+        at: last.at,
+        endpoint: last.endpoint,
+      };
     }
+    return null;
+  }
+
+  /**
+   * GET /status with XMLHttpRequest rather than fetch: on a network error fetch only says
+   * "Network request failed", while React Native's XHR keeps the phone's own error text
+   * (e.g. "Trust anchor for certification path not found"), which tells us why.
+   */
+  private probeStatus(): Promise<{ ok: boolean; problem?: ConnectionProblem }> {
+    return new Promise((resolve) => {
+      let settled = false;
+      const xhr = new XMLHttpRequest();
+      const finish = (ok: boolean, kind?: ConnectionProblemKind, detail?: string) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(ok ? { ok } : { ok, problem: { kind: kind || 'unknown', detail: (detail || '').slice(0, 300), at: Date.now() } });
+      };
+      // Our own timer: React Native's Android client has no connect timeout, so a hanging
+      // connection would otherwise never report back.
+      const timer = setTimeout(() => {
+        finish(false, 'timeout', `No answer within ${PROBE_TIMEOUT_MS / 1000} s`);
+        try { xhr.abort(); } catch (_) {}
+      }, PROBE_TIMEOUT_MS);
+
+      xhr.onload = () => {
+        const status = xhr.status;
+        if (status >= 200 && status < 500) finish(true);
+        else finish(false, 'server', `HTTP ${status}`);
+      };
+      xhr.onerror = () => {
+        let text = '';
+        try { text = String(xhr.responseText || ''); } catch (_) {}
+        const kind = text ? classifyConnectionError(text) : 'unknown';
+        finish(false, kind, text || 'No error text from the phone');
+      };
+      xhr.ontimeout = () => finish(false, 'timeout', `No answer within ${PROBE_TIMEOUT_MS / 1000} s`);
+
+      try {
+        xhr.open('GET', `${API_BASE_URL}/status`);
+        xhr.send();
+      } catch (e: any) {
+        const text = String(e?.message || e || '');
+        finish(false, classifyConnectionError(text), text);
+      }
+    });
   }
 
   /**
@@ -497,5 +596,6 @@ export function useOfflineSync() {
     ...status,
     flushQueue: () => offlineSync.flushQueue(),
     checkOnlineStatus: () => offlineSync.checkOnlineStatus(),
+    getConnectionProblem: () => offlineSync.getConnectionProblem(),
   };
 }

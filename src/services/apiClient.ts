@@ -19,7 +19,7 @@ export class ApiError extends Error {
 let authToken: string | null = null;
 let onUnauthorizedCallback: ((reason?: string) => void) | null = null;
 let onRateLimitCallback: ((message?: string) => void) | null = null;
-let onNetworkErrorCallback: (() => void) | null = null;
+let onNetworkErrorCallback: ((endpoint: string) => void) | null = null;
 
 export const setAuthToken = (token: string | null) => {
   authToken = token;
@@ -39,7 +39,7 @@ export const setOnRateLimitHandler = (callback: ((message?: string) => void) | n
   onRateLimitCallback = callback;
 };
 
-export const setOnNetworkErrorHandler = (callback: (() => void) | null) => {
+export const setOnNetworkErrorHandler = (callback: ((endpoint: string) => void) | null) => {
   onNetworkErrorCallback = callback;
 };
 
@@ -103,7 +103,8 @@ export async function apiClient<T>(
     });
   } catch (err: any) {
     if (onNetworkErrorCallback) {
-      onNetworkErrorCallback();
+      // Path only, no query string, for the connection-problem details on the device.
+      onNetworkErrorCallback(endpoint.split('?')[0]);
     }
     const errMsg = translate('apiErrors.network');
     throw new ApiError(errMsg, 0, err);

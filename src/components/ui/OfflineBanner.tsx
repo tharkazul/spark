@@ -8,16 +8,20 @@ import {
   ActivityIndicator,
   StyleSheet,
   Platform,
+  Alert,
 } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { useOfflineSync } from '../../services/offlineSync';
+import { useOfflineSync, ConnectionProblem } from '../../services/offlineSync';
+import { getLocaleTag } from '../../locales/i18n';
+import { describeAppVersion } from '../../utils/appVersion';
 
 export function OfflineBanner() {
   const { t } = useLanguage();
   const insets = useSafeAreaInsets();
-  const { isOnline, isSyncing, pendingCount, flushQueue, checkOnlineStatus } = useOfflineSync();
+  const { isOnline, isSyncing, pendingCount, flushQueue, checkOnlineStatus, getConnectionProblem } = useOfflineSync();
 
   // Animation values
   const translateY = useRef(new Animated.Value(-60)).current;
@@ -78,10 +82,34 @@ export function OfflineBanner() {
 
   if (!shouldBeVisible) return null;
 
+  // Tells the athlete why rooka can't connect, with the phone's own error text underneath,
+  // so a screenshot or a pasted copy tells us the cause (VPN, blocked data, DNS, ...).
+  const showConnectionProblem = (problem: ConnectionProblem) => {
+    const time = new Date(problem.at).toLocaleTimeString(getLocaleTag(), { hour: '2-digit', minute: '2-digit' });
+    const technical = [
+      `${problem.kind}: ${problem.detail}`,
+      problem.endpoint ? `last request: ${problem.endpoint}` : null,
+      time,
+      describeAppVersion(),
+    ]
+      .filter(Boolean)
+      .join('\n');
+    Alert.alert(
+      t('uiExtra.connectionTitle'),
+      `${t(`uiExtra.connection_${problem.kind}`)}\n\n${t('uiExtra.connectionDetails')}:\n${technical}`,
+      [
+        { text: t('uiExtra.connectionCopy'), onPress: () => { Clipboard.setStringAsync(technical).catch(() => {}); } },
+        { text: 'OK', style: 'cancel' },
+      ]
+    );
+  };
+
   const handlePress = async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     if (!isOnline) {
       await checkOnlineStatus();
+      const problem = getConnectionProblem();
+      if (problem) showConnectionProblem(problem);
     }
     if (pendingCount > 0) {
       await flushQueue();
