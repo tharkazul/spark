@@ -568,6 +568,10 @@ export const es: TranslationKeys = {
     weightInput: 'Peso corporal',
   },
   progress: {
+    streakOne: "1 día seguido",
+    streakMany: "{count} días seguidos",
+    streakNone: "Empieza una racha hoy",
+    recent: "Recientes",
     overview: 'Resumen',
     fitness: 'Forma física',
     body: 'Cuerpo',

@@ -568,6 +568,10 @@ export const nl: TranslationKeys = {
     weightInput: 'Lichaamsgewicht',
   },
   progress: {
+    streakOne: "1 dag op rij",
+    streakMany: "{count} dagen op rij",
+    streakNone: "Begin vandaag een reeks",
+    recent: "Recent",
     overview: 'Overzicht',
     fitness: 'Fitness',
     body: 'Lichaam',

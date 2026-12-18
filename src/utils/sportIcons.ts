@@ -389,6 +389,13 @@ const SPORT_ART: Record<ArtScheme, Record<string, ImageSourcePropType>> = {
  * activity detail when there is no route. Hikes have their own art, though their icon and
  * label are WALK's.
  */
+/**
+ * Where to crop the 2:1 sport art when its frame is narrower (a square thumbnail) or
+ * wider (a banner): the subject sits right of centre and in the upper half, so the crop
+ * keeps the point 70% across and 35% down in place. Pass as expo-image's contentPosition.
+ */
+export const SPORT_ART_FOCUS = { left: '70%', top: '35%' } as const;
+
 export function getSportArt(sportType: string | undefined, activityName: string | undefined, scheme: ArtScheme): ImageSourcePropType {
   const { label } = getSportIconConfig(sportType, activityName);
   const key = label === 'WALK' && /hik/i.test(`${sportType || ''} ${activityName || ''}`) ? 'HIKE' : label;

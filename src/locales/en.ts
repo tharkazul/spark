@@ -566,6 +566,10 @@ export const en = {
     weightInput: 'Body Weight',
   },
   progress: {
+    streakOne: "1 day streak",
+    streakMany: "{count} day streak",
+    streakNone: "Start a streak today",
+    recent: "Recent",
     overview: 'Overview',
     fitness: 'Fitness',
     body: 'Body',
