@@ -54,8 +54,9 @@ export function estimateStepSeconds(step: WorkoutStep, sport?: string): number {
 /** 45 -> 45″, 90 -> 90″ (as athletes say a short rest), 150 -> 2′30″, 480 -> 8′, 5400 -> 1h30. */
 function clock(sec: number): string {
   if (sec < 120 && sec % 60 !== 0) return `${Math.round(sec)}″`;
-  const m = Math.floor(sec / 60);
-  const s = Math.round(sec % 60);
+  const t = Math.round(sec); // whole first, so 599.6 is 10′, not 9′60″
+  const m = Math.floor(t / 60);
+  const s = t % 60;
   if (m >= 60 && s === 0) {
     const h = Math.floor(m / 60);
     const mm = m % 60;

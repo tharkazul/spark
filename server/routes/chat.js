@@ -475,8 +475,8 @@ router.post("/api/chat", authenticateToken, requireAiConsent, async (req, res) =
                 }
 
                 if (latestSleepBio && latestSleepBio.sleep_minutes > 0) {
-                  const h = Math.floor(latestSleepBio.sleep_minutes / 60);
-                  const m = Math.round(latestSleepBio.sleep_minutes % 60);
+                  const h = Math.floor(Math.round(latestSleepBio.sleep_minutes) / 60);
+                  const m = Math.round(latestSleepBio.sleep_minutes) % 60;
                   let stageStr = "";
                   if (latestSleepBio.sleep_deep_minutes || latestSleepBio.sleep_rem_minutes) {
                     stageStr = ` (Deep: ${Math.round(latestSleepBio.sleep_deep_minutes || 0)}m, REM: ${Math.round(latestSleepBio.sleep_rem_minutes || 0)}m, Core: ${Math.round(latestSleepBio.sleep_core_minutes || 0)}m, Awake: ${Math.round(latestSleepBio.sleep_awake_minutes || 0)}m)`;
@@ -505,8 +505,8 @@ router.post("/api/chat", authenticateToken, requireAiConsent, async (req, res) =
                   const sleeps = recentBiometrics.filter(b => b.sleep_minutes > 0).map(b => b.sleep_minutes);
                   if (sleeps.length > 0) {
                     avgSleepMinsVal = sleeps.reduce((a, b) => a + b, 0) / sleeps.length;
-                    const avgH = Math.floor(avgSleepMinsVal / 60);
-                    const avgM = Math.round(avgSleepMinsVal % 60);
+                    const avgH = Math.floor(Math.round(avgSleepMinsVal) / 60);
+                    const avgM = Math.round(avgSleepMinsVal) % 60;
                     lines.push(`- 7-Day Baseline Sleep: ${avgH}h ${avgM}m`);
                   }
                 }

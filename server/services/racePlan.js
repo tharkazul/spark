@@ -54,9 +54,10 @@ async function getRacePlan(userId, raceDate) {
 
 function formatHms(sec) {
   if (!sec) return null;
-  const h = Math.floor(sec / 3600);
-  const m = Math.floor((sec % 3600) / 60);
-  const s = Math.round(sec % 60);
+  const t = Math.round(sec); // whole first: 41:60 is 42:00
+  const h = Math.floor(t / 3600);
+  const m = Math.floor((t % 3600) / 60);
+  const s = t % 60;
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
 }
 
@@ -93,7 +94,7 @@ async function createRacePlan(userId) {
     status?.targetSec ? `Target time: ${formatHms(status.targetSec)}.` : `Goal: finish strong (no target time).`,
     status?.estimateSec ? `Current estimate from recent runs: ${formatHms(status.estimateSec)}.` : null,
     status?.readiness?.length ? `Longest recent sessions vs plan peak: ${status.readiness.map((r) => `${r.sport} ${r.done}/${r.peak} ${r.unit}`).join(", ")}.` : null,
-    season.flags?.easyPace ? `Typical easy run pace: ${Math.floor(season.flags.easyPace)}:${String(Math.round((season.flags.easyPace % 1) * 60)).padStart(2, "0")} min/km.` : null,
+    season.flags?.easyPace ? `Typical easy run pace: ${Math.floor(Math.round(season.flags.easyPace * 60) / 60)}:${String(Math.round(season.flags.easyPace * 60) % 60).padStart(2, "0")} min/km.` : null,
     weight?.weight_kg ? `Body weight: ${weight.weight_kg} kg.` : null,
     user?.athlete_context ? `Athlete context: ${user.athlete_context}` : null,
     user?.long_term_memory ? `What the coach knows: ${String(user.long_term_memory).slice(0, 1500)}` : null,

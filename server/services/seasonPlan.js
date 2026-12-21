@@ -640,8 +640,8 @@ async function getSeasonPhaseLabel(userId) {
 function formatLong(l) {
   if (!l || !l.value) return null;
   if (l.unit === "km") return `${l.sport === "Any" ? "longest session" : `long ${l.sport.toLowerCase()}`} ${l.value} km`;
-  const h = Math.floor(l.value / 60);
-  const m = String(Math.round(l.value % 60)).padStart(2, "0");
+  const h = Math.floor(Math.round(l.value) / 60);
+  const m = String(Math.round(l.value) % 60).padStart(2, "0");
   return `${l.sport === "Any" ? "longest session" : `long ${l.sport.toLowerCase()}`} ${h}:${m} h`;
 }
 
@@ -657,7 +657,7 @@ async function getSeasonPromptBlock(userId, weekStart) {
   const flags = safeJson(meta.flags_json, {});
   const longs = safeJson(w.long_sessions_json, []).map(formatLong).filter(Boolean);
   const split = safeJson(w.split_json, null);
-  const volumeText = w.unit === "km" ? `${Math.round(w.target_volume)} km of running` : `${Math.floor(w.target_volume / 60)}:${String(Math.round(w.target_volume % 60)).padStart(2, "0")} h of training`;
+  const volumeText = w.unit === "km" ? `${Math.round(w.target_volume)} km of running` : `${Math.floor(Math.round(w.target_volume) / 60)}:${String(Math.round(w.target_volume) % 60).padStart(2, "0")} h of training`;
   const splitText = split
     ? ` (roughly ${Object.entries(split).map(([k, v]) => `${k} ${Math.round(v * 100)}%`).join(", ")})`
     : "";

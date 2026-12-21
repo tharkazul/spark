@@ -3799,8 +3799,8 @@ async function writeMorningMessageForUser(userId, { force = false, timezone = nu
     }
 
     if (latestSleepBio && latestSleepBio.sleep_minutes > 0) {
-      const h = Math.floor(latestSleepBio.sleep_minutes / 60);
-      const m = Math.round(latestSleepBio.sleep_minutes % 60);
+      const h = Math.floor(Math.round(latestSleepBio.sleep_minutes) / 60);
+      const m = Math.round(latestSleepBio.sleep_minutes) % 60;
       let sleepStr = `Sleep: ${h}h ${m}m (${latestSleepBio.date === todayStr ? 'last night' : `night before ${latestSleepBio.date}; last night's sleep has not synced yet`})`;
       if (avgSleepMinsVal !== null) {
         const diffM = Math.round(latestSleepBio.sleep_minutes - avgSleepMinsVal);

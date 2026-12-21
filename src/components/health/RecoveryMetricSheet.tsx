@@ -33,7 +33,10 @@ const ICON: Record<RecoveryMetricKey, keyof typeof Ionicons.glyphMap> = {
   sleep: 'moon-outline',
 };
 
-const formatSleep = (minutes: number) => `${Math.floor(minutes / 60)}h ${String(Math.round(minutes % 60)).padStart(2, '0')}m`;
+const formatSleep = (minutes: number) => {
+  const t = Math.round(minutes); // whole first: 7h 60m is 8h 00m
+  return `${Math.floor(t / 60)}h ${String(t % 60).padStart(2, '0')}m`;
+};
 
 /**
  * What a recovery number means, opened by tapping a tile on Home or Progress: today's value

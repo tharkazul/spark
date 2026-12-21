@@ -15,8 +15,9 @@ export function phaseLabel(t: T, phase: SeasonPhase): string {
 }
 
 export function formatHours(minutes: number): string {
-  const h = Math.floor(minutes / 60);
-  const m = Math.round(minutes % 60);
+  const t = Math.round(minutes); // whole first: 4:60 is 5:00
+  const h = Math.floor(t / 60);
+  const m = t % 60;
   return `${h}:${String(m).padStart(2, '0')}`;
 }
 
@@ -35,9 +36,10 @@ export function formatLongSession(t: T, l: LongSession): string {
 /** 6515 -> "1:48:35"; under an hour -> "48:35". */
 export function formatRaceTime(sec: number | null | undefined): string {
   if (!sec && sec !== 0) return '–';
-  const h = Math.floor(sec / 3600);
-  const m = Math.floor((sec % 3600) / 60);
-  const s = Math.round(sec % 60);
+  const t = Math.round(sec); // whole first: 41:60 is 42:00
+  const h = Math.floor(t / 3600);
+  const m = Math.floor((t % 3600) / 60);
+  const s = t % 60;
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
 }
 

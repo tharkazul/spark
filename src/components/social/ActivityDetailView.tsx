@@ -150,14 +150,14 @@ function calculateEffortPaceOrSpeed(
     const speedKmh = (distKm / (sec / 3600)).toFixed(1);
     return `${speedKmh} km/h`;
   } else if (isSwim) {
-    const sec100m = sec / (distanceMeters / 100);
+    const sec100m = Math.round(sec / (distanceMeters / 100)); // whole first: 2:00, never 1:60
     const m = Math.floor(sec100m / 60);
-    const s = Math.round(sec100m % 60);
+    const s = sec100m % 60;
     return `${m}:${s.toString().padStart(2, '0')} /100m`;
   } else {
-    const paceSec = sec / distKm;
+    const paceSec = Math.round(sec / distKm);
     const m = Math.floor(paceSec / 60);
-    const s = Math.round(paceSec % 60);
+    const s = paceSec % 60;
     return `${m}:${s.toString().padStart(2, '0')} /km`;
   }
 }

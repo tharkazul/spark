@@ -14,8 +14,9 @@ interface SonarSleepCardProps {
 
 function formatDuration(minutes: number | null | undefined): string {
   if (!minutes || minutes <= 0) return '0m';
-  const h = Math.floor(minutes / 60);
-  const m = Math.round(minutes % 60);
+  const t = Math.round(minutes); // whole first: 7h 60m is 8h
+  const h = Math.floor(t / 60);
+  const m = t % 60;
   if (h === 0) return `${m}m`;
   if (m === 0) return `${h}h`;
   return `${h}h ${m}m`;

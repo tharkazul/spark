@@ -26,8 +26,10 @@ export function sportFamily(sportType?: string, activityName?: string): SportFam
 }
 
 const mmss = (totalSeconds: number) => {
-  const m = Math.floor(totalSeconds / 60);
-  const s = Math.round(totalSeconds % 60);
+  // Round the whole first: 119.7 s is 2:00, never 1:60 (ROO-43).
+  const t = Math.round(totalSeconds);
+  const m = Math.floor(t / 60);
+  const s = t % 60;
   return `${m}:${s < 10 ? '0' : ''}${s}`;
 };
 

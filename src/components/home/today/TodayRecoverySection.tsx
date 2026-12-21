@@ -45,7 +45,10 @@ const avg = (values: number[]) => (values.length > 0 ? values.reduce((a, b) => a
 
 /** One sentence for the biggest trend reason, or null when the trend added nothing. */
 function trendReason(trend: RecoveryTrend, t: (key: string, params?: Record<string, string | number>) => string): string | null {
-  const sleep = (minutes: number) => `${Math.floor(minutes / 60)}h ${String(Math.round(minutes % 60)).padStart(2, '0')}m`;
+  const sleep = (minutes: number) => {
+    const t = Math.round(minutes); // whole first: 7h 60m is 8h 00m
+    return `${Math.floor(t / 60)}h ${String(t % 60).padStart(2, '0')}m`;
+  };
   switch (trend.reasons[0]) {
     case 'sleepDebt':
       return t('home.recoveryWhySleepDebt', { short: sleep(Math.round((trend.sleepDebtMin ?? 0) / 5) * 5) });
@@ -204,9 +207,9 @@ export function TodayRecoverySection({ onAskAdjust, isRestDay = false, onAskCoac
             <Ionicons name="bed" size={28} color={theme.tint} />
             {view.sleep.value !== null ? (
               <Text className="text-theme-text font-extrabold" style={{ fontSize: 30, lineHeight: 36 }}>
-                {Math.floor(view.sleep.value / 60)}
+                {Math.floor(Math.round(view.sleep.value) / 60)}
                 <Text style={{ fontSize: 17 }}>h </Text>
-                {String(Math.round(view.sleep.value % 60)).padStart(2, '0')}
+                {String(Math.round(view.sleep.value) % 60).padStart(2, '0')}
                 <Text style={{ fontSize: 17 }}>m</Text>
               </Text>
             ) : (

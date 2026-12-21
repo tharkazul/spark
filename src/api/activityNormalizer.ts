@@ -31,23 +31,25 @@ export function formatPace(movingTimeMin: number, distanceKm: number, sportType:
   }
 
   if (sportType === 'SWIM') {
-    const sec100m = (movingTimeMin * 60) / (distanceKm * 10);
+    // Whole seconds first, then minutes: 2:00, never 1:60 (ROO-43).
+    const sec100m = Math.round((movingTimeMin * 60) / (distanceKm * 10));
     const m = Math.floor(sec100m / 60);
-    const s = Math.round(sec100m % 60);
+    const s = sec100m % 60;
     return `${m}:${s < 10 ? '0' : ''}${s} /100m`;
   }
 
   // RUN & Default: min/km
-  const paceTotalMin = movingTimeMin / distanceKm;
-  const paceM = Math.floor(paceTotalMin);
-  const paceS = Math.round((paceTotalMin - paceM) * 60);
+  const paceTotalSec = Math.round((movingTimeMin * 60) / distanceKm);
+  const paceM = Math.floor(paceTotalSec / 60);
+  const paceS = paceTotalSec % 60;
   return `${paceM}:${paceS < 10 ? '0' : ''}${paceS} /km`;
 }
 
 export function formatDuration(movingTimeMin: number): string {
   if (movingTimeMin <= 0) return '0m';
-  const hours = Math.floor(movingTimeMin / 60);
-  const mins = Math.round(movingTimeMin % 60);
+  const total = Math.round(movingTimeMin); // whole first: 1h 60m is 2h 0m
+  const hours = Math.floor(total / 60);
+  const mins = total % 60;
   if (hours > 0) {
     return `${hours}h ${mins}m`;
   }

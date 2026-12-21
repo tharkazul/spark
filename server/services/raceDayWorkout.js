@@ -32,7 +32,8 @@ function paceSec(value) {
   return sec >= MIN_PACE_SEC && sec <= MAX_PACE_SEC ? sec : null;
 }
 
-const fmtPace = (sec) => `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, "0")}`;
+// Whole seconds first: 4:60 would otherwise show for 299.6 s (ROO-43).
+const fmtPace = (sec) => `${Math.floor(Math.round(sec) / 60)}:${String(Math.round(sec) % 60).padStart(2, "0")}`;
 
 function fmtTime(sec) {
   const s = Math.round(sec);
