@@ -75,7 +75,7 @@ export const nl: TranslationKeys = {
     enterEmail: 'E-mailadres',
     signInIdentifier: 'E-mail of gebruikersnaam',
     signInIdentifierPlaceholder: 'athlete@rooka.com of Atleet',
-    usernameOptionalHint: 'Optioneel. Laat leeg om in te loggen met je e-mail.',
+    usernameOptionalHint: "Optioneel. Andere sporters zien deze naam. Laat je het leeg, dan maken we er een voor je; je logt in met je e-mail.",
     enterPassword: 'Wachtwoord',
     needAccount: 'Nog geen account? Registreer hier.',
     alreadyAccount: 'Al een account? Log in.',

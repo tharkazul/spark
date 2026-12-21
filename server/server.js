@@ -328,6 +328,8 @@ process.on("uncaughtException", (err, origin) => {
 const PORT = process.env.PORT || 3001;
 server.listen(PORT, () => {
   console.log(`Server is running on port ${PORT}`);
+  // Usernames that are still an email address get a handle (safe to run on every start).
+  require("./services/usernames").renameEmailUsernames(require("./services/db"));
   require("./services/liveSessionWorker")
     .resumeLiveSessions()
     .catch((err) => console.error("[LiveCoach] resume failed:", err));

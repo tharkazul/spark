@@ -361,9 +361,11 @@ export const AddFriendsModal: React.FC<AddFriendsModalProps> = ({
                                   <Text className="text-sm font-extrabold text-theme-text" numberOfLines={1}>
                                     {item.username}
                                   </Text>
-                                  <Text className="text-xs text-theme-muted font-medium">
-                                    {formatTierLabel(item.subscription_tier, item.role)}
-                                  </Text>
+                                  {item.subscription_tier ? (
+                                    <Text className="text-xs text-theme-muted font-medium">
+                                      {formatTierLabel(item.subscription_tier, item.role)}
+                                    </Text>
+                                  ) : null}
                                 </View>
                               </ScalePressable>
                             );

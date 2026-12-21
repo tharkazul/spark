@@ -7,34 +7,22 @@ const db = require("../services/db");
 const { verifyAppleIdentityToken } = require("../services/appleAuth");
 const { authLimits } = require("../services/rateLimit");
 
-// Usernames are shown in the admin page and to other athletes, so markup characters
-// are refused outright. Letters in any script, digits, space and _ . - are allowed;
-// @ and + only so an email address can double as the username.
-const USERNAME_CHARS = /^[\p{L}\p{N} _.@+-]+$/u;
-const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-function usernameError(name) {
-  if (!USERNAME_CHARS.test(name)) {
-    return "Usernames can only contain letters, numbers, spaces and _ . - (or be an email address).";
-  }
-  const isEmail = EMAIL_SHAPE.test(name);
-  if (name.length < 3 || name.length > (isEmail ? 254 : 40)) {
-    return "Usernames must be 3 to 40 characters long.";
-  }
-  if (!isEmail && name.includes("@")) {
-    return "Usernames can only contain letters, numbers, spaces and _ . - (or be an email address).";
-  }
-  return null;
-}
+const { usernameError, generateHandle } = require("../services/usernames");
 
 // Register a new friend
 router.post("/register", ...authLimits.register, async (req, res) => {
   const { username, email, password, context } = req.body;
 
-  const cleanUsername = String(username || email || "").trim();
-  const nameError = usernameError(cleanUsername);
-  if (nameError) {
-    return res.status(400).json({ error: nameError });
+  const typedUsername = String(username || "").trim();
+  // Older app versions put the email in the username field when it was left empty.
+  const typedEmail = String(email || "").trim().toLowerCase() || (typedUsername.includes("@") ? typedUsername.toLowerCase() : "");
+  const chosenUsername = typedUsername && typedUsername.toLowerCase() !== typedEmail ? typedUsername : "";
+  if (!chosenUsername && !typedEmail) {
+    return res.status(400).json({ error: "Please enter your email address." });
+  }
+  if (chosenUsername) {
+    const nameError = usernameError(chosenUsername);
+    if (nameError) return res.status(400).json({ error: nameError });
   }
   if (typeof password !== "string" || password.length < 6 || password.length > 200) {
     return res.status(400).json({ error: "Password must be at least 6 characters long." });
@@ -43,7 +31,10 @@ router.post("/register", ...authLimits.register, async (req, res) => {
   try {
     const hashedPassword = await bcrypt.hash(password, 10);
     const nowIso = new Date().toISOString();
-    const cleanEmail = String(email || (cleanUsername.includes("@") ? cleanUsername : "")).trim().toLowerCase() || null;
+    const cleanEmail = typedEmail || null;
+    // Without a chosen username the athlete gets a handle like "sam-4821", never the email:
+    // usernames are shown to other athletes.
+    const cleanUsername = chosenUsername || (await generateHandle(db, cleanEmail));
 
     db.run(
       // coach_name is set explicitly: older databases still default this column

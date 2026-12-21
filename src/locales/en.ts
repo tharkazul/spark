@@ -73,7 +73,7 @@ export const en = {
     enterEmail: 'Email Address',
     signInIdentifier: 'Email or username',
     signInIdentifierPlaceholder: 'athlete@rooka.com or Athlete',
-    usernameOptionalHint: 'Optional. Leave blank to sign in with your email.',
+    usernameOptionalHint: "Optional. Other athletes see this name. Leave it blank and we'll make one for you; you sign in with your email.",
     enterPassword: 'Password',
     needAccount: 'Need an account? Register here.',
     alreadyAccount: 'Already have an account? Log in.',

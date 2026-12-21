@@ -76,7 +76,7 @@ export const pt: TranslationKeys = {
     enterEmail: "Endereço de email",
     signInIdentifier: "Email ou nome de utilizador",
     signInIdentifierPlaceholder: "atleta@rooka.com ou Atleta",
-    usernameOptionalHint: "Opcional. Deixa em branco para iniciar sessão com o teu email.",
+    usernameOptionalHint: "Opcional. Os outros atletas veem este nome. Se o deixares em branco, criamos um para ti; inicias sessão com o teu email.",
     enterPassword: "Palavra-passe",
     needAccount: "Não tens conta? Regista-te aqui.",
     alreadyAccount: "Já tens conta? Inicia sessão.",

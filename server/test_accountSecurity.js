@@ -120,9 +120,21 @@ console.log("🔐 Running account security tests...\n");
   assert.strictEqual(r.status, 400, "short password refused");
   r = await call("POST", "/api/auth/register", null, { username: "  Jürgen Müller  ", password: "pw123456" });
   assert.strictEqual(r.status, 201, "unicode letters and spaces are fine");
+  // Usernames are public, so an email is never one (ROO-44): it becomes the login email and
+  // the athlete gets a handle.
   r = await call("POST", "/api/auth/register", null, { username: "sanne.de-vries+run@example.com", password: "pw123456" });
-  assert.strictEqual(r.status, 201, "an email address works as a username");
-  console.log("  ✓ /register refuses markup characters, empty/short passwords, and keeps email usernames");
+  assert.strictEqual(r.status, 201, "an email in the username field still signs up");
+  let [saved] = await dbAll(`SELECT username, email FROM users WHERE id = ?`, [r.body.userId]);
+  assert.match(saved.username, /^sanne-\d{4}$/, `handle instead of the email, got ${saved.username}`);
+  assert.strictEqual(saved.email, "sanne.de-vries+run@example.com");
+  r = await call("POST", "/api/auth/register", null, { username: "", email: "Kees@Example.com ", password: "pw123456" });
+  assert.strictEqual(r.status, 201);
+  [saved] = await dbAll(`SELECT username, email FROM users WHERE id = ?`, [r.body.userId]);
+  assert.match(saved.username, /^kees-\d{4}$/);
+  assert.strictEqual(saved.email, "kees@example.com");
+  r = await call("POST", "/api/auth/register", null, { username: "me@mail.com", email: "other@mail.com", password: "pw123456" });
+  assert.strictEqual(r.status, 400, "a chosen username can't be an email address");
+  console.log("  ✓ /register refuses markup characters, empty/short passwords, and turns email usernames into a handle");
 
   // --- 2b. /api/onboarding/finalize tier safety & DELETE /api/physique/:id biometrics safety ---
   r = await call("POST", "/api/onboarding/finalize", { id: 101 }, {

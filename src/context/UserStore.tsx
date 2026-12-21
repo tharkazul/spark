@@ -270,7 +270,8 @@ export const UserStore: React.FC<{ children: ReactNode }> = ({ children }) => {
     setLoading(true);
     setError(null);
     const cleanEmail = email.trim().toLowerCase();
-    const cleanUsername = (username || email).trim();
+    // Left blank, the server makes a handle: usernames are shown to other athletes, emails never.
+    const cleanUsername = (username || '').trim();
     try {
       await authApi.register({ username: cleanUsername, email: cleanEmail, password });
     } catch (err: any) {

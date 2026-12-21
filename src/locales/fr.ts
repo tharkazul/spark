@@ -75,7 +75,7 @@ export const fr: TranslationKeys = {
     enterEmail: 'Adresse e-mail',
     signInIdentifier: 'E-mail ou nom d’utilisateur',
     signInIdentifierPlaceholder: 'athlete@rooka.com ou Athlète',
-    usernameOptionalHint: 'Optionnel. Laissez vide pour vous connecter avec votre e-mail.',
+    usernameOptionalHint: "Facultatif. Les autres athlètes voient ce nom. Laissez vide et nous en créerons un pour vous ; vous vous connectez avec votre e-mail.",
     enterPassword: 'Mot de passe',
     needAccount: 'Pas encore de compte ? Inscrivez-vous.',
     alreadyAccount: 'Déjà un compte ? Connectez-vous.',

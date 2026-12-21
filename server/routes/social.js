@@ -50,9 +50,31 @@ router.get("/api/my-profile", authenticateToken, async (req, res) => {
   }
 });
 
+// Who may open an athlete's profile: themselves, anyone they share a connection or request
+// with, and otherwise only athletes who can be found in search.
+function canViewProfile(viewerId, target) {
+  return new Promise((resolve) => {
+    db.get(
+      `SELECT u.id, u.search_privacy,
+              (SELECT COUNT(*) FROM connections
+                WHERE (user_id = ? AND friend_id = u.id) OR (user_id = u.id AND friend_id = ?)) AS links
+         FROM users u
+        WHERE (u.id = ? OR u.username = ?) AND u.deleted_at IS NULL`,
+      [viewerId, viewerId, target, target],
+      (err, row) => {
+        if (err || !row) return resolve(false);
+        resolve(String(row.id) === String(viewerId) || row.links > 0 || !row.search_privacy);
+      },
+    );
+  });
+}
+
 router.get("/api/social/profile/:id", authenticateToken, async (req, res) => {
   const targetUserId = req.params.id;
   try {
+    if (!(await canViewProfile(req.user.id, targetUserId))) {
+      return res.status(404).json({ error: "User not found" });
+    }
     const profileData = await generatePublicProfile(targetUserId, req.user.id);
     if (profileData) res.json(profileData);
     else res.status(404).json({ error: "User not found" });
@@ -64,19 +86,23 @@ router.get("/api/social/profile/:id", authenticateToken, async (req, res) => {
 
 router.post("/api/social/search", authenticateToken, (req, res) => {
   const { username, query } = req.body;
-  const searchTerm = (username || query || "").trim();
-  if (!searchTerm) return res.json({ found: false, users: [] });
+  const searchTerm = String(username || query || "").trim();
+  // Two characters at least, so one letter can't page through every athlete.
+  if (searchTerm.length < 2) return res.json({ found: false, users: [] });
+  // LIKE wildcards are matched literally.
+  const likeTerm = `%${searchTerm.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
+  // Name and picture only.
   db.all(
-    `SELECT u.id, u.username, u.profile_picture_url, u.subscription_tier, u.role,
+    `SELECT u.id, u.username, u.profile_picture_url,
             (SELECT status FROM connections WHERE user_id = ? AND friend_id = u.id) as status
      FROM users u
-     WHERE LOWER(u.username) LIKE LOWER(?) 
+     WHERE LOWER(u.username) LIKE LOWER(?) ESCAPE '\\'
        AND (u.search_privacy = 0 OR u.search_privacy IS NULL)
        AND u.deleted_at IS NULL
      ORDER BY u.username ASC
      LIMIT 10`,
-    [req.user.id, `%${searchTerm}%`],
+    [req.user.id, likeTerm],
     (err, rows) => {
       if (err || !rows || rows.length === 0) {
         return res.json({ found: false, users: [], user: null });
@@ -85,8 +111,6 @@ router.post("/api/social/search", authenticateToken, (req, res) => {
         id: u.id,
         username: u.username,
         profile_picture_url: u.profile_picture_url,
-        subscription_tier: u.subscription_tier || 'free',
-        role: u.role || 'user',
         status: u.id === req.user.id ? 'self' : (u.status || null),
       }));
       res.json({
@@ -293,7 +317,7 @@ router.post("/api/social/remove", authenticateToken, (req, res) => {
 router.get("/api/social/connections", authenticateToken, (req, res) => {
   db.all(
     `
-        SELECT c.friend_id, c.status, u.username, u.profile_picture_url, u.subscription_tier, u.role
+        SELECT c.friend_id, c.status, u.username, u.profile_picture_url, u.subscription_tier
         FROM connections c
         JOIN users u ON c.friend_id = u.id
         WHERE c.user_id = ?
