@@ -57,11 +57,10 @@ const constraintsService = require('../services/athleteConstraints');
 const longTermMemory = require('../services/longTermMemory');
 
 const CHAT_HISTORY_LIMIT = 200;
+const { localDateString, addDays: addCalendarDays } = require("../services/timezone");
 const {
   extractAndCleanFoodItems,
   matchGarminExercise,
-  getAMSDateString,
-  getAMSWeekday,
   getUserGamificationContext,
   getUserLeaderboardString,
   getWeatherContext,
@@ -302,10 +301,16 @@ router.post("/api/chat", authenticateToken, requireAiConsent, async (req, res) =
         };
       }
 
-      // Token limit logic. The Amsterdam day, like the midnight reset and the profile's meter:
-      // with the UTC date a chat between 00:00 and 01:00 stamped yesterday's date, the meter
-      // then read zero all day, and at 01:00 the budget was reset a second time.
-      const todayStr = getAMSDateString();
+      // The athlete's clock (ROO-10): "today" below (budget, plan, nutrition, the coach's
+      // sense of time) is their local day, from the phone's time zone or the saved one.
+      const tz = req.user.timezone;
+      const athleteToday = () => localDateString(new Date(), tz);
+      user.timezone = tz; // the first-day budget (isFirstDay) counts on the same clock
+
+      // Token limit logic. The athlete's own day, like the 15-minute reset job and the profile's
+      // meter: with two different clocks a chat around midnight stamped a date the other one
+      // didn't recognise, the meter read zero all day, and the budget was reset a second time.
+      const todayStr = athleteToday();
       let currentDailyUsage = user.daily_token_usage || 0;
       let currentDailyLimit = getEffectiveTokenLimit(user);
 
@@ -448,7 +453,7 @@ router.post("/api/chat", authenticateToken, requireAiConsent, async (req, res) =
 
               let biometricsContextText = "No Apple Health / Garmin biometric records synced yet.";
               if (recentBiometrics && recentBiometrics.length > 0) {
-                const todayStr = getAMSDateString();
+                const todayStr = athleteToday();
                 const todayBio = recentBiometrics.find(b => b.date === todayStr) || recentBiometrics[0];
                 const latestSleepBio = (todayBio && todayBio.sleep_minutes > 0)
                   ? todayBio
@@ -556,7 +561,7 @@ router.post("/api/chat", authenticateToken, requireAiConsent, async (req, res) =
                               const laps = formatLapsForPrompt(a.laps_json, a.sport_type);
                               if (laps) lapStr = " | Laps (distance, pace/speed or duration, avg HR): " + laps;
                             }
-                            return `- ${getAMSDateString(a.start_date)} at ${new Date(a.start_date).toLocaleTimeString("en-GB", { timeZone: "Europe/Amsterdam", hour: "2-digit", minute: "2-digit" })}: ${a.name} (${a.sport_type}) | ${parseFloat(a.distance_km).toFixed(1)}km | ${Math.round(a.moving_time_min)}min | ${Math.round(a.rooka_score || 0)} Rooka${lapStr}`;
+                            return `- ${localDateString(a.start_date, tz)} at ${new Date(a.start_date).toLocaleTimeString("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit" })}: ${a.name} (${a.sport_type}) | ${parseFloat(a.distance_km).toFixed(1)}km | ${Math.round(a.moving_time_min)}min | ${Math.round(a.rooka_score || 0)} Rooka${lapStr}`;
                           }
                         )
                         .join("\n")
@@ -577,7 +582,7 @@ router.post("/api/chat", authenticateToken, requireAiConsent, async (req, res) =
                       return tm.chatContextLine(await tm.ensureBlock(req.user.id, tm.mondayOf(require("../services/utils").getAMSDateString()), { ctl, create: false }));
                     })().catch(() => "CURRENT TRAINING METHOD: unknown.");
 
-                    const todayStr = getAMSDateString();
+                    const todayStr = athleteToday();
                     db.all(
                       `SELECT * FROM micro_plan WHERE user_id = ? AND date >= date(?, '-2 days') ORDER BY date ASC LIMIT 20`,
                       [req.user.id, todayStr],
@@ -716,7 +721,7 @@ router.post("/api/chat", authenticateToken, requireAiConsent, async (req, res) =
                                               historyQuery,
                                               historyParams,
                                               async (err, historyRows) => {
-                                                const todayStr = getAMSDateString();
+                                                const todayStr = athleteToday();
                                                 db.get(
                                                   `SELECT logged_carbs, logged_protein, logged_fat, items_summary FROM daily_diet_logs WHERE user_id = ? AND date = ?`,
                                                   [req.user.id, todayStr],
@@ -797,13 +802,13 @@ router.post("/api/chat", authenticateToken, requireAiConsent, async (req, res) =
                                         }
                                       }
 
-                                      const todayStr = getAMSDateString();
+                                      const todayStr = athleteToday();
                                       const next7Days = Array.from(
                                         { length: 7 },
                                         (_, i) => {
-                                          const d = new Date();
-                                          d.setDate(d.getDate() + i);
-                                          return `${getAMSWeekday(d)}: ${getAMSDateString(d)}`;
+                                          const day = addCalendarDays(todayStr, i);
+                                          const weekday = new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
+                                          return `${weekday}: ${day}`;
                                         },
                                       ).join(", ");
 
@@ -923,7 +928,7 @@ ${coachingTopics.titleRuleFor(user.detail_level)}
 ${seasonChatBlock}
 
 TIME CONTEXT:
-Current Date & Time: ${todayStr} at ${new Date().toLocaleTimeString("en-GB", { timeZone: "Europe/Amsterdam", hour: "2-digit", minute: "2-digit" })}
+Current Date & Time: ${todayStr} at ${new Date().toLocaleTimeString("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit" })} (${tz})
 The upcoming week mapping is:
 ${next7Days}
 ${await getWeatherContext(req.user.id)}
@@ -1065,7 +1070,7 @@ Current activity streak: ${gamification.streak} days. Bonus rooka points earned:
                                             const result = await constraintsService.applyConstraintDirective(
                                               req.user.id,
                                               parsedDirective,
-                                              getAMSDateString(),
+                                              athleteToday(),
                                             );
                                             console.log(`[Constraints] ${parsedDirective.type} for user ${req.user.id}: ${result.action}${result.id ? ` #${result.id}` : ""}`);
                                             if (result.id) constraintsChanged = true;
@@ -1078,7 +1083,7 @@ Current activity streak: ${gamification.streak} days. Bonus rooka points earned:
                                             const result = await require("../services/trainingMethods").setAthleteMethod(
                                               req.user.id,
                                               String(parsedDirective.data.method || ""),
-                                              getAMSDateString(),
+                                              athleteToday(),
                                             );
                                             console.log(`[TrainingMethod] set_method for user ${req.user.id}: ${result.action}${result.key ? ` ${result.key}` : ""}`);
                                           } catch (methodErr) {
@@ -1243,7 +1248,7 @@ Current activity streak: ${gamification.streak} days. Bonus rooka points earned:
                                                 });
                                               });
                                               await require("../services/planChanges")
-                                                .record(req.user.id, "chat", getAMSDateString(), rowsBefore, planData)
+                                                .record(req.user.id, "chat", athleteToday(), rowsBefore, planData)
                                                 .catch(() => {});
                                             }
                                             planUpdated = true;
@@ -1316,7 +1321,7 @@ Current activity streak: ${gamification.streak} days. Bonus rooka points earned:
                                            ) {
                                              const weightKg = parseFloat(parsedData.data.weight_kg);
                                              const bodyFat = parsedData.data.body_fat_percent !== undefined ? parseFloat(parsedData.data.body_fat_percent) : null;
-                                             const todayStr = getAMSDateString();
+                                             const todayStr = athleteToday();
 
                                              // Wait for both inserts to complete before continuing
                                              await new Promise((resolveWeight) => {
@@ -1351,7 +1356,7 @@ Current activity streak: ${gamification.streak} days. Bonus rooka points earned:
                                             parsedData.data
                                           ) {
                                             const diet = parsedData.data;
-                                            const todayStr = getAMSDateString();
+                                            const todayStr = athleteToday();
                                             const carbs = Number(diet.carbs || 0);
                                             const protein = Number(diet.protein || 0);
                                             const fat = Number(diet.fat || 0);
@@ -1690,7 +1695,7 @@ Current activity streak: ${gamification.streak} days. Bonus rooka points earned:
                                        // constraint (including ones the coach wrote just now) and say so.
                                        if (planUpdated || constraintsChanged) {
                                          try {
-                                           const repairFrom = getAMSDateString();
+                                           const repairFrom = athleteToday();
                                            const upcomingConstraints = await constraintsService.getCurrentAndUpcomingConstraints(req.user.id, repairFrom);
                                            if (upcomingConstraints.length > 0) {
                                              const repairTo = upcomingConstraints.reduce((max, c) => (c.end_date > max ? c.end_date : max), repairFrom);
@@ -2047,7 +2052,7 @@ router.get("/api/chat/briefing", authenticateToken, (req, res) => {
 router.post("/api/chat/checkin", authenticateToken, async (req, res) => {
   const { sendMorningMessageForUser } = require("../services/utils");
   try {
-    const morningResult = await sendMorningMessageForUser(req.user.id);
+    const morningResult = await sendMorningMessageForUser(req.user.id, { timezone: req.user.timezone });
     if (morningResult && morningResult.success) {
       return res.json({ reply: morningResult.message, message: morningResult.message, mood: "hype" });
     }

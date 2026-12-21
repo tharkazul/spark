@@ -1,4 +1,5 @@
 const db = require("./db");
+const { DEFAULT_TIMEZONE, userTimezone, zonedParts, zonedTimeToUtc } = require("./timezone");
 
 /**
  * When each athlete gets the morning message.
@@ -10,7 +11,8 @@ const db = require("./db");
  * straight away (POST /api/chat/checkin). Apple Health only syncs when the app is open, so
  * for those athletes it's the app opening or the latest time.
  *
- * All times are Amsterdam time, like the rest of the server's schedule.
+ * All times are the athlete's own clock (users.timezone, from the phone; Amsterdam when unknown,
+ * ROO-10). The job runs every 5 minutes all day and only looks at athletes for whom it's morning.
  */
 
 const DEFAULT_TIME = "08:30";
@@ -20,6 +22,9 @@ const LATEST_TIME = "11:00";
 const WAKE_UP_FROM = "07:00";
 /** A sleep that ended longer ago than this isn't last night's (a day with only an old night). */
 const WAKE_UP_MAX_AGE_SEC = 18 * 3600;
+/** The job looks at an athlete from this local time until JOB_UNTIL (the old 06:00-11:55 cron window). */
+const JOB_FROM = "06:00";
+const JOB_UNTIL = "12:00";
 
 const toMinutes = (hm) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
 
@@ -44,7 +49,7 @@ const earliestTimeFor = (stored) => {
 
 /**
  * Whether the scheduled job should send now, and why.
- * nowHM is Amsterdam "HH:MM", nowSec Unix seconds, sleepEndAt Unix seconds or null.
+ * nowHM is the athlete's local "HH:MM", nowSec Unix seconds, sleepEndAt Unix seconds or null.
  */
 function morningMessageDue({ nowHM, nowSec, storedTime, sleepEndAt }) {
   const now = toMinutes(nowHM);
@@ -117,8 +122,8 @@ function isKeySession(w) {
 
 /**
  * Why today deserves a morning message, or null to skip it.
- *   today            Amsterdam "YYYY-MM-DD"
- *   signupDay        Amsterdam day the athlete joined, or null
+ *   today            the athlete's local "YYYY-MM-DD"
+ *   signupDay        the local day the athlete joined, or null
  *   workouts         today's micro_plan rows ({ sport, description, details, steps_json })
  *   raceToday, raceYesterday   booleans
  *   daysUntilRace    days to the next race, or null
@@ -153,33 +158,22 @@ function morningMessageReason({ today, signupDay, workouts = [], raceToday, race
   return null;
 }
 
-const amsterdamParts = (date) => {
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-GB", {
-      timeZone: "Europe/Amsterdam",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-    })
-      .formatToParts(date)
-      .map((p) => [p.type, p.value]),
-  );
-  return { day: `${parts.year}-${parts.month}-${parts.day}`, hm: `${parts.hour}:${parts.minute}` };
+/** Day ("YYYY-MM-DD") and time ("HH:MM") at `date` in `zone` (Amsterdam by default). */
+const localParts = (date, zone = DEFAULT_TIMEZONE) => {
+  const { day, hm } = zonedParts(date, zone);
+  return { day, hm };
 };
+/** Amsterdam's day and time: the server's own schedule (the weekly planner uses it). */
+const amsterdamParts = (date) => localParts(date, DEFAULT_TIMEZONE);
 
 const dbAll = (sql, params) => new Promise((resolve, reject) => db.all(sql, params, (err, rows) => (err ? reject(err) : resolve(rows || []))));
 
 /**
- * 04:00 Amsterdam time on `day`, as the UTC "YYYY-MM-DD HH:MM:SS" that chat_history.timestamp
- * is stored in (CURRENT_TIMESTAMP). The server runs in UTC, so SQLite's 'localtime' isn't Amsterdam.
+ * 04:00 on `day` in `zone`, as the UTC "YYYY-MM-DD HH:MM:SS" that chat_history.timestamp
+ * is stored in (CURRENT_TIMESTAMP). The server runs in UTC, so SQLite's 'localtime' isn't the athlete's.
  */
-function morningStartUtc(day) {
-  const midnightUtc = new Date(`${day}T00:00:00Z`);
-  const offsetHours = Number(amsterdamParts(midnightUtc).hm.slice(0, 2)); // 1 in winter, 2 in summer
-  return new Date(midnightUtc.getTime() + (4 - offsetHours) * 3600 * 1000).toISOString().slice(0, 19).replace("T", " ");
+function morningStartUtc(day, zone = DEFAULT_TIMEZONE) {
+  return zonedTimeToUtc(day, "04:00", zone).toISOString().slice(0, 19).replace("T", " ");
 }
 
 /**
@@ -193,43 +187,54 @@ const ALREADY_STARTED_SQL = `
    WHERE c.user_id = ? AND c.timestamp >= ?
      AND (c.role = 'user' OR (c.role = 'coach' AND c.payload_json LIKE '%"type":"morning_message"%'))`;
 
-/** Athletes who may still get today's morning message: onboarded, AI allowed, day not started with the coach. */
-function candidates(day) {
+const ELIGIBLE = "u.deleted_at IS NULL AND u.onboarding_completed = 1 AND u.ai_consent = 1";
+
+/**
+ * Athletes in one stored time zone (null = never sent one) who may still get today's morning
+ * message: onboarded, AI allowed, day not started with the coach. `day` is that zone's date.
+ */
+function candidates(day, storedZone) {
   return dbAll(
     `SELECT u.id, u.morning_message_time, b.sleep_end_at
        FROM users u
        LEFT JOIN biometrics b ON b.user_id = u.id AND b.date = ?
-      WHERE u.deleted_at IS NULL AND u.onboarding_completed = 1 AND u.ai_consent = 1
+      WHERE ${ELIGIBLE} AND u.timezone IS ?
         AND NOT EXISTS (${ALREADY_STARTED_SQL.replace("c.user_id = ?", "c.user_id = u.id")})`,
-    [day, morningStartUtc(day)],
+    [day, storedZone, morningStartUtc(day, userTimezone(storedZone))],
   );
 }
 
 let running = false;
 
 /**
- * The every-5-minutes job (server.js). Sends to everyone who is due; one at a time, because
- * each is an AI call. A run that's still busy makes the next one skip.
+ * The every-5-minutes job (server.js). Per time zone in use, only where it's morning there
+ * (06:00-12:00 local), sends to everyone who is due; one at a time, because each is an AI call.
+ * A run that's still busy makes the next one skip.
  */
 async function sendDueMorningMessages({ now = new Date(), send } = {}) {
   if (running) return { skipped: true, reason: "previous run still busy" };
   running = true;
   const sendFor = send || require("./utils").sendMorningMessageForUser;
-  const { day, hm } = amsterdamParts(now);
   const nowSec = Math.floor(now.getTime() / 1000);
   const sent = [];
   try {
-    for (const row of await candidates(day)) {
-      const { due, reason } = morningMessageDue({ nowHM: hm, nowSec, storedTime: row.morning_message_time, sleepEndAt: row.sleep_end_at });
-      if (!due) continue;
-      try {
-        const result = await sendFor(row.id);
-        if (result && result.success) {
-          sent.push({ userId: row.id, reason });
-          console.log(`🌞 Morning message sent to user ${row.id} (${reason === "woke_up" ? "watch says awake" : `latest time ${latestTimeFor(row.morning_message_time)}`})`);
+    const zones = await dbAll(`SELECT DISTINCT u.timezone FROM users u WHERE ${ELIGIBLE}`, []);
+    for (const { timezone: storedZone } of zones) {
+      const zone = userTimezone(storedZone);
+      const { day, hm } = localParts(now, zone);
+      if (hm < JOB_FROM || hm >= JOB_UNTIL) continue;
+      for (const row of await candidates(day, storedZone)) {
+        const { due, reason } = morningMessageDue({ nowHM: hm, nowSec, storedTime: row.morning_message_time, sleepEndAt: row.sleep_end_at });
+        if (!due) continue;
+        try {
+          const result = await sendFor(row.id, { timezone: zone });
+          if (result && result.success) {
+            sent.push({ userId: row.id, reason });
+            console.log(`🌞 Morning message sent to user ${row.id} (${reason === "woke_up" ? "watch says awake" : `latest time ${latestTimeFor(row.morning_message_time)}`}, ${zone})`);
+          }
+        } catch (e) {
+          console.error(`Failed to send morning message to user ${row.id}:`, e);
         }
-      } catch (e) {
-        console.error(`Failed to send morning message to user ${row.id}:`, e);
       }
     }
   } finally {
@@ -251,6 +256,7 @@ module.exports = {
   plannedMinutes,
   sendDueMorningMessages,
   amsterdamParts,
+  localParts,
   morningStartUtc,
   ALREADY_STARTED_SQL,
 };

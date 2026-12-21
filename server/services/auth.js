@@ -1,5 +1,6 @@
 const jwt = require("jsonwebtoken");
 const db = require("./db");
+const { normalizeTimezone, DEFAULT_TIMEZONE } = require("./timezone");
 
 // In-memory cache to throttle last_active_at updates (at most once every 5 minutes per user)
 const lastActiveMap = new Map();
@@ -38,6 +39,15 @@ function trackClient(userId, req) {
       if (err) console.error("Error updating app client info:", err.message);
     }
   );
+}
+
+// The phone's time zone (X-App-Timezone, ROO-10): saved when it changes, so the scheduled jobs
+// (morning message, daily reset) know the athlete's clock even when the app isn't open.
+function trackTimezone(user, headerZone) {
+  if (!user || !headerZone || headerZone === user.timezone) return;
+  db.run(`UPDATE users SET timezone = ? WHERE id = ?`, [headerZone, user.id], (err) => {
+    if (err) console.error("Error updating timezone:", err.message);
+  });
 }
 
 function trackUserActivity(userId) {
@@ -83,7 +93,7 @@ function authenticateToken(req, res, next) {
     }
 
     db.get(
-      `SELECT id, username, subscription_tier, role, deleted_at, language FROM users WHERE id = ?`,
+      `SELECT id, username, subscription_tier, role, deleted_at, language, timezone FROM users WHERE id = ?`,
       [payload.id],
       (dbErr, user) => {
         if (dbErr) {
@@ -104,6 +114,8 @@ function authenticateToken(req, res, next) {
         // Record activity timestamp for active user safeguards
         trackUserActivity(user.id);
         trackClient(user.id, req);
+        const headerZone = normalizeTimezone(req.headers["x-app-timezone"]);
+        trackTimezone(user, headerZone);
 
         // Trust the database for identity, not the (possibly stale) token payload.
         req.user = {
@@ -113,6 +125,8 @@ function authenticateToken(req, res, next) {
           role: user.role || "user",
           // Request-scoped language: the app's current UI language wins over the saved one.
           language: req.headers["x-app-language"] || user.language || "en",
+          // Request-scoped time zone: the phone's current one wins over the saved one.
+          timezone: headerZone || normalizeTimezone(user.timezone) || DEFAULT_TIMEZONE,
         };
         next();
       },
@@ -120,4 +134,4 @@ function authenticateToken(req, res, next) {
   });
 }
 
-module.exports = { authenticateToken, trackUserActivity, trackClient, sanitizeAppVersion };
+module.exports = { authenticateToken, trackUserActivity, trackClient, trackTimezone, sanitizeAppVersion };

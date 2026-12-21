@@ -16,7 +16,8 @@ const path = require("path");
 require("dotenv").config({ path: path.join(__dirname, "..", ".env"), quiet: true });
 const db = require("../services/db");
 const { sendPushToUser } = require("../services/pushNotificationService");
-const { getAMSDateString, getEffectiveTokenLimit } = require("../services/utils");
+const { getEffectiveTokenLimit } = require("../services/utils");
+const { localDateString } = require("../services/timezone");
 const i18n = require("../services/i18n");
 
 const BONUS_TOKENS = 50000;
@@ -68,7 +69,7 @@ const run = (sql, p) => new Promise((resolve, reject) => db.run(sql, p, (e) => (
   }
   await new Promise((r) => setTimeout(r, 300)); // let db.js finish opening
 
-  const cols = `id, username, language, subscription_tier, daily_token_usage, daily_token_limit, last_token_reset_date, rooka_start_date, created_at, deleted_at`;
+  const cols = `id, username, language, subscription_tier, daily_token_usage, daily_token_limit, last_token_reset_date, rooka_start_date, created_at, deleted_at, timezone`;
   const user = /^\d+$/.test(userArg)
     ? await get(`SELECT ${cols} FROM users WHERE id = ?`, [Number(userArg)])
     : await get(`SELECT ${cols} FROM users WHERE username = ?`, [userArg]);
@@ -77,7 +78,8 @@ const run = (sql, p) => new Promise((resolve, reject) => db.run(sql, p, (e) => (
     process.exit(1);
   }
 
-  const today = getAMSDateString();
+  // The athlete's own day (ROO-10): the budget is stamped and reset on their clock.
+  const today = localDateString(new Date(), user.timezone);
   const marker = JSON.stringify({ type: "bonus_messages", date: today });
   const already = await get(`SELECT id FROM chat_history WHERE user_id = ? AND role = 'coach' AND payload_json = ?`, [user.id, marker]);
   const usedToday = user.last_token_reset_date === today ? user.daily_token_usage || 0 : 0;

@@ -905,6 +905,8 @@ db.serialize(() => {
   // On-device Apple connections (HealthKit read permissions and WorkoutKit watch push).
   db.run(`ALTER TABLE users ADD COLUMN apple_health_connected INTEGER DEFAULT 0`, (err) => {});
   db.run(`ALTER TABLE users ADD COLUMN apple_watch_connected INTEGER DEFAULT 0`, (err) => {});
+  // The phone's IANA time zone (X-App-Timezone, services/timezone.js); null means Amsterdam.
+  db.run(`ALTER TABLE users ADD COLUMN timezone TEXT`, (err) => {});
   db.run(
     `UPDATE users SET apple_health_connected = 1
       WHERE COALESCE(apple_health_connected, 0) = 0

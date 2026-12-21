@@ -32,10 +32,9 @@ const { requireAiConsent, hasAiConsent } = require("../services/aiConsent");
 const { sseClients, sendSSEEvent } = require('../services/sse');
 const { generateWithFallback } = require('../services/ai');
 const { encrypt, decrypt } = require('../services/crypto');
+const { localDateString } = require('../services/timezone');
 const {
   matchGarminExercise,
-  getAMSDateString,
-  getAMSWeekday,
   getUserGamificationContext,
   getUserLeaderboardString,
   getWeatherContext,
@@ -299,13 +298,13 @@ router.post(
   authenticateToken,
   async (req, res) => {
     const { weight_kg, sleep_quality, fatigue_level, notes } = req.body;
-    // One calendar day (Europe/Amsterdam). Older apps sent a UTC timestamp or no
-    // date at all, so the plan lookup below found nothing and the coach called
+    // One calendar day, on the athlete's clock (ROO-10). Older apps sent a UTC timestamp
+    // or no date at all, so the plan lookup below found nothing and the coach called
     // a training day a rest day.
     const rawDate = req.body.date;
-    let date = getAMSDateString();
+    let date = localDateString(new Date(), req.user.timezone);
     if (typeof rawDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(rawDate)) date = rawDate;
-    else if (rawDate && !isNaN(new Date(rawDate).getTime())) date = getAMSDateString(new Date(rawDate));
+    else if (rawDate && !isNaN(new Date(rawDate).getTime())) date = localDateString(new Date(rawDate), req.user.timezone);
 
     db.run(
       `INSERT INTO physique_logs (user_id, date, weight_kg, sleep_quality, fatigue_level, notes) VALUES (?, ?, ?, ?, ?, ?)`,
@@ -448,8 +447,8 @@ router.delete("/api/physique/:id", authenticateToken, (req, res) => {
 const NUTRITION_PROMPT_VERSION = 2;
 
 router.get("/api/physique/nutrition", authenticateToken, requireAiConsent, async (req, res) => {
-  const { getAMSDateString } = require('../services/utils');
-  const todayStr = getAMSDateString();
+  // The athlete's own day: the macros start over at their midnight, not Amsterdam's (ROO-10).
+  const todayStr = localDateString(new Date(), req.user.timezone);
 
   const sendNutritionResponse = (protocol) => {
     db.get(
@@ -695,8 +694,7 @@ router.get("/api/weight", authenticateToken, (req, res) => {
 });
 
 router.get("/api/physique/nutrition/summary", authenticateToken, async (req, res) => {
-  const { getAMSDateString } = require("../services/utils");
-  const todayStr = getAMSDateString();
+  const todayStr = localDateString(new Date(), req.user.timezone);
   const userId = req.user.id;
 
   db.get(
@@ -770,8 +768,7 @@ router.get("/api/physique/nutrition/summary", authenticateToken, async (req, res
 // The app calls /clear (physiqueApi.clearLoggedNutrition); /reset was the only path here,
 // so its "clear logged food" button got a 404 and did nothing.
 router.post(["/api/physique/nutrition/reset", "/api/physique/nutrition/clear"], authenticateToken, (req, res) => {
-  const { getAMSDateString } = require("../services/utils");
-  const todayStr = getAMSDateString();
+  const todayStr = localDateString(new Date(), req.user.timezone);
   db.run(
     `DELETE FROM daily_diet_logs WHERE user_id = ? AND date = ?`,
     [req.user.id, todayStr],

@@ -118,7 +118,6 @@ app.use((err, req, res, next) => {
 const {
   runDailyRecoveryJob,
   resetDailyTokensForAllUsers,
-  resetDailyNutritionForAllUsers,
   generateWeeklyAthleteDescriptionsJob,
   enforceMaxTitlesForAllUsers,
   syncAllStravaUsersOnStartup,
@@ -137,17 +136,17 @@ initWebSocketServer(server);
 db.serialize(() => {
   console.log("Database initialized (schema from services/db.js).");
 
-  // Reset tokens & nutrition for any overdue accounts on startup
-  resetDailyTokensForAllUsers();
-  resetDailyNutritionForAllUsers();
+  // Reset the chat budget of anyone whose day turned while the server was down
+  resetDailyTokensForAllUsers().catch((err) => console.error("[Tokens] startup reset failed:", err));
   enforceMaxTitlesForAllUsers(5);
 });
 
 // Periodic Jobs
-// Schedule daily token & nutrition reset at midnight (Europe/Amsterdam timezone)
-cron.schedule('0 0 * * *', () => {
-  resetDailyTokensForAllUsers();
-  resetDailyNutritionForAllUsers();
+// Daily chat budget: every 15 minutes, everyone whose own midnight has passed (users.timezone,
+// ROO-10; quarter hours so zones like India's +05:30 turn on time too). The nutrition day needs
+// no reset: it's keyed by the athlete's local date.
+cron.schedule('*/15 * * * *', () => {
+  resetDailyTokensForAllUsers().catch((err) => console.error("[Tokens] daily reset failed:", err));
 }, {
   scheduled: true,
   timezone: "Europe/Amsterdam"
@@ -198,9 +197,10 @@ cron.schedule('30 3 * * *', () => {
   timezone: "Europe/Amsterdam"
 });
 
-// Morning message: every 5 minutes from 06:00 to 11:55, each athlete once their watch says they're
-// up (from 07:00) or at their own latest time (08:30 by default). Rules in services/morningSchedule.js.
-cron.schedule('*/5 6-11 * * *', () => {
+// Morning message: every 5 minutes, for the athletes whose own clock reads 06:00 to 11:55, each
+// once their watch says they're up (from 07:00) or at their own latest time (08:30 by default).
+// Rules in services/morningSchedule.js.
+cron.schedule('*/5 * * * *', () => {
   require("./services/morningSchedule").sendDueMorningMessages().catch((err) =>
     console.error('[CRON] Morning message job failed:', err)
   );

@@ -199,11 +199,13 @@ router.get("/api/user/settings", authenticateToken, (req, res) => {
       }
       const sparkLevelInfo = getRookaLevelInfo(row.total_rooka);
       
-      const { getEffectiveTokenLimit, getAMSDateString, isFirstDay } = require('../services/utils');
+      const { getEffectiveTokenLimit, isFirstDay } = require('../services/utils');
+      // The athlete's own day (ROO-10), the same clock the chat and the reset job stamp the budget on.
+      row.timezone = req.user.timezone;
       const currentLimit = getEffectiveTokenLimit(row);
       const firstDayActive = isFirstDay(row);
       const signupDateVal = row.rooka_start_date || row.created_at || null;
-      const todayStr = getAMSDateString();
+      const todayStr = require('../services/timezone').localDateString(new Date(), req.user.timezone);
       const dailyUsage = (row.last_token_reset_date === todayStr) ? (row.daily_token_usage || 0) : 0;
 
       db.get(

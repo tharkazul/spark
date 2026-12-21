@@ -6,6 +6,16 @@ import { tokenStorage } from './storage';
 import { getCurrentLanguage, translate } from '../locales/i18n';
 import { formatAppVersion } from '../utils/appVersion';
 
+/** The phone's IANA time zone ("Europe/Lisbon"), or null if the JS engine can't say. */
+function deviceTimezone(): string | null {
+  try {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return typeof zone === 'string' && zone.length > 0 && zone.length <= 64 ? zone : null;
+  } catch {
+    return null;
+  }
+}
+
 export class ApiError extends Error {
   status: number;
   data?: any;
@@ -55,6 +65,7 @@ export async function apiClient<T>(
   const url = `${API_BASE_URL}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
 
   const appVersion = formatAppVersion();
+  const timezone = deviceTimezone();
   const headers: Record<string, string> = {
     // The server localizes its error/success messages (and coach output) into this language.
     'X-App-Language': getCurrentLanguage(),
@@ -62,6 +73,8 @@ export async function apiClient<T>(
     'X-App-Platform': Platform.OS,
     'X-App-Caps': APP_CAPABILITIES.join(','),
     ...(appVersion && appVersion !== '?' ? { 'X-App-Version': appVersion } : {}),
+    // The server runs the athlete's day on this clock: chat budget reset, nutrition day, morning message (ROO-10).
+    ...(timezone ? { 'X-App-Timezone': timezone } : {}),
     ...(fetchOptions.headers as Record<string, string>),
   };
 

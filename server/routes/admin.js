@@ -86,6 +86,7 @@ router.get("/api/admin/usage", authenticateToken, (req, res) => {
             u.last_active_at,
             COALESCE(u.is_test_account, 0) as is_test_account,
             u.last_token_reset_date,
+            u.timezone,
             MAX(COALESCE(u.rooka_plus_clicks, 0), (SELECT COUNT(*) FROM app_events e WHERE e.user_id = u.id AND e.name = 'paywall_shown')) as rooka_plus_clicks,
             u.data_request_clicks,
             u.data_requested_at,
@@ -140,10 +141,12 @@ router.get("/api/admin/usage", authenticateToken, (req, res) => {
     `;
   db.all(query, [], (err, rows) => {
     if (err) return res.status(500).json({ error: "Database error" });
-    const { getEffectiveTokenLimit, activeTokenBonus, getAMSDateString } = require('../services/utils');
-    const todayStr = getAMSDateString();
+    const { getEffectiveTokenLimit, activeTokenBonus } = require('../services/utils');
+    const { localDateString } = require('../services/timezone');
+    const now = new Date();
     const enrichedRows = rows.map(r => {
-      if (r.last_token_reset_date !== todayStr) {
+      // Each athlete's budget day is their own (users.timezone, ROO-10).
+      if (r.last_token_reset_date !== localDateString(now, r.timezone)) {
         r.daily_token_usage = 0;
         r.common_token_usage = 0;
       }
@@ -878,7 +881,7 @@ router.get("/api/admin/user/:id/detail", authenticateToken, async (req, res) => 
               u.rooka_start_date, u.last_active_at, u.login_count, u.chat_count,
               COALESCE(u.is_test_account, 0) AS is_test_account, COALESCE(u.ai_consent, 0) AS ai_consent,
               u.daily_token_usage, u.common_token_usage, u.daily_token_limit, u.last_token_reset_date,
-              u.token_bonus, u.token_bonus_until,
+              u.token_bonus, u.token_bonus_until, u.timezone,
               u.rooka_plus_clicks, u.data_request_clicks, u.data_requested_at, u.data_request_handled_at,
               u.onboarding_completed, u.deleted_at, u.app_platform, u.app_version,
               (SELECT COUNT(*) FROM activities WHERE user_id = u.id) AS activities_count,
@@ -889,7 +892,7 @@ router.get("/api/admin/user/:id/detail", authenticateToken, async (req, res) => 
     );
     if (!user) return res.status(404).json({ error: "User not found" });
 
-    if (user.last_token_reset_date !== today) {
+    if (user.last_token_reset_date !== require("../services/timezone").localDateString(new Date(), user.timezone)) {
       user.daily_token_usage = 0;
       user.common_token_usage = 0;
     }

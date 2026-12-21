@@ -12,6 +12,7 @@ const athleteZones = require('./athleteZones');
 const { generateWithFallback } = require('./ai');
 const { sendPushToUser } = require('./pushNotificationService');
 const i18n = require('./i18n');
+const { userTimezone, localDateString, zonedParts, addDays: addCalendarDays } = require('./timezone');
 
 
 let garminExercises = [];
@@ -3312,53 +3313,70 @@ async function runDailyRecoveryJob() {
   });
 }
 
-function resetDailyTokensForAllUsers() {
-  const todayStr = getAMSDateString();
-  db.run(
-    `UPDATE users SET 
-       daily_token_usage = 0, 
-       common_token_usage = 0, 
-       last_token_reset_date = ?, 
-       daily_token_limit = CASE WHEN subscription_tier = 'rooka_plus' THEN 50000 ELSE 5000 END
-     WHERE last_token_reset_date != ? OR last_token_reset_date IS NULL`,
-    [todayStr, todayStr],
-    function (err) {
-      if (err) {
-        console.error("❌ Error running daily token reset:", err);
-      } else if (this.changes > 0) {
-        console.log(`🪙 Successfully reset tokens for ${this.changes} inactive/due user(s) for date: ${todayStr}`);
-      }
-    },
+/**
+ * Starts each athlete's chat budget over at their own midnight (ROO-10). Runs every 15 minutes
+ * and on startup (server.js): per time zone in use, everyone whose local day has turned since
+ * their last reset. The chat does the same for one athlete at their first message of the day
+ * (routes/chat.js), on the same clock, so the two never reset each other's day.
+ * (The nutrition day needs no reset: it's keyed by the athlete's local date.)
+ */
+async function resetDailyTokensForAllUsers(now = new Date()) {
+  const zones = await new Promise((resolve) =>
+    db.all(`SELECT DISTINCT timezone FROM users`, [], (err, rows) => {
+      if (err) console.error("❌ Error reading time zones for the daily token reset:", err);
+      resolve(err ? [] : rows || []);
+    }),
   );
-}
-
-function resetDailyNutritionForAllUsers() {
-  const todayStr = getAMSDateString();
-  console.log(`🥗 Daily midnight nutrition reset executed for AMS date: ${todayStr}`);
+  for (const { timezone } of zones) {
+    const todayStr = localDateString(now, userTimezone(timezone));
+    await new Promise((resolve) =>
+      db.run(
+        `UPDATE users SET
+           daily_token_usage = 0,
+           common_token_usage = 0,
+           last_token_reset_date = ?,
+           daily_token_limit = CASE WHEN subscription_tier = 'rooka_plus' THEN 50000 ELSE 5000 END
+         WHERE timezone IS ? AND (last_token_reset_date != ? OR last_token_reset_date IS NULL)`,
+        [todayStr, timezone, todayStr],
+        function (err) {
+          if (err) {
+            console.error("❌ Error running daily token reset:", err);
+          } else if (this.changes > 0) {
+            console.log(`🪙 Reset tokens for ${this.changes} user(s) for ${todayStr} (${timezone || "Europe/Amsterdam, default"})`);
+          }
+          resolve();
+        },
+      ),
+    );
+  }
 }
 
 /**
- * A free athlete's first day (signup day, Amsterdam time) comes with the rooka+ chat budget,
+ * A free athlete's first day (signup day, on their clock) comes with the rooka+ chat budget,
  * so they can set everything up while they're keen instead of hitting the limit after three
  * messages (a new athlete loading his own plan from photos did, 26 Nov 2026).
  */
 const FIRST_DAY_TOKEN_LIMIT = 50000;
 
-/** The Amsterdam day the athlete signed up, or null. Needs rooka_start_date (set at signup) or created_at. */
-function signupDay(user) {
+/**
+ * The day the athlete signed up, on their clock (users.timezone, Amsterdam when unknown), or null.
+ * Needs rooka_start_date (set at signup) or created_at.
+ */
+function signupDay(user, zone = userTimezone(user)) {
   const raw = user && (user.rooka_start_date || user.created_at);
   if (!raw) return null;
   let str = String(raw).trim();
   if (str.length <= 10) return str;
   str = str.replace(" ", "T");
   const when = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(str) ? str : `${str}Z`);
-  return isNaN(when) ? null : getAMSDateString(when);
+  return isNaN(when) ? null : localDateString(when, zone);
 }
 
-/** True on the day the athlete signed up. */
+/** True on the day the athlete signed up, on their clock. */
 function isFirstDay(user) {
-  const day = signupDay(user);
-  return day !== null && day === getAMSDateString();
+  const zone = userTimezone(user);
+  const day = signupDay(user, zone);
+  return day !== null && day === localDateString(new Date(), zone);
 }
 
 /** The plan's daily limit (with the first-day budget), without any admin grant. */
@@ -3508,7 +3526,6 @@ module.exports = {
   getUserGoalsContext,
   extractAndCleanFoodItems,
   resetDailyTokensForAllUsers,
-  resetDailyNutritionForAllUsers,
   getStravaShareSettings,
   normalizeShareSettings,
   canHideRookaLink,
@@ -3600,22 +3617,25 @@ async function sendMorningMessageForUser(userId, options = {}) {
   }
 }
 
-async function writeMorningMessageForUser(userId, { force = false } = {}) {
+async function writeMorningMessageForUser(userId, { force = false, timezone = null } = {}) {
   if (!(await hasAiConsent(userId))) return { skipped: true, reason: 'AI consent not given' }; // AI is off without the athlete's consent
 
-  const todayStr = getAMSDateString();
+  // The athlete's own morning (ROO-10): the zone the app just sent, else the saved one, else Amsterdam.
+  const timeRow = await new Promise((resolve) =>
+    db.get(`SELECT morning_message_time, timezone FROM users WHERE id = ?`, [userId], (err, row) => resolve(err ? null : row)),
+  );
+  const zone = userTimezone(timezone || (timeRow && timeRow.timezone));
+  const nowLocal = zonedParts(new Date(), zone);
+  const todayStr = nowLocal.day;
 
   // 1. Check if a morning message was already sent today, if athlete already chatted, or if morning window is invalid
   if (!force) {
     // From 07:00, or from the athlete's own time when they chose earlier (morningSchedule.js), until 13:00.
     const morningSchedule = require("./morningSchedule");
-    const { hm } = morningSchedule.amsterdamParts(new Date());
-    const timeRow = await new Promise((resolve) =>
-      db.get(`SELECT morning_message_time FROM users WHERE id = ?`, [userId], (err, row) => resolve(err ? null : row)),
-    );
+    const { hm } = nowLocal;
     const earliest = morningSchedule.earliestTimeFor(timeRow && timeRow.morning_message_time);
     if (hm < earliest || hm >= "13:00") {
-      return { skipped: true, reason: `Outside morning window (${earliest} - 13:00, now ${hm} in Amsterdam)` };
+      return { skipped: true, reason: `Outside morning window (${earliest} - 13:00, now ${hm} in ${zone})` };
     }
 
     // Same rule as the scheduled job: the athlete wrote to the coach, or already got the
@@ -3623,7 +3643,7 @@ async function writeMorningMessageForUser(userId, { force = false } = {}) {
     const alreadyInteractedToday = await new Promise((resolve) => {
       db.get(
         `${morningSchedule.ALREADY_STARTED_SQL} LIMIT 1`,
-        [userId, morningSchedule.morningStartUtc(todayStr)],
+        [userId, morningSchedule.morningStartUtc(todayStr, zone)],
         (err, row) => resolve(row)
       );
     });
@@ -3679,9 +3699,7 @@ async function writeMorningMessageForUser(userId, { force = false } = {}) {
 
   const raceToday = milestones.find((m) => m.date === todayStr && (m.goal_type || 'race') === 'race');
 
-  const nowAMS = new Date(new Date().toLocaleString("en-US", { timeZone: "Europe/Amsterdam" }));
-  nowAMS.setDate(nowAMS.getDate() - 1);
-  const yesterdayStr = `${nowAMS.getFullYear()}-${String(nowAMS.getMonth() + 1).padStart(2, '0')}-${String(nowAMS.getDate()).padStart(2, '0')}`;
+  const yesterdayStr = addCalendarDays(todayStr, -1);
   const raceYesterday = milestones.find((m) => m.date === yesterdayStr && (m.goal_type || 'race') === 'race');
   // One "how did the race go?" per race: the race-day review or the 09:00 debrief may have
   // asked already (ROO-29).
@@ -3711,9 +3729,8 @@ async function writeMorningMessageForUser(userId, { force = false } = {}) {
   });
 
   // Check today's daily exercise limitation & recurring sports
-  const currentAMSDate = new Date(new Date().toLocaleString("en-US", { timeZone: "Europe/Amsterdam" }));
-  const amsDayName = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][currentAMSDate.getDay()];
-  const amsDayShort = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][currentAMSDate.getDay()];
+  const localDayName = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][nowLocal.weekday];
+  const localDayShort = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][nowLocal.weekday];
 
   let todayAvailabilityNote = "";
   if (user.training_availability) {
@@ -3721,14 +3738,14 @@ async function writeMorningMessageForUser(userId, { force = false } = {}) {
       const avail = typeof user.training_availability === 'string'
         ? JSON.parse(user.training_availability)
         : user.training_availability;
-      const todayAvail = avail[amsDayShort] || avail[amsDayShort.toLowerCase()] || avail[amsDayName] || avail[amsDayName.toLowerCase()];
+      const todayAvail = avail[localDayShort] || avail[localDayShort.toLowerCase()] || avail[localDayName] || avail[localDayName.toLowerCase()];
       if (todayAvail) {
         const isAvail = todayAvail.available !== false && todayAvail.status !== 'blocked';
         const maxM = todayAvail.maxMinutes !== undefined ? todayAvail.maxMinutes : (todayAvail.max_minutes !== undefined ? todayAvail.max_minutes : 0);
         if (!isAvail || maxM === 0) {
-          todayAvailabilityNote = `Athlete's weekly profile designates today (${amsDayName}) as a REST / RECOVERY DAY (0 minutes available).`;
+          todayAvailabilityNote = `Athlete's weekly profile designates today (${localDayName}) as a REST / RECOVERY DAY (0 minutes available).`;
         } else {
-          todayAvailabilityNote = `Athlete's weekly profile has a daily training limit of max ${maxM} minutes for today (${amsDayName}).`;
+          todayAvailabilityNote = `Athlete's weekly profile has a daily training limit of max ${maxM} minutes for today (${localDayName}).`;
         }
       }
     } catch (_) {}
@@ -3736,7 +3753,7 @@ async function writeMorningMessageForUser(userId, { force = false } = {}) {
 
   const todayRecurring = (recurringRows || []).filter((r) => {
     const rDay = (r.day_of_week || "").trim().toLowerCase();
-    return rDay === amsDayName.toLowerCase() || rDay === amsDayShort.toLowerCase() || rDay.startsWith(amsDayShort.toLowerCase());
+    return rDay === localDayName.toLowerCase() || rDay === localDayShort.toLowerCase() || rDay.startsWith(localDayShort.toLowerCase());
   });
   let todayRecurringNote = "";
   if (todayRecurring.length > 0) {
@@ -3848,7 +3865,7 @@ async function writeMorningMessageForUser(userId, { force = false } = {}) {
   // so a watch that syncs a bad night later in the morning still gets a message out.
   const reason = require("./morningSchedule").morningMessageReason({
     today: todayStr,
-    signupDay: signupDay(user),
+    signupDay: signupDay(user, zone),
     workouts,
     raceToday: Boolean(raceToday),
     raceYesterday: Boolean(raceYesterday),
