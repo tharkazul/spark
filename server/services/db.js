@@ -1298,6 +1298,8 @@ db.serialize(() => {
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY(user_id) REFERENCES users(id)
     )`);
+  // NULL = a password reset code; 'delete_account' = the code that confirms deleting the account.
+  db.run(`ALTER TABLE password_resets ADD COLUMN purpose TEXT`, () => {});
 
   // Feedback athletes send from the chat. Also emailed; kept here so nothing is
   // lost when SMTP is down. Images live on disk in secure_uploads/feedback.

@@ -127,7 +127,8 @@ export const AccountTab: React.FC<AccountTabProps> = ({ onLogout, isRookaPlus })
             setDeleting(true);
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
             try {
-              await userApi.deleteAccount();
+              // Unmounted since 2026-10-02 (ProfileTab has the real flow, with a password or code).
+              await userApi.deleteAccount({});
               onLogout();
             } catch (err: any) {
               console.error('Deletion error:', err);

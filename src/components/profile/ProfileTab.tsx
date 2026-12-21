@@ -29,6 +29,7 @@ import { LanguageSelector } from '../LanguageSelector';
 import { confirmEnableAi, confirmDisableAi } from '../../utils/aiConsent';
 import { getPushNotificationsEnabled, setPushNotificationsEnabled } from '../../services/notificationService';
 import { HomeTownSheet } from './HomeTownSheet';
+import { DeleteAccountSheet } from './DeleteAccountSheet';
 import { AchievementsCard } from '../social/AchievementsCard';
 import { DiscountCodeCard } from '../subscription/DiscountCodeCard';
 import { RookaPlusComparisonCard } from './RookaPlusComparisonCard';
@@ -71,7 +72,8 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
   const [expandedTitleId, setExpandedTitleId] = useState<string | number | null>(null);
 
   // Account management state
-  const [deleting, setDeleting] = useState(false);
+  const [deleteSheetOpen, setDeleteSheetOpen] = useState(false);
+  const [loggingOutAll, setLoggingOutAll] = useState(false);
   const [exporting, setExporting] = useState(false);
 
   // Email form state
@@ -246,34 +248,40 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
   };
 
   const handleDeleteAccount = () => {
-    Alert.alert(
-      t('account.deleteAccountConfirmTitle'),
-      t('account.deleteAccountConfirmBody'),
-      [
-        { text: t('common.cancel'), style: 'cancel' },
-        {
-          text: t('account.permanentlyDelete'),
-          style: 'destructive',
-          onPress: async () => {
-            setDeleting(true);
-            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-            try {
-              await userApi.deleteAccount();
-              if (onLogout) {
-                onLogout();
-              } else {
-                await logout();
-              }
-            } catch (err: any) {
-              console.error('Deletion error:', err);
-              Alert.alert(t('common.error'), err.response?.data?.error || err.message || t('accountMsgs.deleteFailed'));
-            } finally {
-              setDeleting(false);
-            }
-          },
+    Haptics.selectionAsync();
+    setDeleteSheetOpen(true);
+  };
+
+  const handleAccountDeleted = async () => {
+    setDeleteSheetOpen(false);
+    if (onLogout) {
+      onLogout();
+    } else {
+      await logout();
+    }
+  };
+
+  // Ends every session of the account (a lost phone, a shared iPad), this one included.
+  const handleLogoutAllDevices = () => {
+    Alert.alert(t('account.logoutAllTitle'), t('account.logoutAllBody'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      {
+        text: t('account.logoutAllConfirm'),
+        style: 'destructive',
+        onPress: async () => {
+          setLoggingOutAll(true);
+          try {
+            await userApi.logoutAllDevices();
+            if (onLogout) onLogout();
+            else await logout();
+          } catch (err: any) {
+            Alert.alert(t('common.error'), err?.message || t('accountMsgs.deleteFailed'));
+          } finally {
+            setLoggingOutAll(false);
+          }
         },
-      ]
-    );
+      },
+    ]);
   };
 
   const equippedTitle = useMemo(() => {
@@ -854,16 +862,25 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
         )}
 
         <TouchableOpacity
+          onPress={handleLogoutAllDevices}
+          disabled={loggingOutAll}
+          activeOpacity={0.6}
+          className="pt-1 items-center justify-center flex-row gap-x-1.5 self-center"
+        >
+          {loggingOutAll ? (
+            <ActivityIndicator size="small" color={theme.textSecondary} />
+          ) : (
+            <Ionicons name="phone-portrait-outline" size={13} color={theme.textSecondary} />
+          )}
+          <Text className="text-theme-muted font-medium text-xs">{t('account.logoutAll')}</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
           onPress={handleDeleteAccount}
-          disabled={deleting}
           activeOpacity={0.6}
           className="py-2.5 items-center justify-center flex-row gap-x-1.5 self-center"
         >
-          {deleting ? (
-            <ActivityIndicator size="small" color={theme.textSecondary} />
-          ) : (
-            <Ionicons name="trash-outline" size={13} color={theme.textSecondary} />
-          )}
+          <Ionicons name="trash-outline" size={13} color={theme.textSecondary} />
           <Text className="text-theme-muted font-medium text-xs">
             {t('account.deleteAccount')}
           </Text>
@@ -885,6 +902,11 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
       </View>
 
       <HomeTownSheet visible={homeTownOpen} onClose={() => setHomeTownOpen(false)} />
+      <DeleteAccountSheet
+        visible={deleteSheetOpen}
+        onClose={() => setDeleteSheetOpen(false)}
+        onDeleted={handleAccountDeleted}
+      />
     </View>
   );
 };

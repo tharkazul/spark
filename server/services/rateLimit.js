@@ -88,6 +88,9 @@ const userLimits = {
   exerciseCues: userLimiter({ windowMs: 60 * MINUTE, limit: 60, error: slowDown }),
   // Every feedback message is an email to rutger@rooka.io.
   feedback: userLimiter({ windowMs: 60 * MINUTE, limit: 10, error: "You've sent a lot of feedback this hour. Thank you! Please try again later." }),
+  // Confirming an account deletion: a code email, and password/code guesses.
+  deleteCode: userLimiter({ windowMs: 60 * MINUTE, limit: 5, error: tooManyAttempts }),
+  deleteAttempt: userLimiter({ windowMs: 15 * MINUTE, limit: 10, error: tooManyAttempts }),
 };
 
 module.exports = { authLimits, apiLimit, userLimits };

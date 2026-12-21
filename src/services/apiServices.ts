@@ -168,8 +168,17 @@ export const userApi = {
     apiClient<{ success: boolean }>('/api/track-rooka-plus-click', { method: 'POST' }),
   requestAccountData: () =>
     apiClient<{ success: boolean; message: string; email?: string | null }>('/api/request-account-data', { method: 'POST' }),
-  deleteAccount: () =>
-    apiClient<{ success: boolean; message: string }>('/api/user/account', { method: 'DELETE' }),
+  /** Needs the account's password or the code from requestDeleteCode (ROO-46). */
+  deleteAccount: (confirmation: { password?: string; code?: string }) =>
+    apiClient<{ success: boolean; message: string }>('/api/user/account', {
+      method: 'DELETE',
+      body: JSON.stringify(confirmation),
+    }),
+  requestDeleteCode: () =>
+    apiClient<{ success: boolean; message: string }>('/api/user/account/delete-code', { method: 'POST' }),
+  /** Ends every session of the account, this phone's included. */
+  logoutAllDevices: () =>
+    apiClient<{ success: boolean; message: string }>('/api/user/logout-all', { method: 'POST' }),
 };
 
 export const activitiesApi = {

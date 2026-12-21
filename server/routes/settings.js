@@ -7,7 +7,11 @@ const fs = require("fs");
 const multer = require("multer");
 const { imageUploadOptions, verifyUploadedImage } = require("../services/imageUpload");
 const db = require("../services/db");
-const { authenticateToken } = require("../services/auth");
+const { authenticateToken, revokeTokens } = require("../services/auth");
+const crypto = require("crypto");
+const bcrypt = require("bcrypt");
+const { userLimits } = require("../services/rateLimit");
+const { sendPasswordResetEmail } = require("../services/emailService");
 const { setAiConsent } = require("../services/aiConsent");
 const { getRookaLevelInfo, getUserGamificationContext } = require("../services/utils");
 const athleteZones = require("../services/athleteZones");
@@ -647,24 +651,106 @@ router.post('/api/request-account-data', authenticateToken, (req, res) => {
     });
 });
 
-router.delete('/api/user/account', authenticateToken, (req, res) => {
+// Deleting the account needs the password or a code emailed to the account's address, not
+// just a login token (ROO-46). Apple and Google accounts have a random password, so they use the code.
+const DELETE_CODE_PURPOSE = "delete_account";
+
+// "Log out on all devices": every token issued so far stops working, this phone's included.
+router.post('/api/user/logout-all', authenticateToken, async (req, res) => {
+    try {
+        await revokeTokens(req.user.id);
+        res.json({ success: true, message: "Logged out on all devices." });
+    } catch (e) {
+        console.error(`[Account] Logout everywhere for user ${req.user.id} failed:`, e.message);
+        res.status(500).json({ error: "Database error." });
+    }
+});
+
+router.post('/api/user/account/delete-code', authenticateToken, userLimits.deleteCode, (req, res) => {
+    db.get(`SELECT id, username, email, language FROM users WHERE id = ?`, [req.user.id], async (err, user) => {
+        if (err || !user) return res.status(404).json({ error: "User not found" });
+        const toEmail = String(user.email || "").trim();
+        if (!toEmail) {
+            return res.status(400).json({ error: "This account has no email address. Confirm with your password." });
+        }
+        try {
+            const code = crypto.randomInt(100000, 1000000).toString();
+            const codeHash = await bcrypt.hash(code, 10);
+            await dbRun(`UPDATE password_resets SET used_at = CURRENT_TIMESTAMP WHERE user_id = ? AND purpose = ? AND used_at IS NULL`, [user.id, DELETE_CODE_PURPOSE]);
+            await dbRun(
+                `INSERT INTO password_resets (user_id, code_hash, expires_at, purpose) VALUES (?, ?, datetime('now', '+15 minutes'), ?)`,
+                [user.id, codeHash, DELETE_CODE_PURPOSE],
+            );
+            await sendPasswordResetEmail({
+                toEmail,
+                username: user.username,
+                resetCode: code,
+                language: req.headers["x-app-language"] || user.language,
+                purpose: "delete",
+            });
+            res.json({ success: true, message: "Code sent." });
+        } catch (e) {
+            console.error(`[Account] Delete code for user ${user.id} failed:`, e.message);
+            res.status(500).json({ error: "Failed to send email. Please check your email configuration or try again later." });
+        }
+    });
+});
+
+function dbRun(sql, params) {
+    return new Promise((resolve, reject) => db.run(sql, params, function (err) { err ? reject(err) : resolve(this); }));
+}
+
+function dbGet(sql, params) {
+    return new Promise((resolve, reject) => db.get(sql, params, (err, row) => (err ? reject(err) : resolve(row))));
+}
+
+// True when `password` is the account's password, or `code` the latest unused delete code.
+async function confirmsDeletion(user, password, code) {
+    if (typeof password === "string" && password && user.password_hash) {
+        if (await bcrypt.compare(password, user.password_hash)) return true;
+    }
+    const cleanCode = String(code || "").trim();
+    if (!/^\d{6}$/.test(cleanCode)) return false;
+    const record = await dbGet(
+        `SELECT * FROM password_resets
+          WHERE user_id = ? AND purpose = ? AND used_at IS NULL AND datetime(expires_at) > datetime('now')
+          ORDER BY id DESC LIMIT 1`,
+        [user.id, DELETE_CODE_PURPOSE],
+    );
+    if (!record || record.attempts >= 5) return false;
+    if (await bcrypt.compare(cleanCode, record.code_hash)) {
+        await dbRun(`UPDATE password_resets SET used_at = CURRENT_TIMESTAMP WHERE id = ?`, [record.id]);
+        return true;
+    }
+    await dbRun(`UPDATE password_resets SET attempts = attempts + 1 WHERE id = ?`, [record.id]);
+    return false;
+}
+
+router.delete('/api/user/account', authenticateToken, userLimits.deleteAttempt, async (req, res) => {
     const userId = req.user.id;
     if (!userId) return res.status(400).json({ error: "Missing user ID" });
+    const { password, code } = req.body || {};
 
-    db.get(`SELECT id FROM users WHERE id = ?`, [userId], async (err, user) => {
-        if (err || !user) return res.status(404).json({ error: "User not found" });
+    try {
+        const user = await dbGet(`SELECT id, password_hash FROM users WHERE id = ?`, [userId]);
+        if (!user) return res.status(404).json({ error: "User not found" });
 
         if (req.user.role === "admin") {
             return res.status(403).json({ error: "Admin accounts cannot be deleted directly." });
         }
-
-        try {
-            await eraseAccount(userId);
-        } catch (e) {
-            return res.status(500).json({ error: "Failed to delete account" });
+        if (!password && !code) {
+            return res.status(400).json({ error: "Confirm with your password or the code we emailed you.", code: "REAUTH_REQUIRED" });
         }
-        res.json({ success: true, message: "Account deleted successfully." });
-    });
+        if (!(await confirmsDeletion(user, password, code))) {
+            return res.status(403).json({ error: "That password or code isn't right.", code: "REAUTH_FAILED" });
+        }
+
+        await eraseAccount(userId);
+    } catch (e) {
+        console.error(`[Account] Deleting user ${userId} failed:`, e.message);
+        return res.status(500).json({ error: "Failed to delete account" });
+    }
+    res.json({ success: true, message: "Account deleted successfully." });
 });
 
 // Sync RevenueCat subscription entitlement status with the backend database.

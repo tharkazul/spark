@@ -6,9 +6,12 @@ const db = require("./db");
 function verifyActiveSocketUser(token, callback) {
   jwt.verify(token, process.env.JWT_SECRET, (err, decoded) => {
     if (err || !decoded?.id) return callback(err || new Error("Invalid token"), null);
-    db.get(`SELECT id, deleted_at FROM users WHERE id = ?`, [decoded.id], (dbErr, row) => {
+    db.get(`SELECT id, deleted_at, token_version FROM users WHERE id = ?`, [decoded.id], (dbErr, row) => {
       if (dbErr || !row || row.deleted_at) {
         return callback(dbErr || new Error("Account inactive"), null);
+      }
+      if ((decoded.tv || 0) !== (row.token_version || 0)) {
+        return callback(new Error("Session ended"), null);
       }
       callback(null, row.id);
     });

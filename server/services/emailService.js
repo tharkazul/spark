@@ -39,8 +39,11 @@ async function verifyEmailConnection() {
 /**
  * Sends a branded password reset email with a 6-digit OTP code using rooka's orange brand identity
  */
-async function sendPasswordResetEmail({ toEmail, username, resetCode, language }) {
-  const { t, normalizeLang } = require("./i18n");
+async function sendPasswordResetEmail({ toEmail, username, resetCode, language, purpose = "reset" }) {
+  const { t: translate, normalizeLang } = require("./i18n");
+  // The same mail carries the code to delete the account (purpose "delete"): only the texts differ.
+  const t = (l, key, params) =>
+    translate(l, purpose === "delete" ? key.replace(/^email\.reset(?!Expires)/, "email.delete") : key, params);
   const lang = normalizeLang(language);
   const transporter = getTransporter();
   const from = process.env.EMAIL_FROM || `rooka <${process.env.SMTP_USER || "no-reply@rooka.io"}>`;

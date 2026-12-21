@@ -248,7 +248,13 @@ console.log("🔐 Running account security tests...\n");
     r = await call("DELETE", "/api/user/account", { id: 201, role: "admin" });
     assert.strictEqual(r.status, 403, "admins cannot delete themselves here");
 
+    // Deleting needs the password (ROO-46).
+    await dbRun(`UPDATE users SET password_hash = ? WHERE id = ?`, [await require("bcrypt").hash("leaver-pw", 4), leaver]);
     r = await call("DELETE", "/api/user/account", { id: leaver, role: "user" });
+    assert.strictEqual(r.status, 400, "no password or code: refused");
+    r = await call("DELETE", "/api/user/account", { id: leaver, role: "user" }, { password: "wrong" });
+    assert.strictEqual(r.status, 403, "wrong password: refused");
+    r = await call("DELETE", "/api/user/account", { id: leaver, role: "user" }, { password: "leaver-pw" });
     assert.strictEqual(r.status, 200, JSON.stringify(r.body));
     await assertErased(leaver, leaverFiles);
     console.log(`  ✓ self-deletion clears all ${userTables.length} user_id tables, connections and the RevenueCat link`);

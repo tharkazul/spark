@@ -2,10 +2,10 @@ const express = require("express");
 const router = express.Router();
 const crypto = require("crypto");
 const bcrypt = require("bcrypt");
-const jwt = require("jsonwebtoken");
 const db = require("../services/db");
 const { verifyAppleIdentityToken } = require("../services/appleAuth");
 const { authLimits } = require("../services/rateLimit");
+const { signToken, revokeTokens } = require("../services/auth");
 
 const { usernameError, generateHandle } = require("../services/usernames");
 
@@ -98,11 +98,7 @@ router.post("/login", ...authLimits.login, (req, res) => {
       }
 
       if (user) {
-        const token = jwt.sign(
-          { id: user.id, username: user.username },
-          process.env.JWT_SECRET,
-          { expiresIn: "30d" },
-        );
+        const token = signToken(user);
         db.run(`UPDATE users SET login_count = login_count + 1, last_active_at = CURRENT_TIMESTAMP WHERE id = ?`, [
           user.id,
         ]);
@@ -178,11 +174,7 @@ router.post("/apple", ...authLimits.oauth, async (req, res) => {
             existingUser.id,
           ]);
 
-          const token = jwt.sign(
-            { id: existingUser.id, username: existingUser.username },
-            process.env.JWT_SECRET,
-            { expiresIn: "30d" }
-          );
+          const token = signToken(existingUser);
 
           console.log(`🍏 Apple login successful for user: ${existingUser.username} (ID: ${existingUser.id})`);
           return res.json({
@@ -247,11 +239,7 @@ router.post("/apple", ...authLimits.oauth, async (req, res) => {
                   }
 
                   const newUserId = this.lastID;
-                  const token = jwt.sign(
-                    { id: newUserId, username: finalUsername },
-                    process.env.JWT_SECRET,
-                    { expiresIn: "30d" }
-                  );
+                  const token = signToken({ id: newUserId, username: finalUsername, token_version: 0 });
 
                   console.log(`🍏 New athlete registered via Apple: ${finalUsername} (ID: ${newUserId}, Email: ${cleanEmail})`);
                   res.status(201).json({
@@ -354,11 +342,7 @@ router.post("/google", ...authLimits.oauth, async (req, res) => {
             existingUser.id,
           ]);
 
-          const token = jwt.sign(
-            { id: existingUser.id, username: existingUser.username },
-            process.env.JWT_SECRET,
-            { expiresIn: "30d" }
-          );
+          const token = signToken(existingUser);
 
           console.log(`🌐 Google login successful for user: ${existingUser.username} (ID: ${existingUser.id})`);
           return res.json({
@@ -417,11 +401,7 @@ router.post("/google", ...authLimits.oauth, async (req, res) => {
                   }
 
                   const newUserId = this.lastID;
-                  const token = jwt.sign(
-                    { id: newUserId, username: finalUsername },
-                    process.env.JWT_SECRET,
-                    { expiresIn: "30d" }
-                  );
+                  const token = signToken({ id: newUserId, username: finalUsername, token_version: 0 });
 
                   console.log(`🌐 New athlete registered via Google: ${finalUsername} (ID: ${newUserId}, Email: ${cleanEmail})`);
                   res.status(201).json({
@@ -517,7 +497,7 @@ router.post("/forgot-password", ...authLimits.forgotPassword, (req, res) => {
 
         // Invalidate older unused reset codes for this user
         db.run(
-          `UPDATE password_resets SET used_at = CURRENT_TIMESTAMP WHERE user_id = ? AND used_at IS NULL`,
+          `UPDATE password_resets SET used_at = CURRENT_TIMESTAMP WHERE user_id = ? AND used_at IS NULL AND purpose IS NULL`,
           [user.id],
           (updateErr) => {
             if (updateErr) {
@@ -590,6 +570,7 @@ router.post("/reset-password", ...authLimits.resetPassword, (req, res) => {
       db.get(
         `SELECT * FROM password_resets 
          WHERE user_id = ? 
+           AND purpose IS NULL
            AND used_at IS NULL 
            AND datetime(expires_at) > datetime('now') 
          ORDER BY id DESC 
@@ -630,12 +611,10 @@ router.post("/reset-password", ...authLimits.resetPassword, (req, res) => {
               ]);
             });
 
-            // Generate fresh JWT token for seamless auto-login
-            const token = jwt.sign(
-              { id: user.id, username: user.username },
-              process.env.JWT_SECRET,
-              { expiresIn: "30d" }
-            );
+            // A new password ends every other session (a stolen token stops working), and
+            // this device gets a fresh token for the new version.
+            const tokenVersion = await revokeTokens(user.id);
+            const token = signToken({ ...user, token_version: tokenVersion });
 
             console.log(`🔑 Password successfully reset for user: ${user.username}`);
             res.json({

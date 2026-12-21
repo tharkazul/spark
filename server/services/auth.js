@@ -8,6 +8,33 @@ const lastActiveMap = new Map();
 db.run(`ALTER TABLE users ADD COLUMN app_platform TEXT`, () => {});
 db.run(`ALTER TABLE users ADD COLUMN app_caps TEXT`, () => {});
 db.run(`ALTER TABLE users ADD COLUMN app_version TEXT`, () => {});
+// Raised to end every session at once (password reset, "log out on all devices", account
+// deletion): a token is only accepted while its `tv` matches. Tokens from before this column
+// carry no `tv` and count as version 0, so nobody was logged out when it was added.
+db.run(`ALTER TABLE users ADD COLUMN token_version INTEGER DEFAULT 0`, () => {});
+
+const TOKEN_LIFETIME = "30d";
+
+/** A login token for `user` (needs id, username and token_version). */
+function signToken(user) {
+  return jwt.sign(
+    { id: user.id, username: user.username, tv: user.token_version || 0 },
+    process.env.JWT_SECRET,
+    { expiresIn: TOKEN_LIFETIME },
+  );
+}
+
+/** Ends every session of the athlete; resolves with the new version. */
+function revokeTokens(userId) {
+  return new Promise((resolve, reject) => {
+    db.run(`UPDATE users SET token_version = COALESCE(token_version, 0) + 1 WHERE id = ?`, [userId], (err) => {
+      if (err) return reject(err);
+      db.get(`SELECT token_version FROM users WHERE id = ?`, [userId], (e, row) =>
+        e ? reject(e) : resolve(row ? row.token_version : null),
+      );
+    });
+  });
+}
 
 function sanitizeAppVersion(raw) {
   const trimmed = String(raw || "").trim().slice(0, 48);
@@ -93,7 +120,7 @@ function authenticateToken(req, res, next) {
     }
 
     db.get(
-      `SELECT id, username, subscription_tier, role, deleted_at, language, timezone FROM users WHERE id = ?`,
+      `SELECT id, username, subscription_tier, role, deleted_at, language, timezone, token_version FROM users WHERE id = ?`,
       [payload.id],
       (dbErr, user) => {
         if (dbErr) {
@@ -109,6 +136,12 @@ function authenticateToken(req, res, next) {
           return res
             .status(401)
             .json({ error: "Account has been deleted", code: "ACCOUNT_DELETED" });
+        }
+        if ((payload.tv || 0) !== (user.token_version || 0)) {
+          return res.status(401).json({
+            error: "Signed out: your session has ended. Please log in again.",
+            code: "TOKEN_REVOKED",
+          });
         }
 
         // Record activity timestamp for active user safeguards
@@ -134,4 +167,12 @@ function authenticateToken(req, res, next) {
   });
 }
 
-module.exports = { authenticateToken, trackUserActivity, trackClient, trackTimezone, sanitizeAppVersion };
+module.exports = {
+  authenticateToken,
+  signToken,
+  revokeTokens,
+  trackUserActivity,
+  trackClient,
+  trackTimezone,
+  sanitizeAppVersion,
+};
