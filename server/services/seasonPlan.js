@@ -297,14 +297,14 @@ function dedupeActivities(acts) {
   return out;
 }
 
-async function getMainRaceGoal(userId) {
+async function getMainRaceGoal(userId, { now = new Date() } = {}) {
   const rows = await dbAll(
     `SELECT id, name, date, is_main, goal_type, target_mode, target_value, event_type FROM milestones
      WHERE user_id = ? AND date IS NOT NULL AND date != '' AND COALESCE(goal_type, 'race') = 'race'
      ORDER BY is_main DESC, date ASC`,
     [userId]
   );
-  const today = todayStr();
+  const today = todayStr(now);
   const future = rows.filter((r) => String(r.date).slice(0, 10) >= today);
   return future.find((r) => r.is_main === 1) || future[0] || null;
 }
@@ -331,14 +331,14 @@ function parseAvailabilityMinutes(raw) {
   return weekly > 0 ? { weekly, longestDay } : { weekly: null, longestDay: null };
 }
 
-async function gatherInputs(userId) {
+async function gatherInputs(userId, { now = new Date() } = {}) {
   const user = await dbGet(`SELECT id, training_availability, date_of_birth FROM users WHERE id = ?`, [userId]);
-  const goal = await getMainRaceGoal(userId);
+  const goal = await getMainRaceGoal(userId, { now });
   if (!user || !goal) return null;
   const eventType = goal.event_type && EVENT_TYPES[goal.event_type] ? goal.event_type : detectEventType(goal.name);
   const cfg = EVENT_TYPES[eventType];
 
-  const since = addDays(todayStr(), -28);
+  const since = addDays(todayStr(now), -28);
   const acts = dedupeActivities(await dbAll(
     `SELECT sport_type, distance_km, moving_time_min, start_date FROM activities
      WHERE user_id = ? AND substr(start_date, 1, 10) >= ? AND (is_hidden IS NULL OR is_hidden = 0)`,
@@ -394,9 +394,9 @@ async function gatherInputs(userId) {
     if (!user.date_of_birth) return null;
     const d = new Date(user.date_of_birth);
     if (isNaN(d.getTime())) return null;
-    const now = new Date();
-    let a = now.getFullYear() - d.getFullYear();
-    if (now.getMonth() < d.getMonth() || (now.getMonth() === d.getMonth() && now.getDate() < d.getDate())) a--;
+    const ref = new Date(now);
+    let a = ref.getFullYear() - d.getFullYear();
+    if (ref.getMonth() < d.getMonth() || (ref.getMonth() === d.getMonth() && ref.getDate() < d.getDate())) a--;
     return a;
   })();
   const recoveryEvery = ageYears !== null && ageYears >= 50 ? 3 : 4;
@@ -435,14 +435,14 @@ function hashInputs(inputs) {
  * (Re)builds the season from the current week on. Weeks already past are kept
  * as history, so indexes stay stable and the Goal page can show what was done.
  */
-async function regenerateSeason(userId, inputs = null) {
-  const inp = inputs || (await gatherInputs(userId));
+async function regenerateSeason(userId, inputs = null, { now = new Date() } = {}) {
+  const inp = inputs || (await gatherInputs(userId, { now }));
   if (!inp) {
     await dbRun(`DELETE FROM season_weeks WHERE user_id = ?`, [userId]).catch(() => {});
     await dbRun(`DELETE FROM season_meta WHERE user_id = ?`, [userId]).catch(() => {});
     return null;
   }
-  const thisMonday = mondayOf(todayStr());
+  const thisMonday = mondayOf(todayStr(now));
   const raceMonday = mondayOf(inp.raceDate);
   if (raceMonday < thisMonday) return null;
 
@@ -524,18 +524,19 @@ async function regenerateSeason(userId, inputs = null) {
 /**
  * Regenerates when the inputs changed (goal, date, event type, availability,
  * age band) or when no plan exists yet. Returns true if it regenerated.
+ * `now` fixes the clock (tests); it defaults to the real one.
  */
-async function ensureSeasonFresh(userId) {
-  const inp = await gatherInputs(userId);
+async function ensureSeasonFresh(userId, { now = new Date() } = {}) {
+  const inp = await gatherInputs(userId, { now });
   if (!inp) {
-    await regenerateSeason(userId, null);
+    await regenerateSeason(userId, null, { now });
     return false;
   }
   const meta = await dbGet(`SELECT inputs_hash FROM season_meta WHERE user_id = ?`, [userId]);
-  const thisMonday = mondayOf(todayStr());
+  const thisMonday = mondayOf(todayStr(now));
   const current = await dbGet(`SELECT 1 AS ok FROM season_weeks WHERE user_id = ? AND week_start = ?`, [userId, thisMonday]);
   if (!meta || meta.inputs_hash !== hashInputs(inp) || !current) {
-    await regenerateSeason(userId, inp);
+    await regenerateSeason(userId, inp, { now });
     await require('./athleteFacts').syncGoalMilestones(userId).catch(() => {});
     return true;
   }

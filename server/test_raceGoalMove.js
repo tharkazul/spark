@@ -84,7 +84,7 @@ const ok = (label) => console.log(`✅ ${label}`);
   ok("move_goal moves the race goal and sets off the week replan with the goals as they were");
 
   // afterGoalsChanged rebuilds the season from the goals; the season then aims at the new date.
-  await seasonPlan.ensureSeasonFresh(1);
+  await seasonPlan.ensureSeasonFresh(1, { now: NOW });
   const meta = await get(`SELECT race_name, race_date FROM season_meta WHERE user_id = 1`);
   assert.ok(meta, "season plan built");
   assert.strictEqual(meta.race_date, "2026-12-18", "the season plan follows the moved race");
