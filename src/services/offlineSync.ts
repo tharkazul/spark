@@ -97,6 +97,9 @@ class OfflineSyncService {
 
   private async init() {
     if (this.initialized) return;
+    // Expo renders the web build on the server (Node) first: no window, no XMLHttpRequest,
+    // nothing to sync. Starting there crashed Metro (ROO-48); the browser starts it again.
+    if (Platform.OS === 'web' && typeof window === 'undefined') return;
     this.initialized = true;
 
     // 1. Load queue from AsyncStorage
@@ -265,6 +268,7 @@ class OfflineSyncService {
    * (e.g. "Trust anchor for certification path not found"), which tells us why.
    */
   private probeStatus(): Promise<{ ok: boolean; problem?: ConnectionProblem }> {
+    if (typeof XMLHttpRequest === 'undefined') return this.probeStatusWithFetch();
     return new Promise((resolve) => {
       let settled = false;
       const xhr = new XMLHttpRequest();
@@ -302,6 +306,24 @@ class OfflineSyncService {
         finish(false, classifyConnectionError(text), text);
       }
     });
+  }
+
+  /** Fallback for runtimes without XMLHttpRequest: same result, less detail on errors. */
+  private async probeStatusWithFetch(): Promise<{ ok: boolean; problem?: ConnectionProblem }> {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = setTimeout(() => controller?.abort(), PROBE_TIMEOUT_MS);
+    try {
+      const res = await fetch(`${API_BASE_URL}/status`, { signal: controller?.signal as any });
+      if (res.status < 500) return { ok: true };
+      return { ok: false, problem: { kind: 'server', detail: `HTTP ${res.status}`, at: Date.now() } };
+    } catch (e: any) {
+      const aborted = e?.name === 'AbortError';
+      const text = aborted ? `No answer within ${PROBE_TIMEOUT_MS / 1000} s` : String(e?.message || e || '');
+      const kind = aborted ? 'timeout' : classifyConnectionError(text);
+      return { ok: false, problem: { kind, detail: text.slice(0, 300), at: Date.now() } };
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /**
