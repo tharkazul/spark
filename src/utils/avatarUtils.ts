@@ -27,22 +27,22 @@ export function getCoachAvatarSource(
 
   // 1. Cheerleader tone
   if (tone.toLowerCase().includes('cheerleader')) {
-    if (suffix === 'hype') return require('../../assets/avatars/cheer-hype.png');
-    if (suffix === 'disappointed') return require('../../assets/avatars/cheer-disappointed.png');
-    return require('../../assets/avatars/cheer-default.png');
+    if (suffix === 'hype') return require('../../assets/avatars/cheer-hype.jpg');
+    if (suffix === 'disappointed') return require('../../assets/avatars/cheer-disappointed.jpg');
+    return require('../../assets/avatars/cheer-default.jpg');
   }
 
   // 2. Strict Data Nerd tone
   if (tone.toLowerCase().includes('strict')) {
-    if (suffix === 'hype') return require('../../assets/avatars/strict-hype.png');
-    if (suffix === 'disappointed') return require('../../assets/avatars/strict-disappointed.png');
-    return require('../../assets/avatars/strict-default.png');
+    if (suffix === 'hype') return require('../../assets/avatars/strict-hype.jpg');
+    if (suffix === 'disappointed') return require('../../assets/avatars/strict-disappointed.jpg');
+    return require('../../assets/avatars/strict-default.jpg');
   }
 
   // 3. Default / Empathetic tone
-  if (suffix === 'hype') return require('../../assets/avatars/empathetic-hype.png');
-  if (suffix === 'disappointed') return require('../../assets/avatars/empathetic-disappointed.png');
-  return require('../../assets/avatars/empathetic-default.png');
+  if (suffix === 'hype') return require('../../assets/avatars/empathetic-hype.jpg');
+  if (suffix === 'disappointed') return require('../../assets/avatars/empathetic-disappointed.jpg');
+  return require('../../assets/avatars/empathetic-default.jpg');
 }
 
 /**
