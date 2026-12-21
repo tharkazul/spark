@@ -15,7 +15,7 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
 import { calculateWorkoutDurationMinutes, formatDuration } from '../../utils/format';
 import { firstSentence } from '../../utils/stepSummary';
-import { getSportArt, SPORT_ART_FOCUS } from '../../utils/sportIcons';
+import { getRestArt, getSportArt, SPORT_ART_FOCUS } from '../../utils/sportIcons';
 import { WorkoutStructureBar } from './WorkoutStructureBar';
 import { WhyThisWorkoutSheet } from './WhyThisWorkoutSheet';
 import { MethodChip } from '../training/MethodChip';
@@ -165,7 +165,6 @@ export function DetailedDayCard({
   const isRestExecuted = isRestDayHonored(day);
   // Today's rest is still in progress: "on track" only while nothing is logged and nothing was missed.
   const isRestToday = isRestDay && Boolean(day.isToday);
-  const showRestOnTrack = isRestToday && !hasLoggedActivities && !weekHasMissed;
   const allDone = !isRestDay && activeWorkouts.every((w) => w.isCompleted);
   const missed = !isRestDay && Boolean(day.isPast) && !day.isToday && !allDone;
 
@@ -210,6 +209,7 @@ export function DetailedDayCard({
         .join(' · ');
       done = true;
     } else {
+      art = getRestArt(scheme);
       title = t('common.restDay', 'Rest Day');
       meta = null;
       done = isRestExecuted;
@@ -288,32 +288,45 @@ export function DetailedDayCard({
       </View>
 
       {isRestDay ? (
-        <View className="rounded-card bg-theme-card border border-theme-border px-5 py-6 items-center">
-          <View style={{ width: 56, height: 56, borderRadius: 28 }} className="bg-theme-inset items-center justify-center">
-            <Ionicons
-              name="moon"
-              size={26}
-              color={isRestExecuted ? SemanticColors.success.main : showRestOnTrack ? theme.tint : theme.textSecondary}
+        <View className="rounded-card overflow-hidden bg-theme-card border border-theme-border">
+          {/* The rest-day art, fading into the card, like a session's */}
+          <View style={{ aspectRatio: 2.2 }}>
+            <Image
+              source={getRestArt(scheme)}
+              contentFit="cover"
+              contentPosition={SPORT_ART_FOCUS}
+              transition={150}
+              style={StyleSheet.absoluteFill}
+              accessible={false}
             />
-            {isRestExecuted ? <DoneBadge /> : null}
+            <LinearGradient
+              colors={[withAlpha(theme.card, '00'), theme.card]}
+              locations={[0.72, 1]}
+              style={StyleSheet.absoluteFill}
+            />
           </View>
-          <Text className="text-lg font-extrabold text-theme-text mt-3">{t('common.restDay', 'Rest Day')}</Text>
-          <Text className="text-sm text-theme-muted text-center mt-1 max-w-[280px]">
-            {hasLoggedActivities
-              ? t('dashboard.restDayActiveDetails', 'Planned as a rest day — activity logged below.')
-              : isRestExecuted
-              ? t('dashboard.restDayHonoredSummary', 'Rest day completed')
-              : isRestToday
-              ? t('dashboard.restDayTodayDetails', 'Rest today. Aim for good sleep and some gentle mobility.')
-              : t('dashboard.restDayDetails', 'Aim for 8 hours of sleep and adequate hydration to prepare for upcoming workouts.')}
-          </Text>
-          {loggedActivities.length > 0 ? (
-            <View className="self-stretch mt-4 gap-y-2">
-              {loggedActivities.map((act) => (
-                <UnplannedActivityCard key={String(act.id)} activity={act} onPress={onSelectActivity} />
-              ))}
+          <View className="px-5 pb-6 items-center">
+            <View className="flex-row items-center gap-x-1.5">
+              {isRestExecuted ? <Ionicons name="checkmark-circle" size={20} color={SemanticColors.success.main} /> : null}
+              <Text className="text-lg font-extrabold text-theme-text">{t('common.restDay', 'Rest Day')}</Text>
             </View>
-          ) : null}
+            <Text className="text-sm text-theme-muted text-center mt-1 max-w-[280px]">
+              {hasLoggedActivities
+                ? t('dashboard.restDayActiveDetails', 'Planned as a rest day — activity logged below.')
+                : isRestExecuted
+                ? t('dashboard.restDayHonoredSummary', 'Rest day completed')
+                : isRestToday
+                ? t('dashboard.restDayTodayDetails', 'Rest today. Aim for good sleep and some gentle mobility.')
+                : t('dashboard.restDayDetails', 'Aim for 8 hours of sleep and adequate hydration to prepare for upcoming workouts.')}
+            </Text>
+            {loggedActivities.length > 0 ? (
+              <View className="self-stretch mt-4 gap-y-2">
+                {loggedActivities.map((act) => (
+                  <UnplannedActivityCard key={String(act.id)} activity={act} onPress={onSelectActivity} />
+                ))}
+              </View>
+            ) : null}
+          </View>
         </View>
       ) : (
         activeWorkouts.map((workout) => {

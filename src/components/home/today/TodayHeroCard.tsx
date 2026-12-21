@@ -25,7 +25,7 @@ import type { TrainingMethodKey } from '../../../types/season';
 import { isMethodKey } from '../../../utils/trainingMethods';
 import { calculateWorkoutDurationMinutes, formatDuration } from '../../../utils/format';
 import { useColorScheme } from '@/hooks/use-color-scheme';
-import { heroImageFor } from './heroImages';
+import { heroImageFor, restHeroImage } from './heroImages';
 import { TodayActionButton } from './TodayControls';
 import { groupTodaySessions } from './todaySessions';
 
@@ -119,8 +119,7 @@ export function TodayHeroCard({
   const whyLeg = pendingLegs[0];
 
   const sport = lead ? lead.type || lead.sport : 'REST';
-  const tint = sportColor(getSportColorKey(sport, lead?.title), scheme);
-  const image = lead ? heroImageFor(sport, lead.title, scheme) : null;
+  const image = lead ? heroImageFor(sport, lead.title, scheme) : restHeroImage(scheme);
   const isSynced = pendingLegs.length > 0 && pendingLegs.every((w) => Boolean(w.isSynced || syncedWorkoutIds[w.id]));
   const isSyncing = Boolean(legs?.some((w) => w.id === syncingWorkoutId));
   // Done: the recorded activity of the last leg that has one.
@@ -135,58 +134,68 @@ export function TodayHeroCard({
   return (
     <View className="gap-y-3">
       <View className="rounded-card overflow-hidden" style={{ backgroundColor: P.surface, borderWidth: 1, borderColor: P.border }}>
-        {/* Art: the sport's image, or a sport-tinted glow with its glyph */}
-        {image ? (
-          // The art keeps one frame at the top, the size of a one-session card, and fades into
-          // the surface below it. Filling a taller card instead (a brick's legs, a two-line
-          // title) zooms the 2:1 art until its subject leaves the card.
-          <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, aspectRatio: ART_FRAME }}>
-            <Image
-              source={image}
-              contentFit="cover"
-              // Anchored left: the art's subject sits right of centre, which puts it beside the
-              // text rather than under it, and the 2:1 art's far right (behind Adapt) is cropped.
-              contentPosition="left center"
-              transition={150}
+        {/* Art. A session's art keeps one frame at the top, the size of a one-session card, and
+            fades into the surface below it: filling a taller card instead (a brick's legs, a
+            two-line title) zooms the 2:1 art until its subject leaves the card. The rest-day
+            card is short and has no button, so its art fills the card's height and the scene on
+            the couch, in the lower half, stays in view; it starts a fifth of the way in, with
+            its left edge faded into the surface, so the plant and the cat stay clear of the text. */}
+        <View
+          pointerEvents="none"
+          style={
+            isRestDay
+              ? { position: 'absolute', top: 0, left: '20%', right: 0, bottom: 0 }
+              : { position: 'absolute', top: 0, left: 0, right: 0, aspectRatio: ART_FRAME }
+          }
+        >
+          <Image
+            source={image}
+            contentFit="cover"
+            // Anchored left: the art's subject sits right of centre, which puts it beside the
+            // text rather than under it, and the 2:1 art's far right (behind Adapt) is cropped.
+            // The rest-day art is anchored right: when the card is tall enough to crop it, the
+            // empty left goes rather than the scene.
+            contentPosition={isRestDay ? 'right center' : 'left center'}
+            transition={150}
+            style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
+            accessible={false}
+          />
+          {isRestDay ? (
+            <LinearGradient
+              colors={[P.surface, `rgba(${P.surfaceRgb}, 0)`]}
+              locations={[0, 0.25]}
+              start={{ x: 0, y: 0.5 }}
+              end={{ x: 1, y: 0.5 }}
               style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
-              accessible={false}
             />
+          ) : (
             <LinearGradient
               colors={[`rgba(${P.surfaceRgb}, 0)`, P.surface]}
               locations={[0.6, 1]}
               style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
             />
-          </View>
-        ) : (
-          <>
-            <LinearGradient
-              colors={[`${tint}55`, `${tint}00`]}
-              start={{ x: 1, y: 0 }}
-              end={{ x: 0.2, y: 0.9 }}
-              style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
-            />
-            <View pointerEvents="none" style={{ position: 'absolute', right: -18, top: -8, opacity: 0.22 }}>
-              <MaterialCommunityIcons
-                name={isRestDay ? 'weather-night' : getSportGlyph(sport, lead?.title)}
-                size={170}
-                color={isRestDay ? '#94A3B8' : tint}
-              />
-            </View>
-          </>
-        )}
-        {/* Legibility: dark from the left behind the title, and from the bottom behind the button */}
+          )}
+        </View>
+        {/* Legibility: dark from the left behind the title, and from the bottom behind the
+            button. The rest-day art's left side is empty, so a lighter fade is enough there. */}
         <LinearGradient
-          colors={[`rgba(${P.surfaceRgb}, 0.9)`, `rgba(${P.surfaceRgb}, 0.55)`, `rgba(${P.surfaceRgb}, 0.15)`]}
-          locations={[0, 0.5, 1]}
+          colors={
+            isRestDay
+              ? [`rgba(${P.surfaceRgb}, 0.85)`, `rgba(${P.surfaceRgb}, 0.35)`, `rgba(${P.surfaceRgb}, 0)`]
+              : [`rgba(${P.surfaceRgb}, 0.9)`, `rgba(${P.surfaceRgb}, 0.55)`, `rgba(${P.surfaceRgb}, 0.15)`]
+          }
+          locations={isRestDay ? [0, 0.45, 0.7] : [0, 0.5, 1]}
           start={{ x: 0, y: 0.5 }}
           end={{ x: 1, y: 0.5 }}
           style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
         />
-        <LinearGradient
-          colors={[`rgba(${P.surfaceRgb}, 0)`, `rgba(${P.surfaceRgb}, 0.92)`]}
-          locations={[0.35, 0.8]}
-          style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
-        />
+        {isRestDay ? null : (
+          <LinearGradient
+            colors={[`rgba(${P.surfaceRgb}, 0)`, `rgba(${P.surfaceRgb}, 0.92)`]}
+            locations={[0.35, 0.8]}
+            style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
+          />
+        )}
 
         <View className="p-4 pb-2">
           {/* Status pill, and Adapt */}
@@ -300,7 +309,8 @@ export function TodayHeroCard({
               ) : null}
             </View>
           ) : (
-            <Text className="text-sm mt-1.5" style={{ color: P.muted }} numberOfLines={2}>
+            // The left half only: the rest-day art's scene is on the right.
+            <Text className="text-sm mt-1.5" style={{ color: P.muted, maxWidth: '45%' }} numberOfLines={4}>
               {unplanned.length > 0
                 ? t('dashboard.restDayActiveDetails', 'Planned as a rest day — activity logged below.')
                 : t('dashboard.restDayTodayDetails', 'Rest today. Aim for good sleep and some gentle mobility.')}

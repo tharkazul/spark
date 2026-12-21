@@ -343,7 +343,8 @@ export type ArtScheme = 'light' | 'dark';
  * mode, `light-<sport>-placeholder.webp` in light mode. These are 1600x800 WebP made from the
  * designer's 2700x1350 PNGs of the same name, which are the source and are not bundled. To change
  * a sport's art, replace its PNG and make the WebP again at that size. The requires stay static so
- * Metro bundles every image. DEFAULT is for sports without their own art.
+ * Metro bundles every image. DEFAULT is for sports without their own art; REST is for rest days
+ * (`restday-placeholder`), see getRestArt.
  */
 const SPORT_ART: Record<ArtScheme, Record<string, ImageSourcePropType>> = {
   dark: {
@@ -363,6 +364,7 @@ const SPORT_ART: Record<ArtScheme, Record<string, ImageSourcePropType>> = {
     COMBAT: require('../../assets/images/placeholders/combat-placeholder.webp'),
     FITNESS: require('../../assets/images/placeholders/fitness-placeholder.webp'),
     DEFAULT: require('../../assets/images/placeholders/default-placeholder.webp'),
+    REST: require('../../assets/images/placeholders/restday-placeholder.webp'),
   },
   light: {
     BIKE: require('../../assets/images/placeholders/light-bike-placeholder.webp'),
@@ -381,6 +383,7 @@ const SPORT_ART: Record<ArtScheme, Record<string, ImageSourcePropType>> = {
     COMBAT: require('../../assets/images/placeholders/light-combat-placeholder.webp'),
     FITNESS: require('../../assets/images/placeholders/light-fitness-placeholder.webp'),
     DEFAULT: require('../../assets/images/placeholders/light-default-placeholder.webp'),
+    REST: require('../../assets/images/placeholders/light-restday-placeholder.webp'),
   },
 };
 
@@ -396,6 +399,11 @@ export const SPORT_ART_FOCUS = { left: '70%', top: '35%' } as const;
  * activity detail when there is no route. Hikes have their own art, though their icon and
  * label are WALK's.
  */
+/** The rest-day art: the Today card and the Week list on a day without sessions. */
+export function getRestArt(scheme: ArtScheme): ImageSourcePropType {
+  return SPORT_ART[scheme].REST;
+}
+
 export function getSportArt(sportType: string | undefined, activityName: string | undefined, scheme: ArtScheme): ImageSourcePropType {
   const { label } = getSportIconConfig(sportType, activityName);
   const key = label === 'WALK' && /hik/i.test(`${sportType || ''} ${activityName || ''}`) ? 'HIKE' : label;
