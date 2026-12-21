@@ -39,6 +39,7 @@ import { getCoachAvatarSource } from '../../utils/avatarUtils';
 import { MarkdownText } from '../chat/MarkdownText';
 import { EventDatePickerSheet } from '../ui/EventDatePickerSheet';
 import { calculateTargetCTL } from '../profile/GoalsTab';
+import { OnboardingAvailabilityCard, WeekAvailability } from './OnboardingAvailabilityCard';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -124,7 +125,7 @@ function TypingDots() {
 }
 
 // Usage statistics names for the wizard's steps, in order.
-const ONBOARDING_STEP_NAMES = ['welcome', 'language', 'coach_style', 'coach_gender', 'goal'];
+const ONBOARDING_STEP_NAMES = ['welcome', 'language', 'coach_style', 'coach_gender', 'availability', 'goal'];
 
 export default function OnboardingWizard() {
     const theme = useTheme();
@@ -132,9 +133,10 @@ export default function OnboardingWizard() {
   const { user, refreshUser, updateUser } = useUser();
   const { t, language, setLanguage } = useLanguage();
 
-  // Onboarding Step Flow (0 = Welcome Hero, 1 = Language, 2 = Persona, 3 = Gender, 4 = Goal & Age -> Finalize)
+  // Onboarding Step Flow (0 = Welcome Hero, 1 = Language, 2 = Persona, 3 = Gender,
+  // 4 = Training week (ROO-49), 5 = Goal & Age -> Finalize)
   const [currentStep, setCurrentStep] = useState(0);
-  const totalSteps = 4;
+  const totalSteps = 5;
 
   // Usage statistics: where athletes stop during onboarding.
   const onboardingStartedAtRef = useRef<number | null>(null);
@@ -594,8 +596,8 @@ export default function OnboardingWizard() {
       setCurrentStep(4);
       appendCoachPromptAndCard(
         t('onboarding.selectedGenderUser', { gender: genderLabel }),
-        t('onboarding.contextPrompt'),
-        'card_context_event',
+        t('onboarding.availabilityPrompt'),
+        'card_schedule',
         { type: 'card_gender', key: 'selected', val: genderVal }
       );
     } else {
@@ -606,6 +608,21 @@ export default function OnboardingWizard() {
         t('onboarding.updatedGenderUser', { gender: genderLabel }),
         t('onboarding.updatedGenderAck', { gender: genderLabel })
       );
+    }
+  };
+
+  const handleConfirmAvailability = (week: WeekAvailability, summary: string) => {
+    if (isStreamingMessage) return;
+    setAvailability(week);
+    if (currentStep === 4) {
+      setCurrentStep(5);
+      appendCoachPromptAndCard(summary, t('onboarding.contextPrompt'), 'card_context_event', {
+        type: 'card_schedule',
+        key: 'completed',
+        val: true,
+      });
+    } else {
+      appendCoachAckOnly(summary, t('onboarding.availabilityUpdatedAck'));
     }
   };
 
@@ -1089,6 +1106,18 @@ export default function OnboardingWizard() {
                       ))}
                     </View>
                   </View>
+                );
+              }
+
+              if (node.type === 'card_schedule') {
+                return (
+                  <OnboardingAvailabilityCard
+                    key={node.id}
+                    saved={availability}
+                    disabled={isStreamingMessage}
+                    completed={!!node.data?.completed}
+                    onNext={handleConfirmAvailability}
+                  />
                 );
               }
 

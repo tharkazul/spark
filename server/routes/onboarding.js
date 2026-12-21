@@ -752,8 +752,18 @@ router.post('/finalize', authenticateToken, async (req, res) => {
       }
     ];
 
+    // Fit the template week to the athlete's training week (ROO-49): a session on a day off moves
+    // to a free training day, and none runs longer than that day allows. Without AI consent this
+    // template is the plan, so it has to respect the days the athlete just picked.
+    const { parseAvailability, repairAvailabilityViolations } = require('../services/workoutPlanning');
+    const availMap = parseAvailability(resolvedAvailability);
+    const plannedWeek = capStepsToAvailableMinutes(
+      repairAvailabilityViolations(baselinePlan, availMap, dates, selectedLang),
+      availMap,
+    );
+
     // Clear existing rows for these dates and insert baseline plan
-    const targetDates = [...new Set(baselinePlan.map((day) => day.date).filter(Boolean))];
+    const targetDates = [...new Set(plannedWeek.map((day) => day.date).filter(Boolean))];
     if (targetDates.length > 0) {
       await new Promise((resolve) =>
         db.run(
@@ -768,7 +778,7 @@ router.post('/finalize', authenticateToken, async (req, res) => {
       INSERT INTO micro_plan (user_id, date, sport, description, target_rooka, details, steps_json, source)
       VALUES (?, ?, ?, ?, ?, ?, ?, 'coach')
     `);
-    baselinePlan.forEach((day) => {
+    plannedWeek.forEach((day) => {
       stmt.run(
         userId,
         day.date,
@@ -905,3 +915,31 @@ Before we dial in structured training loads, we need to measure your current fit
 
 module.exports = router;
 module.exports.tailorOnboardingPlan = tailorOnboardingPlan;
+
+/**
+ * Shortens the main (interval) time steps of each day so the session fits the day's maximum
+ * minutes; warm-up and cool-down stay. Distance steps (the 5 km test) are left as they are.
+ */
+function capStepsToAvailableMinutes(plan, availMap) {
+  const dayKeys = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+  return plan.map((day) => {
+    if (!Array.isArray(day.steps) || day.steps.length === 0 || !day.date) return day;
+    const limit = availMap[dayKeys[new Date(`${day.date}T12:00:00Z`).getUTCDay()]]?.maxMinutes;
+    const timed = (st) => st.condition_type === 'time' && Number(st.condition_value) > 0;
+    const total = day.steps.filter(timed).reduce((sum, st) => sum + Number(st.condition_value), 0);
+    if (!limit || total <= limit) return day;
+    const fixed = day.steps.filter((st) => timed(st) && st.type !== 'interval').reduce((sum, st) => sum + Number(st.condition_value), 0);
+    const main = total - fixed;
+    if (main <= 0) return day;
+    const factor = Math.max(0, limit - fixed) / main;
+    return {
+      ...day,
+      steps: day.steps.map((st) =>
+        timed(st) && st.type === 'interval'
+          ? { ...st, condition_value: Math.max(10, Math.floor((Number(st.condition_value) * factor) / 5) * 5) }
+          : st,
+      ),
+    };
+  });
+}
+module.exports.capStepsToAvailableMinutes = capStepsToAvailableMinutes;

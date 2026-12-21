@@ -204,7 +204,21 @@ export const pt: TranslationKeys = {
     updatedGenderUser: "Género atualizado: {gender}",
     updatedGenderAck: "Entendido! Atualizei o teu género para {gender}.",
 
-    // Step 4: Context & Main Event
+    // Step 4: Training week (ROO-49)
+    availabilityPrompt: "Percebido. Quanto tempo tens para treinar? Nunca vou planear mais do que isto.",
+    availabilityTitle: "A tua semana de treino",
+    availabilitySubtitle: "O teu plano fica dentro destes limites. Podes alterá-los quando quiseres no perfil.",
+    availabilityDaysLabel: "Dias em que podes treinar",
+    availabilityDaysNeeded: "Escolhe pelo menos 2 dias.",
+    availabilityNormalLabel: "Tempo num dia normal",
+    availabilityLongLabel: "Um dia mais longo, para corridas e voltas longas",
+    availabilityHint: "É um máximo: só o uso quando o teu plano precisar.",
+    availabilityNextBtn: "Seguinte",
+    availabilityUpdateBtn: "Atualizar",
+    availabilityUser: "{days} dias por semana · {minutes} por dia · {day} até {long}",
+    availabilityUpdatedAck: "Percebido, atualizei a tua semana de treino.",
+
+    // Step 5: Context & Main Event
     contextPrompt: "Obrigado! Agora fala-me um pouco de ti, da tua base de forma física ou de algum evento importante no teu calendário.",
     contextFeedbackDefault: "Entendido! Guardei o teu contexto e os detalhes do evento.",
     contextUserEvent: "Evento: {name} ({date})",

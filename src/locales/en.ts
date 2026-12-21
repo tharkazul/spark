@@ -201,7 +201,21 @@ export const en = {
     updatedGenderUser: 'Updated Gender: {gender}',
     updatedGenderAck: 'Got it! Updated your gender preference to {gender}.',
 
-    // Step 4: Context & Main Event
+    // Step 4: Training week (ROO-49)
+    availabilityPrompt: "Got it. How much time do you have to train? I'll never plan more than this.",
+    availabilityTitle: "Your training week",
+    availabilitySubtitle: "Your plan stays within these limits. You can change them any time in Profile.",
+    availabilityDaysLabel: "Days you can train",
+    availabilityDaysNeeded: "Pick at least 2 days.",
+    availabilityNormalLabel: "Time on a normal day",
+    availabilityLongLabel: "One longer day, for long runs and rides",
+    availabilityHint: "This is a maximum: I'll only use it when your plan needs it.",
+    availabilityNextBtn: "Next",
+    availabilityUpdateBtn: "Update",
+    availabilityUser: "{days} days a week · {minutes} a day · {day} up to {long}",
+    availabilityUpdatedAck: "Got it, I've updated your training week.",
+
+    // Step 5: Context & Main Event
     contextPrompt: 'Thank you! Now, tell me a bit about yourself, your fitness base, or any main event on your calendar.',
     contextFeedbackDefault: "Got it! I've saved your background and event details.",
     contextUserEvent: 'Event: {name} ({date})',

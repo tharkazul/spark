@@ -203,7 +203,21 @@ export const fr: TranslationKeys = {
     updatedGenderUser: 'Genre mis à jour : {gender}',
     updatedGenderAck: 'Bien reçu ! Votre préférence de profil est enregistrée.',
 
-    // Step 4: Context & Main Event
+    // Step 4: Training week (ROO-49)
+    availabilityPrompt: "Bien noté. Combien de temps avez-vous pour vous entraîner ? Je ne prévoirai jamais plus que cela.",
+    availabilityTitle: "Votre semaine d'entraînement",
+    availabilitySubtitle: "Votre plan reste dans ces limites. Vous pouvez les modifier à tout moment dans votre profil.",
+    availabilityDaysLabel: "Jours où vous pouvez vous entraîner",
+    availabilityDaysNeeded: "Choisissez au moins 2 jours.",
+    availabilityNormalLabel: "Temps un jour normal",
+    availabilityLongLabel: "Un jour plus long, pour les sorties longues",
+    availabilityHint: "C'est un maximum : je ne l'utilise que si votre plan en a besoin.",
+    availabilityNextBtn: "Suivant",
+    availabilityUpdateBtn: "Mettre à jour",
+    availabilityUser: "{days} jours par semaine · {minutes} par jour · {day} jusqu'à {long}",
+    availabilityUpdatedAck: "Bien noté, j'ai mis à jour votre semaine d'entraînement.",
+
+    // Step 5: Context & Main Event
     contextPrompt: 'Merci ! Parlez-moi maintenant de vous, de votre condition physique actuelle ou de votre événement phare.',
     contextFeedbackDefault: 'Bien reçu ! J’ai sauvegardé vos informations et votre objectif.',
     contextUserEvent: 'Événement : {name} ({date})',

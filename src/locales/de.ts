@@ -203,7 +203,21 @@ export const de: TranslationKeys = {
     updatedGenderUser: 'Geschlecht aktualisiert: {gender}',
     updatedGenderAck: 'Alles klar! Präferenz aktualisiert auf {gender}.',
 
-    // Step 4: Context & Main Event
+    // Step 4: Training week (ROO-49)
+    availabilityPrompt: "Alles klar. Wie viel Zeit hast du zum Trainieren? Ich plane nie mehr als das.",
+    availabilityTitle: "Deine Trainingswoche",
+    availabilitySubtitle: "Dein Plan bleibt innerhalb dieser Grenzen. Du kannst sie jederzeit im Profil ändern.",
+    availabilityDaysLabel: "Tage, an denen du trainieren kannst",
+    availabilityDaysNeeded: "Wähle mindestens 2 Tage.",
+    availabilityNormalLabel: "Zeit an einem normalen Tag",
+    availabilityLongLabel: "Ein längerer Tag, für lange Läufe und Ausfahrten",
+    availabilityHint: "Das ist ein Maximum: Ich nutze es nur, wenn dein Plan es braucht.",
+    availabilityNextBtn: "Weiter",
+    availabilityUpdateBtn: "Aktualisieren",
+    availabilityUser: "{days} Tage pro Woche · {minutes} pro Tag · {day} bis {long}",
+    availabilityUpdatedAck: "Alles klar, ich habe deine Trainingswoche aktualisiert.",
+
+    // Step 5: Context & Main Event
     contextPrompt: 'Danke! Erzähle mir nun etwas über dich, deine aktuelle Fitnessbasis oder dein wichtigstes Saisonziel.',
     contextFeedbackDefault: 'Verstanden! Ich habe deine Angaben und dein Ziel gespeichert.',
     contextUserEvent: 'Event: {name} ({date})',

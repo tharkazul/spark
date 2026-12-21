@@ -203,7 +203,21 @@ export const nl: TranslationKeys = {
     updatedGenderUser: 'Geslacht bijgewerkt: {gender}',
     updatedGenderAck: 'Begrepen! Geslachtsvoorkeur bijgewerkt naar {gender}.',
 
-    // Step 4: Context & Main Event
+    // Step 4: Training week (ROO-49)
+    availabilityPrompt: "Duidelijk. Hoeveel tijd heb je om te trainen? Ik plan nooit meer dan dit.",
+    availabilityTitle: "Je trainingsweek",
+    availabilitySubtitle: "Je schema blijft binnen deze grenzen. Je kunt ze altijd aanpassen in je profiel.",
+    availabilityDaysLabel: "Dagen waarop je kunt trainen",
+    availabilityDaysNeeded: "Kies minstens 2 dagen.",
+    availabilityNormalLabel: "Tijd op een gewone dag",
+    availabilityLongLabel: "Eén langere dag, voor lange duurlopen en ritten",
+    availabilityHint: "Dit is een maximum: ik gebruik het alleen als je schema erom vraagt.",
+    availabilityNextBtn: "Volgende",
+    availabilityUpdateBtn: "Bijwerken",
+    availabilityUser: "{days} dagen per week · {minutes} per dag · {day} tot {long}",
+    availabilityUpdatedAck: "Duidelijk, ik heb je trainingsweek bijgewerkt.",
+
+    // Step 5: Context & Main Event
     contextPrompt: 'Bedankt! Vertel me nu wat over jezelf, je fitnessbasis of je belangrijkste hoofddoel op de kalender.',
     contextFeedbackDefault: 'Begrepen! Ik heb je achtergrond en doelen opgeslagen.',
     contextUserEvent: 'Evenement: {name} ({date})',
