@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Card } from '../components/ui/Card';
 import { SportMedallion } from '../components/ui/SportMedallion';
 import { GarminAttribution } from '../components/ui/GarminAttribution';
+import { PoweredByStrava } from '../components/ui/StravaBrand';
 import { StatValue } from '../components/ui/StatValue';
 import { useTabBarInset } from '../hooks/useTabBarInset';
 import { useActivities } from '../context/ActivityStore';
@@ -47,6 +48,9 @@ export default function ActivitiesScreen() {
         refreshing={loading}
         onRefresh={refreshActivities}
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: tabBarInset }}
+        ListFooterComponent={
+          activities.some((a) => a.strava_url) ? <PoweredByStrava className="self-center my-3" /> : null
+        }
         renderItem={({ item }) => (
           <Card variant="default" className="mb-3.5">
             <View className="flex-row items-center mb-3">

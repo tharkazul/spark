@@ -143,13 +143,6 @@ export const RookaPlusComparisonCard: React.FC<RookaPlusComparisonCardProps> = (
       freeText: t('membership.rowArtworkFree'),
       plusText: t('membership.rowArtworkPlus'),
     },
-    {
-      key: 'strava',
-      icon: 'options-outline',
-      label: t('membership.rowStravaLabel'),
-      freeText: t('membership.rowStravaFree'),
-      plusText: t('membership.rowStravaPlus'),
-    },
   ];
 
   return (

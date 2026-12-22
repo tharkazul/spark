@@ -120,7 +120,6 @@ const {
   resetDailyTokensForAllUsers,
   generateWeeklyAthleteDescriptionsJob,
   enforceMaxTitlesForAllUsers,
-  syncAllStravaUsersOnStartup,
 } = require("./services/utils");
 
 const { sseClients, initWebSocketServer } = require("./services/sse");
@@ -282,13 +281,6 @@ cron.schedule('*/15 * * * *', () => {
     console.error('[CRON] Garmin workout sync failed:', err)
   );
 });
-
-setInterval(() => {
-  // Sync all Strava users every 2 hours
-  syncAllStravaUsersOnStartup();
-}, 2 * 60 * 60 * 1000);
-
-
 
 // Graceful Shutdown (SIGINT from the terminal, SIGTERM from systemd/pm2 on a restart)
 let shuttingDown = false;

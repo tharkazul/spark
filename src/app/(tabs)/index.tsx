@@ -124,7 +124,7 @@ export default function PlanningHomeScreen() {
   const { t, language } = useLanguage();
   const tabBarInset = useTabBarInset();
   const { plan, loading: planLoading, refreshPlan, addWorkout, updateWorkout, deleteWorkout, pushForward } = usePlan();
-  const { activities, refreshActivities, syncGarmin, syncStrava } = useActivities();
+  const { activities, refreshActivities, syncGarmin } = useActivities();
   const { refreshNiggles } = useHealth();
   const { hasAnyDevices, hasTrainerDay, isSyncing, syncWorkouts } = useConnectedDevices();
   const [isSyncedSuccess, setIsSyncedSuccess] = useState(false);
@@ -214,9 +214,8 @@ export default function PlanningHomeScreen() {
       if (garminTakesWorkouts(user)) {
         tasks.push(syncGarmin().catch(() => {}));
       }
-      if (user?.strava_connected) {
-        tasks.push(syncStrava().catch(() => {}));
-      }
+      // Strava is not asked here: its webhook brings new activities to the server, and
+      // refreshActivities reads them there (Strava doesn't allow polling).
 
       await Promise.allSettled(tasks);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -233,7 +232,6 @@ export default function PlanningHomeScreen() {
     refreshUser,
     refreshNiggles,
     syncGarmin,
-    syncStrava,
     user,
   ]);
 

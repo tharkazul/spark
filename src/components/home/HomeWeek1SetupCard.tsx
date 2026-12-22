@@ -203,10 +203,10 @@ export function HomeWeek1SetupCard({
       number: 1,
       done: setupState.steps.connect,
       icon: 'watch-outline',
-      title: t('home.setupStep1Title', 'Connect your watch or Strava'),
+      title: t('home.setupStep1Title', 'Connect your watch'),
       body: t(
         'home.setupStep1Body',
-        'Sync workouts and recovery from Garmin, Apple Health, Strava or Suunto so your plan adapts automatically.'
+        'Sync workouts and recovery from Garmin, Apple Health or Suunto so your plan adapts automatically.'
       ),
       ctaLabel: t('home.setupStep1Cta', 'Connect device'),
       onPress: handleConnectPress,

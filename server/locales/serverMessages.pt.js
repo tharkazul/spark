@@ -276,6 +276,7 @@ const api = {
   "Garmin connection secured successfully!": "Garmin ligado com sucesso!",
   "Failed to save Garmin OAuth tokens.": "Não foi possível guardar a ligação Garmin.",
   "Garmin OAuth tokens imported successfully!": "Ligação Garmin importada com sucesso!",
+  "rooka no longer works with Strava.": "O rooka já não funciona com o Strava.",
   "Missing Strava refresh token.": "Falta a ligação Strava. Liga o Strava novamente.",
   "Failed to save Strava integration.": "Não foi possível guardar a integração Strava.",
   "Strava connected successfully!": "Strava ligado com sucesso!",

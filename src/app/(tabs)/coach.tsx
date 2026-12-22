@@ -1427,7 +1427,7 @@ export default function CoachScreen() {
           </View>
         ) : null}
 
-        {/* Contextual Device Sync Banner (Prompt to sync Garmin/Strava) */}
+        {/* Contextual Device Sync Banner (prompt to connect a watch) */}
         <DeviceSyncBanner />
 
         {/* CHAT MESSAGES STREAM */}

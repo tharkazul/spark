@@ -34,7 +34,8 @@ console.log("📣 Running Strava quota coach announcement script tests...\n");
     assert.ok(!iosNoTracker.chat.includes("Health Connect"));
 
     const androidNoTracker = buildMessageForUser({ username: "Steve Daels", language: lang, android_device: 1 });
-    assert.ok(androidNoTracker.chat.includes("Health Connect"));
+    assert.ok(androidNoTracker.chat.includes("Garmin") && androidNoTracker.chat.includes("Suunto"));
+    assert.ok(!androidNoTracker.chat.includes("Health Connect"), "rooka doesn't have Health Connect yet");
     assert.ok(!androidNoTracker.chat.includes("Apple Health"));
 
     const garminAlready = buildMessageForUser({ username: "Ola", language: lang, garmin_connected: 1 });

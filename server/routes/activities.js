@@ -40,14 +40,13 @@ const {
   stravaBestEfforts,
   tagStravaActivity,
   getStravaActivity,
-  syncAllStravaUsersOnStartup,
   triggerBackgroundSummary,
   updateUserRookaAndCheckLevel,
   triggerLevelUpCoachPrompt,
   generateQuestForUser,
   evaluateQuestsAgainstActivity,
   normalizeShareSettings,
-  canHideRookaLink,
+  readStoredShareSettings,
   canAccessQuests,
   canEditWorkouts,
   getEffectiveTokenLimit,
@@ -57,6 +56,8 @@ const {
 const { userLimits } = require('../services/rateLimit');
 const muscleLoad = require('../services/muscleLoad');
 const { garminAttribution } = require('../services/garminIngest');
+const { stravaIdSql, noStravaDataSql, stravaUrl } = require('../services/stravaData');
+const { stravaEnabled } = require('../services/stravaRemoval');
 const { reconcilePendingBenchmarks } = require('../services/benchmarks');
 const { STRENGTH_RULE, STRENGTH_EXAMPLE_STEPS, STRENGTH_EXAMPLE_DETAILS } = require('../services/strengthTraining');
 
@@ -249,35 +250,25 @@ router.post("/api/user/strava-opt-out", authenticateToken, (req, res) => {
   );
 });
 
-// What the app shows on the Connections tab. `linkIsOptional` tells the client
-// whether the rooka.io toggle is theirs to change - free accounts always carry
-// the credit, and the server enforces that on write and on read regardless.
+// What the app shows on the Connections tab. Everything is off until the athlete
+// turns it on. `linkIsOptional` is always true now: app builds from before
+// 21 Dec 2026 lock the rooka.io toggle on for free accounts without it.
 router.get("/api/user/strava-share-settings", authenticateToken, (req, res) => {
   db.get(
     `SELECT subscription_tier FROM users WHERE id = ?`,
     [req.user.id],
     (tierErr, userRow) => {
-      const linkIsOptional = canHideRookaLink(userRow && userRow.subscription_tier);
-
       db.get(
         `SELECT value FROM athlete_metrics WHERE user_id = ? AND metric = 'strava_share_settings'`,
         [req.user.id],
         (err, row) => {
-          let stored = {};
-          if (row && row.value) {
-            try {
-              stored = JSON.parse(row.value) || {};
-            } catch (_) {}
-          }
-
+          const stored = readStoredShareSettings(row && row.value, userRow && userRow.subscription_tier);
           const shareSettings = {};
           for (const sport of STRAVA_SHARE_SPORTS) {
-            const entry = normalizeShareSettings(stored[sport]);
-            if (!linkIsOptional) entry.shareLink = true;
-            shareSettings[sport] = entry;
+            shareSettings[sport] = normalizeShareSettings(stored[sport]);
           }
 
-          res.json({ shareSettings, linkIsOptional });
+          res.json({ shareSettings, linkIsOptional: true });
         },
       );
     },
@@ -294,8 +285,6 @@ router.post("/api/user/strava-share-settings", authenticateToken, (req, res) => 
     `SELECT subscription_tier FROM users WHERE id = ?`,
     [req.user.id],
     (tierErr, userRow) => {
-      const linkIsOptional = canHideRookaLink(userRow && userRow.subscription_tier);
-
       // Store only sports and flags we recognise, as real booleans. The value
       // goes straight back out to Strava captions, so it is not a free-form
       // blob to be written back verbatim.
@@ -308,7 +297,6 @@ router.post("/api/user/strava-share-settings", authenticateToken, (req, res) => 
         for (const flag of STRAVA_SHARE_FLAGS) {
           if (flag in incoming) entry[flag] = !!incoming[flag];
         }
-        if (!linkIsOptional) entry.shareLink = true;
         if (Object.keys(entry).length > 0) clean[sport] = entry;
       }
 
@@ -320,17 +308,12 @@ router.post("/api/user/strava-share-settings", authenticateToken, (req, res) => 
 
       // Merge over what is stored rather than replacing it: app builds from
       // before the "Other" tab only send four sports, and a save from one of
-      // them must not quietly switch "Other" back on.
+      // them must not reset what the athlete chose for "Other".
       db.get(
         `SELECT value FROM athlete_metrics WHERE user_id = ? AND metric = 'strava_share_settings'`,
         [req.user.id],
         (readErr, row) => {
-          let stored = {};
-          if (row && row.value) {
-            try {
-              stored = JSON.parse(row.value) || {};
-            } catch (_) {}
-          }
+          const stored = readStoredShareSettings(row && row.value, userRow && userRow.subscription_tier);
           const merged = {};
           for (const sport of STRAVA_SHARE_SPORTS) {
             const entry = clean[sport] || stored[sport];
@@ -340,13 +323,13 @@ router.post("/api/user/strava-share-settings", authenticateToken, (req, res) => 
           db.run(
             `INSERT INTO athlete_metrics (user_id, metric, value) VALUES (?, 'strava_share_settings', ?) 
                 ON CONFLICT(user_id, metric) DO UPDATE SET value=excluded.value`,
-            [req.user.id, JSON.stringify(merged)],
+            [req.user.id, JSON.stringify({ ...merged, optIn: true })],
             (err) => {
               if (err)
                 return res
                   .status(500)
                   .json({ error: "Failed to update Strava share settings." });
-              res.json({ success: true, shareSettings: merged, linkIsOptional });
+              res.json({ success: true, shareSettings: merged, linkIsOptional: true });
             },
           );
         },
@@ -368,6 +351,7 @@ const parseJsonArray = (v) => {
 
 /** A detailed Strava activity for the athlete's own token, or null. */
 async function fetchStravaDetail(userId, stravaActivityId) {
+  if (!stravaEnabled()) return null;
   const user = await new Promise((resolve) =>
     db.get("SELECT strava_refresh_token FROM users WHERE id = ?", [userId], (err, row) => resolve(err ? null : row)),
   );
@@ -401,10 +385,12 @@ router.get("/api/activity/:id", authenticateToken, (req, res) => {
   const activityId = req.params.id;
 
   db.get(
-    `SELECT a.*, (SELECT COUNT(*) FROM kudos k WHERE k.activity_id = a.id) as kudos_count 
+    `SELECT a.*, (SELECT COUNT(*) FROM kudos k WHERE k.activity_id = a.id) as kudos_count,
+            ${stravaIdSql("a")} AS strava_source_id
      FROM activities a 
      WHERE (a.id = ? OR a.strava_activity_id = ?)
-       AND (a.user_id = ? OR a.user_id IN (SELECT friend_id FROM connections WHERE user_id = ? AND status = 'accepted'))
+       AND (a.user_id = ? OR (a.user_id IN (SELECT friend_id FROM connections WHERE user_id = ? AND status = 'accepted')
+                              AND ${noStravaDataSql("a")}))
      ORDER BY (a.id = ?) DESC LIMIT 1`,
     [activityId, String(activityId), req.user.id, req.user.id, activityId],
     async (dbErr, row) => {
@@ -477,6 +463,8 @@ router.get("/api/activity/:id", authenticateToken, (req, res) => {
         linked_activity_id: row.linked_activity_id || null,
         linked_activity_name: row.linked_activity_name || null,
         garmin_attribution: garminAttribution(row),
+        // Only ever the athlete's own: rows with Strava data are not served to anyone else.
+        strava_url: stravaUrl(row.strava_source_id),
       });
     },
   );
@@ -507,7 +495,8 @@ router.get("/api/dashboard-data", authenticateToken, (req, res) => {
 
 router.get("/api/history", authenticateToken, (req, res) => {
   db.all(
-    `SELECT id, name, sport_type, start_date, rooka_score, distance_km, moving_time_min, average_heartrate, average_watts, max_heartrate, elevation_m, polyline, is_hidden, linked_activity_id, linked_activity_name, garmin_activity_id, garmin_device 
+    `SELECT id, name, sport_type, start_date, rooka_score, distance_km, moving_time_min, average_heartrate, average_watts, max_heartrate, elevation_m, polyline, is_hidden, linked_activity_id, linked_activity_name, garmin_activity_id, garmin_device,
+            ${stravaIdSql("activities")} AS strava_source_id
      FROM activities 
      WHERE user_id = ? AND (is_hidden IS NULL OR is_hidden = 0) 
      ORDER BY start_date DESC LIMIT 50`,
@@ -522,6 +511,8 @@ router.get("/api/history", authenticateToken, (req, res) => {
           }
           r.garmin_attribution = garminAttribution(r);
           delete r.garmin_activity_id;
+          r.strava_url = stravaUrl(r.strava_source_id);
+          delete r.strava_source_id;
         });
       }
       res.json(rows || []);

@@ -7,6 +7,16 @@
 // server/services/liveSessionWorker.js.
 export const LIVE_COACHING_ENABLED = false;
 
+// Strava is out of rooka since 22 Dec 2026: its API Policy doesn't allow Strava data in an app
+// with an AI coach. This hides its cards under Profile -> Connections. Mirrors STRAVA_ENABLED in
+// server/services/stravaRemoval.js, which has to be on as well.
+export const STRAVA_ENABLED = false;
+
+// The Home card that asks Garmin and Apple Health athletes to connect Strava too. Rewrite
+// home.stravaCardBody before turning this back on: it says rooka adds the workout by itself,
+// and that is opt-in now.
+export const STRAVA_HOME_CARD_ENABLED = false;
+
 // Weekly quests are off: they were generated without looking at the plan and
 // could add load the plan didn't ask for. To be replaced by achievements.
 // Mirrors QUESTS_ENABLED in server/services/utils.js.

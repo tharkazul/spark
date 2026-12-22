@@ -860,7 +860,7 @@ Antes de ajustarmos cargas de treino estruturadas, precisamos de medir a tua for
 
 **Próximos passos (o que fazer agora):**
 1. Vê o separador **Hoje** / **Plano** para conheceres o aquecimento, a parte principal e o retorno à calma do teu teste.
-2. Liga o teu monitor de frequência cardíaca ou relógio GPS (Garmin, Strava, Apple Watch) antes de saíres.
+2. Liga o teu monitor de frequência cardíaca ou relógio GPS (Garmin, Suunto, Apple Watch) antes de saíres.
 3. Faz o teste como indicado. Assim que sincronizar, analiso os teus dados e calculo as tuas zonas de treino personalizadas!`,
 
       en: `Welcome to your personalized training program! I've analyzed your profile and goals, and created your initial 7-day training schedule.
@@ -874,7 +874,7 @@ Before we dial in structured training loads, we need to measure your current fit
 
 **Next Steps (What to do right now):**
 1. Check your **Today** / **Schedule** tab to review the exact warm-up, main set, and cool-down intervals for your benchmark test.
-2. Connect your heart rate monitor or GPS watch (Garmin, Strava, Apple Watch) before heading out.
+2. Connect your heart rate monitor or GPS watch (Garmin, Suunto, Apple Watch) before heading out.
 3. Complete the assessment effort as prescribed. Once synced, I will analyze your data and compute your personalized training zones!`
     };
     // Free athletes get the rooka+ chat budget on their first day (utils.getEffectiveTokenLimit).

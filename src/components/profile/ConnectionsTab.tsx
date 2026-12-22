@@ -8,12 +8,11 @@ import { ActivityIndicator, Alert, DeviceEventEmitter, Platform, Switch, Text, T
 import { useActivities } from '../../context/ActivityStore';
 import { usePlan } from '../../context/PlanStore';
 import { useUser } from '../../context/UserStore';
-import { useSubscription } from '../../context/SubscriptionStore';
 import { useLanguage } from '../../context/LanguageContext';
 import { integrationsApi, StravaShareFlags } from '../../services/apiServices';
-import { canHideRookaLink } from '../../utils/permissions';
-import { LIVE_COACHING_ENABLED } from '../../constants/features';
+import { LIVE_COACHING_ENABLED, STRAVA_ENABLED } from '../../constants/features';
 import { Card } from '../ui/Card';
+import { ConnectWithStravaButton } from '../ui/StravaBrand';
 import { LiveCoachingCard } from './LiveCoachingCard';
 import { SportMedallion } from '../ui/SportMedallion';
 
@@ -37,19 +36,20 @@ interface ConnectionsTabProps {
 // 'Other' catching walks, yoga, rowing and anything else outside the first four.
 export type SportType = 'Run' | 'Bike' | 'Swim' | 'Strength' | 'Other';
 
-const ALL_ON: StravaShareFlags = {
-  shareName: true,
-  shareScore: true,
-  shareStructure: true,
-  shareLink: true,
+// Nothing is written to Strava until the athlete switches it on.
+const ALL_OFF: StravaShareFlags = {
+  shareName: false,
+  shareScore: false,
+  shareStructure: false,
+  shareLink: false,
 };
 
 const DEFAULT_TOGGLES: Record<SportType, StravaShareFlags> = {
-  Run: { ...ALL_ON },
-  Bike: { ...ALL_ON },
-  Swim: { ...ALL_ON },
-  Strength: { ...ALL_ON },
-  Other: { ...ALL_ON },
+  Run: { ...ALL_OFF },
+  Bike: { ...ALL_OFF },
+  Swim: { ...ALL_OFF },
+  Strength: { ...ALL_OFF },
+  Other: { ...ALL_OFF },
 };
 
 const SPORT_OPTIONS: { id: SportType; label: string }[] = [
@@ -84,7 +84,6 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
 }) => {
   const theme = useTheme();
   const { user } = useUser();
-  const { presentPaywall } = useSubscription();
   const { plan } = usePlan();
   const { t, language } = useLanguage();
   const { syncStrava, syncSuunto, refreshActivities } = useActivities();
@@ -139,8 +138,6 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
   const [selectedSport, setSelectedSport] = useState<SportType>('Run');
   const [sportToggles, setSportToggles] = useState<Record<SportType, StravaShareFlags>>(DEFAULT_TOGGLES);
   const [togglesLoading, setTogglesLoading] = useState(true);
-  // The server is the authority here; this is the optimistic local view of it.
-  const [linkIsOptional, setLinkIsOptional] = useState(canHideRookaLink(user?.subscription_tier));
 
   const [lastAppleSync, setLastAppleSync] = useState<string | null>(null);
 
@@ -335,6 +332,7 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
   // These used to live in AsyncStorage only, under different names, so nothing
   // the athlete set here ever reached the captions the server writes.
   useEffect(() => {
+    if (!STRAVA_ENABLED) return;
     let cancelled = false;
     integrationsApi
       .getStravaShareSettings()
@@ -344,11 +342,10 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
           const next = { ...prev };
           for (const sport of SPORT_OPTIONS) {
             const fromServer = res.shareSettings?.[sport.id];
-            if (fromServer) next[sport.id] = { ...ALL_ON, ...fromServer };
+            if (fromServer) next[sport.id] = { ...ALL_OFF, ...fromServer };
           }
           return next;
         });
-        setLinkIsOptional(!!res.linkIsOptional);
       })
       .catch((err) => {
         console.log('Strava share settings load failed:', err?.message || err);
@@ -362,8 +359,6 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
   }, []);
 
   const handleToggleChange = (toggleKey: keyof StravaShareFlags, value: boolean) => {
-    if (toggleKey === 'shareLink' && !linkIsOptional) return;
-
     const previous = sportToggles;
     const updated = {
       ...previous,
@@ -410,6 +405,7 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
   };
 
   const currentToggles = sportToggles[selectedSport] || DEFAULT_TOGGLES[selectedSport];
+  const stravaSharingOn = Object.values(sportToggles).some((flags) => Object.values(flags).some(Boolean));
 
   return (
     <View className="gap-y-4">
@@ -777,6 +773,7 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
       </Card>
 
       {/* 3. STRAVA INTEGRATION */}
+      {STRAVA_ENABLED ? (
       <Card className="p-4">
         <View className="flex-row justify-between items-center">
           <View className="flex-row items-center gap-3 flex-1 mr-2">
@@ -786,7 +783,9 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
             <View className="flex-1">
               <Text className="text-sm font-bold text-theme-text">{t('connections.stravaIntegration')}</Text>
               <Text className="text-xs text-theme-muted mt-0.5">
-                {isStravaConnected ? `${t('connections.connected', 'Connected')} · ${t('healthConnect.sharingActive')}` : t('connections.disconnected', 'Not connected')}
+                {isStravaConnected
+                  ? [t('connections.connected', 'Connected'), stravaSharingOn ? t('healthConnect.sharingActive') : null].filter(Boolean).join(' · ')
+                  : t('connections.disconnected', 'Not connected')}
               </Text>
             </View>
           </View>
@@ -805,36 +804,30 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
                 )}
               </TouchableOpacity>
             )}
-            <TouchableOpacity
-              onPress={() => {
-                Haptics.selectionAsync();
-                if (isStravaConnected) {
+            {isStravaConnected && (
+              <TouchableOpacity
+                onPress={() => {
+                  Haptics.selectionAsync();
                   setShowStravaManage((prev) => !prev);
-                } else {
-                  onConnectStrava();
-                }
-              }}
-              disabled={stravaLoading}
-              className={`px-3 py-1.5 rounded-lg border ${
-                isStravaConnected
-                  ? 'bg-theme-bg border-theme-border'
-                  : 'bg-theme-accent/10 border-theme-accent/30'
-              }`}
-            >
-              {stravaLoading ? (
-                <ActivityIndicator size="small" color={isStravaConnected ? theme.textSecondary : theme.tint} />
-              ) : (
-                <Text
-                  className={`text-xs font-bold ${
-                    isStravaConnected ? 'text-theme-text' : 'text-theme-accent'
-                  }`}
-                >
-                  {isStravaConnected ? (showStravaManage ? t('common.done', 'Done') : t('common.manage', 'Manage')) : t('common.connect', 'Connect')}
-                </Text>
-              )}
-            </TouchableOpacity>
+                }}
+                disabled={stravaLoading}
+                className="px-3 py-1.5 rounded-lg border bg-theme-bg border-theme-border"
+              >
+                {stravaLoading ? (
+                  <ActivityIndicator size="small" color={theme.textSecondary} />
+                ) : (
+                  <Text className="text-xs font-bold text-theme-text">
+                    {showStravaManage ? t('common.done', 'Done') : t('common.manage', 'Manage')}
+                  </Text>
+                )}
+              </TouchableOpacity>
+            )}
           </View>
         </View>
+
+        {!isStravaConnected && (
+          <ConnectWithStravaButton onPress={onConnectStrava} loading={stravaLoading} className="mt-3" />
+        )}
 
         {/* Expandable Strava Settings */}
         {showStravaManage && isStravaConnected && (
@@ -852,13 +845,16 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
           </View>
         )}
       </Card>
+      ) : null}
 
       {/* STRAVA AUTOMATIONS PER SPORT TYPE */}
+      {STRAVA_ENABLED ? (
       <Card className="p-4">
         <View className="flex-row items-center gap-2 pb-3 mb-3 border-b border-theme-border">
           <View className="w-2.5 h-2.5 rounded-full bg-theme-muted/50" />
           <Text className="text-theme-text font-bold text-sm">{t('connections.stravaAutomations')}</Text>
         </View>
+        <Text className="text-xs text-theme-muted mb-3 leading-relaxed">{t('connections.stravaSharingHint')}</Text>
 
         {/* SPORT SELECTOR TABS */}
         <View className="flex-row bg-theme-bg p-1 rounded-xl mb-4 border border-theme-border">
@@ -899,7 +895,6 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
         ) : (
           <View className="gap-y-3">
             {TOGGLE_ROWS.map((row, index) => {
-              const isLocked = row.key === 'shareLink' && !linkIsOptional;
               const isLast = index === TOGGLE_ROWS.length - 1;
               return (
                 <View
@@ -909,36 +904,20 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
                 >
                   <View className="flex-1 pr-3">
                     <Text className="text-theme-text font-bold text-xs">{getToggleRowTitle(row.key)}</Text>
-                    {isLocked && (
-                      <Text className="text-theme-muted text-xs font-rajdhani">
-                        {t('connections.upgradeToRemoveCredit')}
-                      </Text>
-                    )}
                   </View>
-                  {isLocked ? (
-                    // A greyed-out switch stuck on read as broken: free athletes
-                    // turned everything off and still saw the credit on Strava.
-                    <TouchableOpacity
-                      onPress={() => presentPaywall('connections').catch(() => {})}
-                      activeOpacity={0.8}
-                      className="px-2.5 py-1 rounded-full bg-theme-accent/10"
-                    >
-                      <Text className="text-theme-accent text-xs font-bold">{t('connections.rookaPlusOnly')}</Text>
-                    </TouchableOpacity>
-                  ) : (
-                    <Switch
-                      value={currentToggles[row.key]}
-                      onValueChange={(val) => handleToggleChange(row.key, val)}
-                      trackColor={{ false: theme.border, true: theme.accentStrong }}
-                      ios_backgroundColor={theme.border}
-                    />
-                  )}
+                  <Switch
+                    value={currentToggles[row.key]}
+                    onValueChange={(val) => handleToggleChange(row.key, val)}
+                    trackColor={{ false: theme.border, true: theme.accentStrong }}
+                    ios_backgroundColor={theme.border}
+                  />
                 </View>
               );
             })}
           </View>
         )}
       </Card>
+      ) : null}
     </View>
   );
 };

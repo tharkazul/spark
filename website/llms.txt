@@ -9,13 +9,13 @@
 - Adapt: one tap rebuilds the coming days after a bad night, travel or illness.
 - Fitness, fatigue and form charts, plus a muscle workload map and cycle tracking.
 - Sports: running, cycling, swimming and strength training, and any mix of them.
-- Devices: Apple Watch and Apple Health, Garmin, Suunto, Strava and TrainerDay. Structured workouts can be sent to Apple Watch, Garmin and Suunto.
+- Devices: Apple Watch and Apple Health, Garmin, Suunto and TrainerDay. Structured workouts can be sent to Apple Watch, Garmin and Suunto.
 - Languages: English, Dutch, German, Spanish, French and Portuguese.
 
 ## Pricing
 
 - Free: coach chat with a daily limit, season plan, Adapt, charts and all device syncs.
-- rooka+: €6.99 a month or €69.99 a year. Adds ten times the daily coach chat, daily fueling plans, custom workout editing, the leaderboard and Strava credit controls. Billed through the App Store or Google Play.
+- rooka+: €6.99 a month or €69.99 a year. Adds ten times the daily coach chat, daily fueling plans, custom workout editing and the leaderboard. Billed through the App Store or Google Play.
 
 ## Links
 

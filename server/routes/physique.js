@@ -48,7 +48,6 @@ const {
   formatStepsForStrava,
   tagStravaActivity,
   getStravaActivity,
-  syncAllStravaUsersOnStartup,
   triggerBackgroundSummary,
   updateUserRookaAndCheckLevel,
   triggerLevelUpCoachPrompt,

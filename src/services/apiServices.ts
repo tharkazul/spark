@@ -222,7 +222,6 @@ export interface StravaShareFlags {
 export interface StravaShareSettingsResponse {
   shareSettings: Record<string, StravaShareFlags>;
   // False on free accounts, where the rooka.io credit is always posted.
-  linkIsOptional: boolean;
 }
 
 export const integrationsApi = {

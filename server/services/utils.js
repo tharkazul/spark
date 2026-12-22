@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { readStravaJson } = require('./stravaJson');
+const { noStravaDataSql } = require('./stravaData');
 const fuzzysort = require('fuzzysort');
 const { sendSSEEvent } = require('./sse');
 const zoneModel = require('./zones');
@@ -134,6 +135,7 @@ function getUserLeaderboardString(userId) {
                     COALESCE((SELECT SUM(amount) FROM bonus_points WHERE user_id = u.id AND created_at >= datetime('now', '-7 days')), 0)) as total_rooka_score
             FROM users u
             LEFT JOIN activities a ON a.user_id = u.id AND a.start_date >= datetime('now', '-7 days') AND (u.rooka_start_date IS NULL OR substr(a.start_date, 1, 10) >= substr(u.rooka_start_date, 1, 10))
+                 AND ${noStravaDataSql("a")}
             WHERE (u.id = ? OR u.id IN (SELECT friend_id FROM connections WHERE user_id = ? AND status = 'accepted'))
             GROUP BY u.id
             ORDER BY total_rooka_score DESC
@@ -212,9 +214,10 @@ async function generateAthleteWeeklyDescription(userId) {
         const bioLang = i18n.normalizeLang(user.language);
 
         db.all(
+          // Other athletes read this bio, so it says nothing that comes from Strava.
           `SELECT id, name, sport_type, distance_km, moving_time_min, start_date, rooka_score, average_watts, garmin_activity_id
            FROM activities
-           WHERE user_id = ? AND start_date >= datetime('now', '-30 days')
+           WHERE user_id = ? AND start_date >= datetime('now', '-30 days') AND ${noStravaDataSql("activities")}
            ORDER BY start_date DESC`,
           [user.id],
           async (errActs, acts) => {
@@ -349,6 +352,8 @@ function generatePublicProfile(targetUserId, viewerUserId = null) {
       async (err, user) => {
         if (err || !user) return resolve(null);
         const targetId = user.id;
+        // Anyone else sees the workouts, trends and badges without the Strava ones.
+        const isSelf = viewerUserId != null && String(viewerUserId) === String(user.id);
 
         let publicBio = user.public_description || i18n.t(user.language, 'bio.default');
 
@@ -368,7 +373,7 @@ function generatePublicProfile(targetUserId, viewerUserId = null) {
                       COALESCE(rooka_score, 0) as rooka_score, tss, elevation_m,
                       garmin_activity_id, garmin_device
                FROM activities
-               WHERE user_id = ?
+               WHERE user_id = ? ${isSelf ? "" : `AND ${noStravaDataSql("activities")}`}
                ORDER BY start_date DESC`,
               [targetId],
               async (errActs, allActivities) => {
@@ -473,15 +478,11 @@ function generatePublicProfile(targetUserId, viewerUserId = null) {
                               ),
                           );
                     const levelInfo = getRookaLevelInfo(computedTotalRooka);
-                    const isSelf =
-                      viewerUserId != null &&
-                      String(viewerUserId) === String(user.id);
-
                     let achievements = [];
                     if (isSelf || user.connection_status === "accepted") {
                       try {
                         const { getAchievements } = require("./achievements");
-                        achievements = await getAchievements(targetId);
+                        achievements = await getAchievements(targetId, { withStrava: isSelf });
                       } catch (e) {}
                     }
 
@@ -1039,20 +1040,13 @@ function stravaShareBucket(sportType) {
 
 // `shareStructure` has no toggle in the app, so it follows "Include rooka
 // score": the planned steps and the score are the same block of rooka content
-// in the description. It used to default to on independently, which meant an
-// athlete who switched every visible toggle off still had the planned workout
-// written into their Strava description whenever there was a plan.
+// in the description.
 const STRAVA_SHARE_FLAGS = ["shareName", "shareScore", "shareStructure", "shareLink"];
 
-const ALL_SHARING_ON = { shareName: true, shareScore: true, shareStructure: true, shareLink: true };
 const ALL_SHARING_OFF = { shareName: false, shareScore: false, shareStructure: false, shareLink: false };
 
-/**
- * The rooka.io credit is only optional from rooka+ upwards; free accounts
- * always carry it. Enforced server-side rather than in the UI so neither a
- * stale stored setting nor a hand-rolled request can drop it.
- */
-function canHideRookaLink(subscriptionTier) {
+/** Paid tiers could already switch the rooka.io credit off before it became opt-in. */
+function couldHideRookaLink(subscriptionTier) {
   return ["subscription", "rooka_plus", "premium", "admin"].includes(
     String(subscriptionTier || "free"),
   );
@@ -1079,12 +1073,12 @@ function canEditWorkouts(subscriptionTier, role) {
 }
 
 /**
- * A stored entry only records what the athlete turned *off*. Anything absent -
- * a flag with no toggle in the app, or one added after they last saved - stays
- * on, so adding a flag never silently switches it off for existing athletes.
+ * Writing to Strava is opt-in: rooka only touches an activity's title or description for what
+ * the athlete switched on, for every tier (it used to be on by default, and free accounts
+ * could not switch the rooka.io credit off).
  */
 function normalizeShareSettings(raw) {
-  const out = { ...ALL_SHARING_ON };
+  const out = { ...ALL_SHARING_OFF };
   if (raw && typeof raw === "object") {
     for (const flag of STRAVA_SHARE_FLAGS) {
       if (flag in raw) out[flag] = !!raw[flag];
@@ -1094,52 +1088,41 @@ function normalizeShareSettings(raw) {
   return out;
 }
 
+/**
+ * The athlete's saved choices per sport. Settings saved before the opt-in (no `optIn` marker)
+ * keep what the athlete saw switched on and saved, except the credit on a free account: that
+ * toggle was locked on, so it was never a choice.
+ */
+function readStoredShareSettings(value, subscriptionTier) {
+  let stored = {};
+  try {
+    stored = JSON.parse(value || "{}") || {};
+  } catch (e) {}
+  const { optIn, ...sports } = stored;
+  if (!optIn && !couldHideRookaLink(subscriptionTier)) {
+    for (const sport of Object.keys(sports)) {
+      if (sports[sport] && typeof sports[sport] === "object") sports[sport] = { ...sports[sport], shareLink: false };
+    }
+  }
+  return sports;
+}
+
 function getStravaShareSettings(userId, sportType) {
   const bucket = stravaShareBucket(sportType);
 
   return new Promise((resolve) => {
     db.get(
-      `SELECT subscription_tier FROM users WHERE id = ?`,
+      `SELECT u.subscription_tier, m.value
+         FROM users u
+         LEFT JOIN athlete_metrics m ON m.user_id = u.id AND m.metric = 'strava_share_settings'
+        WHERE u.id = ?`,
       [userId],
-      (userErr, userRow) => {
-        const linkIsOptional = canHideRookaLink(userRow && userRow.subscription_tier);
-        const finish = (settings) =>
-          resolve(linkIsOptional ? settings : { ...settings, shareLink: true });
-
-        db.all(
-          "SELECT metric, value FROM athlete_metrics WHERE user_id = ? AND metric IN ('strava_share_settings', 'strava_opt_out_activities')",
-          [userId],
-          (err, rows) => {
-            if (err || !rows || rows.length === 0) return finish({ ...ALL_SHARING_ON });
-
-            const shareRow = rows.find((r) => r.metric === 'strava_share_settings');
-            const optOutRow = rows.find((r) => r.metric === 'strava_opt_out_activities');
-
-            if (shareRow && shareRow.value) {
-              try {
-                const settings = JSON.parse(shareRow.value);
-                // `settings[sportType]` is the pre-bucket key the old PWA wrote.
-                const forSport = settings[bucket] || settings[sportType];
-                if (forSport) return finish(normalizeShareSettings(forSport));
-              } catch (e) {}
-            }
-
-            if (optOutRow && optOutRow.value) {
-              try {
-                const optOutList = JSON.parse(optOutRow.value);
-                if (Array.isArray(optOutList) && optOutList.includes(sportType)) {
-                  // An explicit opt-out means nothing is posted for this sport
-                  // at all. Forcing a link onto an activity the athlete asked
-                  // rooka to stay off would be worse than dropping the credit.
-                  return resolve({ ...ALL_SHARING_OFF });
-                }
-              } catch (e) {}
-            }
-
-            finish({ ...ALL_SHARING_ON });
-          }
-        );
-      }
+      (err, row) => {
+        if (err || !row) return resolve({ ...ALL_SHARING_OFF });
+        const stored = readStoredShareSettings(row.value, row.subscription_tier);
+        // `stored[sportType]` is the pre-bucket key the old PWA wrote.
+        resolve(normalizeShareSettings(stored[bucket] || stored[sportType]));
+      },
     );
   });
 }
@@ -1729,131 +1712,6 @@ async function getStravaActivity(stravaAthleteId, activityId, explicitUserId) {
       e,
     );
   }
-}
-
-async function syncAllStravaUsersOnStartup() {
-  const SYNC_COOLDOWN_MS = 60 * 60 * 1000; // 1 hour cooldown
-
-  db.get(
-    `SELECT value FROM system_state WHERE key = 'last_strava_sync_time'`,
-    [],
-    (err, row) => {
-      if (!err && row && row.value) {
-        const lastSync = parseInt(row.value, 10);
-        if (Date.now() - lastSync < SYNC_COOLDOWN_MS) {
-          console.log(
-            "⏳ Skipping initial Strava sync to respect rate limits (ran less than 1 hour ago).",
-          );
-          return;
-        }
-      }
-
-      db.run(
-        `INSERT OR REPLACE INTO system_state (key, value, last_updated) VALUES ('last_strava_sync_time', ?, datetime('now'))`,
-        [Date.now().toString()],
-      );
-
-      console.log("🔄 Running initial Strava sync for all connected users...");
-      db.all(
-        "SELECT id, rooka_start_date FROM users WHERE strava_refresh_token IS NOT NULL AND deleted_at IS NULL",
-        [],
-        async (err, users) => {
-          if (err || !users) return;
-
-          for (const user of users) {
-            try {
-              const result = await getStravaTokenForUser(user.id);
-              const token = result.accessToken;
-
-              const actRes = await fetch(
-                "https://www.strava.com/api/v3/athlete/activities?per_page=50",
-                {
-                  signal: AbortSignal.timeout(15000),
-                  headers: { Authorization: `Bearer ${token}` },
-                },
-              );
-
-              if (!actRes.ok) {
-                console.error(
-                  `❌ Strava Sync API Error ${actRes.status} for user ${user.id}`,
-                );
-                continue;
-              }
-
-              const activities = await readStravaJson(actRes);
-
-              if (Array.isArray(activities)) {
-                const userStartDateDay = user.rooka_start_date ? user.rooka_start_date.substring(0, 10) : null;
-                for (const act of activities) {
-                  const tss =
-                    act.suffer_score ||
-                    Math.round((act.moving_time / 3600) * 50);
-                  const actStartDateDay = act.start_date ? act.start_date.substring(0, 10) : null;
-                  let rookaScore = 0;
-                  if (!userStartDateDay || (actStartDateDay && actStartDateDay >= userStartDateDay)) {
-                    rookaScore = await calculateRookaScoreZoned({
-                      userId: user.id,
-                      movingTimeMin: act.moving_time / 60,
-                      avgHr: act.average_heartrate,
-                      avgWatts: act.weighted_average_watts || act.average_watts,
-                      sport: mapStravaSportToRooka(act.sport_type),
-                    });
-                  }
-                  if (
-                    await require("./activityMerge").absorbIfDuplicate(user.id, {
-                      source: "strava",
-                      sourceId: act.id,
-                      name: act.name,
-                      sport_type: act.sport_type,
-                      start_date: act.start_date,
-                      moving_time_min: act.moving_time / 60,
-                      distance_km: act.distance / 1000,
-                      elevation_m: act.total_elevation_gain,
-                      average_heartrate: act.average_heartrate || null,
-                      average_watts: act.weighted_average_watts || act.average_watts || null,
-                      max_heartrate: act.max_heartrate || null,
-                      polyline: extractStravaPolyline(act),
-                      rooka_score: rookaScore,
-                      tss,
-                    })
-                  ) continue;
-                  db.run(
-                    `INSERT INTO activities (user_id, strava_activity_id, name, sport_type, distance_km, elevation_m, moving_time_min, average_heartrate, average_watts, max_heartrate, start_date, tss, rooka_score, polyline) 
-                             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                             ON CONFLICT(user_id, strava_activity_id) DO UPDATE SET name=excluded.name, tss=excluded.tss, rooka_score=excluded.rooka_score, moving_time_min=excluded.moving_time_min, average_heartrate=excluded.average_heartrate, average_watts=excluded.average_watts, max_heartrate=excluded.max_heartrate, polyline=COALESCE(excluded.polyline, polyline)`,
-                    [
-                      user.id,
-                      String(act.id),
-                      act.name,
-                      act.sport_type,
-                      act.distance / 1000,
-                      act.total_elevation_gain,
-                      act.moving_time / 60,
-                      act.average_heartrate || 0,
-                      act.weighted_average_watts || act.average_watts || null,
-                      act.max_heartrate || null,
-                      act.start_date,
-                      tss,
-                      rookaScore,
-                      extractStravaPolyline(act),
-                    ],
-                  );
-                }
-                updateUserRookaAndCheckLevel(user.id, { isRealtime: false });
-                console.log(`✅ Startup sync complete for user ${user.id}`);
-              } else {
-                console.error(
-                  `❌ Startup sync failed for user ${user.id}: Response is not an array`,
-                );
-              }
-            } catch (err) {
-              console.error(`❌ Startup sync failed for user ${user.id}:`, err);
-            }
-          }
-        },
-      );
-    },
-  );
 }
 
 // Lives in longTermMemory.js (serialized writes, dated summaries); kept here because every
@@ -3528,7 +3386,7 @@ module.exports = {
   resetDailyTokensForAllUsers,
   getStravaShareSettings,
   normalizeShareSettings,
-  canHideRookaLink,
+  readStoredShareSettings,
   canAccessQuests,
   QUESTS_ENABLED,
   canEditWorkouts,
@@ -3559,7 +3417,6 @@ module.exports = {
   tagStravaActivity,
   getStravaActivity,
   getStravaUserIdsForAthlete,
-  syncAllStravaUsersOnStartup,
   triggerBackgroundSummary,
   updateUserRookaAndCheckLevel,
   checkAndAwardRookaTitles,

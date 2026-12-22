@@ -29,6 +29,8 @@ export interface LeaderboardSubTabProps {
   loading?: boolean;
   rookaLeaderboard?: LeaderboardEntry[];
   questLeaderboard?: LeaderboardEntry[];
+  /** The athlete has Strava workouts this week, which don't count here (Strava's rules). */
+  stravaExcluded?: boolean;
   hasAccess?: boolean;
   onOpenAthleteProfile?: (userId: number | string) => void;
   onOpenAddFriends?: () => void;
@@ -41,6 +43,7 @@ export const LeaderboardSubTab: React.FC<LeaderboardSubTabProps> = ({
   loading: controlledLoading,
   rookaLeaderboard: controlledRooka,
   questLeaderboard: controlledQuests,
+  stravaExcluded: controlledStravaExcluded,
   hasAccess: controlledHasAccess,
   onOpenAthleteProfile,
   onOpenAddFriends,
@@ -57,6 +60,7 @@ export const LeaderboardSubTab: React.FC<LeaderboardSubTabProps> = ({
   const [internalLoading, setInternalLoading] = useState<boolean>(true);
   const [internalRookaLeaderboard, setInternalRookaLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [internalQuestLeaderboard, setInternalQuestLeaderboard] = useState<LeaderboardEntry[]>([]);
+  const [internalStravaExcluded, setInternalStravaExcluded] = useState(false);
 
   const isControlled = type !== undefined;
   const currentType = type ?? internalActiveTab;
@@ -66,6 +70,7 @@ export const LeaderboardSubTab: React.FC<LeaderboardSubTabProps> = ({
   const loading = controlledLoading !== undefined ? controlledLoading : internalLoading;
   const rookaLeaderboard = controlledRooka ?? internalRookaLeaderboard;
   const questLeaderboard = controlledQuests ?? internalQuestLeaderboard;
+  const stravaExcluded = controlledStravaExcluded ?? internalStravaExcluded;
 
   useEffect(() => {
     if (isControlled) return;
@@ -85,6 +90,7 @@ export const LeaderboardSubTab: React.FC<LeaderboardSubTabProps> = ({
         if (res?.questLeaderboard && Array.isArray(res.questLeaderboard)) {
           setInternalQuestLeaderboard(res.questLeaderboard.map((item, idx) => ({ ...item, rank: idx + 1 })));
         }
+        setInternalStravaExcluded(!!res?.strava_excluded);
       })
       .catch((err) => console.log('Leaderboard fetch error:', err))
       .finally(() => {
@@ -165,6 +171,9 @@ export const LeaderboardSubTab: React.FC<LeaderboardSubTabProps> = ({
           end: formatShortDate(endDate),
         })}
       </Text>
+      {stravaExcluded && !loading && currentType === 'rooka' ? (
+        <Text className="text-xs text-theme-muted text-center leading-relaxed px-4">{t('social.stravaNotCounted')}</Text>
+      ) : null}
 
       {/* SECOND-LEVEL FILTER CHIPS: Rooka score | 7-Day Quests */}
       {showSwitcher && QUESTS_ENABLED && (

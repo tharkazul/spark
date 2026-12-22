@@ -56,7 +56,7 @@ export default function ProgressScreen() {
   const insets = useSafeAreaInsets();
 
   const { user, refreshUser } = useUser();
-  const { refreshActivities, syncGarmin, syncStrava } = useActivities();
+  const { refreshActivities, syncGarmin } = useActivities();
   const { refresh: refreshSeason } = useSeason();
   const { refreshPhysique } = usePhysique();
   const { refreshNiggles } = useHealth();
@@ -84,9 +84,8 @@ export default function ProgressScreen() {
       if (garminTakesWorkouts(user)) {
         tasks.push(syncGarmin().catch(() => {}));
       }
-      if (user?.strava_connected) {
-        tasks.push(syncStrava().catch(() => {}));
-      }
+      // Strava is not asked here: its webhook brings new activities to the server, and
+      // refreshActivities reads them there (Strava doesn't allow polling).
 
       DeviceEventEmitter.emit('refreshProgress');
 
@@ -106,7 +105,6 @@ export default function ProgressScreen() {
     refreshUser,
     refreshGamification,
     syncGarmin,
-    syncStrava,
     user,
   ]);
 

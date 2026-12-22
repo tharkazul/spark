@@ -1,3 +1,4 @@
+const { stravaEnabled } = require('../services/stravaRemoval');
 const seasonPlan = require('../services/seasonPlan');
 const athleteFacts = require('../services/athleteFacts');
 const express = require("express");
@@ -245,7 +246,7 @@ router.get("/api/user/settings", authenticateToken, (req, res) => {
             id: row.id,
             username: row.username,
             email: row.email,
-            hasStrava: !!row.strava_refresh_token,
+            hasStrava: stravaEnabled() && !!row.strava_refresh_token,
             hasGarmin: garminStatus.connected,
             // 'official' (Garmin's API) or null; older app builds also knew 'legacy'
             garminConnection: garminStatus.connected ? 'official' : null,

@@ -76,7 +76,6 @@ const {
   formatLapsForPrompt,
   tagStravaActivity,
   getStravaActivity,
-  syncAllStravaUsersOnStartup,
   triggerBackgroundSummary,
   updateUserRookaAndCheckLevel,
   triggerLevelUpCoachPrompt,

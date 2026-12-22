@@ -52,6 +52,8 @@ export interface Activity {
   linked_activity_name?: string | null;
   /** "Garmin <device model>" when Garmin data is in this workout (Garmin's brand rules); shown under the title. */
   garmin_attribution?: string | null;
+  /** This workout on Strava, when Strava data is in it. Only sent to the athlete it belongs to. */
+  strava_url?: string | null;
 }
 
 export interface PMCDataPoint {

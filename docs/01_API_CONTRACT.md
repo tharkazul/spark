@@ -239,7 +239,7 @@ POST /api/user/strava-opt-out        req { optOutActivities: string[] }
 POST /api/user/strava-share-settings req { shareSettings: { [sportType]: { shareName, shareScore, shareStructure, shareLink } } }
 res  { success: true }
 ```
-Read back via `GET /api/user/metrics` and JSON-parsing the two magic keys.
+Read back via `GET /api/user/strava-share-settings`. Every flag is off until the athlete switches it on (since 21 Dec 2026); the opt-out list is no longer read.
 
 ### Activity comments
 ```
@@ -257,11 +257,13 @@ It also parses `@mentions` (`/@([a-zA-Z0-9_.-]+)/g`) and sends the same HTML blo
 
 ## 4. Integrations — `routes/integrations.js`
 
+> **Strava is off since 22 Dec 2026** (`stravaEnabled()` in `services/stravaRemoval.js`: off unless `STRAVA_ENABLED=1`; the app has its own `STRAVA_ENABLED` in `src/constants/features.ts`). Strava's API Policy doesn't allow Strava data in an app with an AI coach. While off, the two settings routes and `sync-strava` answer `410 { error }`, the webhook ignores activities, `hasStrava` is always `false` and no activity detail is fetched. `scripts/stop-strava.js` ended the connections and removed the data. Don't switch it back on as it was: the import itself is what breaks the policy.
+
 ### Strava webhooks (server-to-server, no client work)
 ```
 GET  /webhook/strava   -> hub.challenge echo, verify token = process.env.STRAVA_VERIFY_TOKEN || "STRAVA"
 POST /webhook/strava   -> aspect_type=create + object_type=activity  => getStravaActivity(owner_id, object_id)
-                          object_type=athlete + updates.authorized=false => wipe strava tokens
+                          object_type=athlete + updates.authorized=false => checks it with Strava, then wipes tokens and Strava data
 ```
 
 ### `POST /api/user/settings/strava-exchange` — OAuth code exchange
@@ -282,12 +284,12 @@ Manual token paste path. Probably drop in native.
 ```
 res 200 { message: "Successfully synced N activities!" } | 400 missing token | 500
 ```
-Pulls `athlete/activities?per_page=200`, upserts into `activities` (ON CONFLICT id → updates tss, rooka_score, moving_time_min, average_heartrate), calls `tagStravaActivity()` per activity (this is what writes the Rooka description back to Strava, gated by the share settings above), then `updateUserRookaAndCheckLevel()`.
+Runs once on connecting and from the Sync button only: new activities arrive by webhook, and a second call within 15 minutes answers without asking Strava (`syncStravaForUser()`). Pulls `athlete/activities?per_page=200` (after the first time only the last weeks, with `after=`), upserts into `activities` (ON CONFLICT id → updates tss, rooka_score, moving_time_min, average_heartrate), calls `tagStravaActivity()` per activity of the last two days (this is what writes the Rooka description back to Strava, gated by the share settings above), then `updateUserRookaAndCheckLevel()`.
 `tss = act.suffer_score || round(moving_time/3600*50)`.
 **Rooka is zeroed for activities dated before `users.rooka_start_date`.**
 
 ### `POST /api/user/disconnect/strava`
-Calls Strava `/oauth/deauthorize` with the stored access token, nulls `strava_refresh_token`, deletes `strava_tokens`. → `{ message }`
+Calls Strava `/oauth/deauthorize`, forgets the tokens and removes the athlete's Strava data (`removeStravaData()`): workouts only Strava had are deleted; workouts that Garmin, Suunto, Apple Health or the athlete also brought in stay without their Strava parts. → `{ message }`
 
 ### `POST /api/user/settings/garmin`
 ```

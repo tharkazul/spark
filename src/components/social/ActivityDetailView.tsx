@@ -66,6 +66,7 @@ import { Card } from '../ui/Card';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import { SportMedallion } from '../ui/SportMedallion';
 import { GarminAttribution } from '../ui/GarminAttribution';
+import { PoweredByStrava, ViewOnStrava } from '../ui/StravaBrand';
 import { UserAvatar } from '../ui/UserAvatar';
 import { BottomSheetModal } from '../ui/BottomSheetModal';
 
@@ -1013,6 +1014,14 @@ export const ActivityDetailView: React.FC<ActivityDetailViewProps> = ({
               {formatRelativeDayAndTime(activity?.start_date || new Date(), language)}
             </Text>
           </View>
+
+          {/* Strava's data: only ever the athlete's own (the server sends no one else's) */}
+          {activity?.strava_url ? (
+            <View className="flex-row items-center justify-between mb-2">
+              <PoweredByStrava />
+              <ViewOnStrava url={activity.strava_url} />
+            </View>
+          ) : null}
 
           {/* Linked Telemetry Banner (if linked) */}
           {activity?.linked_activity_id ? (

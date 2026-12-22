@@ -4,8 +4,9 @@
  *
  * Sends a localized coach chat message (plus optional push notification) to all real
  * non-Strava-connected athletes letting them know we are waiting on Strava's expanded
- * athlete-quota approval, pointing them to Garmin / Apple Health (or Health Connect on
- * Android) / Suunto in the meantime, and promising an update once Strava unlocks it.
+ * athlete-quota approval, pointing them to Garmin / Apple Health (iPhone only) / Suunto in
+ * the meantime, and promising an update once Strava unlocks it. Until 22 Dec 2026 it offered
+ * Health Connect on Android, which rooka doesn't have; scripts/stop-strava.js corrects that.
  *
  * Also supports `--resolved` for the follow-up announcement once Strava approves the quota.
  * No AI tokens are used. Safe & idempotent: running `--send` twice skips anyone already notified.
@@ -51,7 +52,7 @@ function buildConnectedNames(u, lang) {
 function alternativesForPlatform(u, lang) {
   const isAndroidOnly = Boolean(u.android_device && !u.ios_device);
   const items = isAndroidOnly
-    ? ["Garmin", "Health Connect", "Suunto"]
+    ? ["Garmin", "Suunto"]
     : ["Garmin", "Apple Health", "Suunto"];
   const orWord = { en: "or", nl: "of", de: "oder", es: "o", fr: "ou", pt: "ou" }[lang] || "or";
   return formatList(items, orWord);
@@ -336,6 +337,9 @@ if (require.main === module) {
 module.exports = {
   runStravaAnnouncement,
   buildMessageForUser,
+  firstNameOf,
+  buildConnectedNames,
+  alternativesForPlatform,
   NOTICE_MARKER,
   RESOLVED_MARKER,
 };

@@ -611,6 +611,7 @@ const RAW_API = {
   "Garmin connection secured successfully!": ["Garmin is gekoppeld!", "Garmin erfolgreich verbunden!", "¡Garmin conectado!", "Garmin connecté !"],
   "Failed to save Garmin OAuth tokens.": ["Garmin koppelen is mislukt.", "Garmin konnte nicht verbunden werden.", "No se pudo conectar Garmin.", "Impossible de connecter Garmin."],
   "Garmin OAuth tokens imported successfully!": ["Garmin is gekoppeld!", "Garmin erfolgreich verbunden!", "¡Garmin conectado!", "Garmin connecté !"],
+  "rooka no longer works with Strava.": ["rooka werkt niet meer met Strava.", "rooka funktioniert nicht mehr mit Strava.", "rooka ya no funciona con Strava.", "rooka ne fonctionne plus avec Strava."],
   "Missing Strava refresh token.": ["Strava koppelen is mislukt. Probeer het opnieuw.", "Strava konnte nicht verbunden werden. Bitte versuche es erneut.", "No se pudo conectar Strava. Inténtalo de nuevo.", "Impossible de connecter Strava. Réessayez."],
   "Failed to save Strava integration.": ["Strava koppelen is mislukt.", "Strava konnte nicht verbunden werden.", "No se pudo conectar Strava.", "Impossible de connecter Strava."],
   "Strava connected successfully!": ["Strava is gekoppeld!", "Strava erfolgreich verbunden!", "¡Strava conectado!", "Strava connecté !"],

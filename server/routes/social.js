@@ -13,6 +13,7 @@ const { encrypt, decrypt } = require('../services/crypto');
 const { sendPushToUser } = require('../services/pushNotificationService');
 const i18n = require('../services/i18n');
 const { garminAttribution } = require('../services/garminIngest');
+const { noStravaDataSql } = require('../services/stravaData');
 const {
   matchGarminExercise,
   getAMSDateString,
@@ -30,7 +31,6 @@ const {
   formatStepsForStrava,
   tagStravaActivity,
   getStravaActivity,
-  syncAllStravaUsersOnStartup,
   triggerBackgroundSummary,
   updateUserRookaAndCheckLevel,
   triggerLevelUpCoachPrompt,
@@ -338,7 +338,8 @@ router.get("/api/social/feed", authenticateToken, (req, res) => {
                (SELECT COUNT(*) FROM kudos k WHERE k.activity_id = a.id AND k.user_id = ?) as has_kudosed
         FROM activities a
         JOIN users u ON a.user_id = u.id
-        WHERE (a.user_id = ? OR a.user_id IN (SELECT friend_id FROM connections WHERE user_id = ? AND status = 'accepted'))
+        WHERE (a.user_id = ? OR (a.user_id IN (SELECT friend_id FROM connections WHERE user_id = ? AND status = 'accepted')
+                                 AND ${noStravaDataSql("a")}))
           AND (a.is_hidden IS NULL OR a.is_hidden = 0)
         ORDER BY a.start_date DESC
         LIMIT 20
@@ -386,6 +387,9 @@ router.get("/api/social/leaderboard", authenticateToken, async (req, res) => {
       console.error("Error evaluating leaderboard user quests:", e);
     }
 
+    // Workouts with Strava data count for no one: Strava lets only the athlete see them or
+    // anything worked out from them, and everyone should see the same ranking. The app tells
+    // the athlete when some of their own were left out.
     const mainLeaderboard = await new Promise((resolve, reject) => {
       db.all(
         `
@@ -396,6 +400,7 @@ router.get("/api/social/leaderboard", authenticateToken, async (req, res) => {
                COALESCE((SELECT SUM(amount) FROM bonus_points WHERE user_id = u.id AND reason LIKE 'Quest Completed%' AND created_at >= datetime('now', '-7 days')), (SELECT SUM(reward_points) FROM user_quests WHERE user_id = u.id AND status = 'completed' AND (completed_at >= datetime('now', '-7 days') OR (completed_at IS NULL AND created_at >= datetime('now', '-7 days')))), 0) as quest_rooka_7d
         FROM users u
         LEFT JOIN activities a ON a.user_id = u.id AND a.start_date >= datetime('now', '-7 days') AND (u.rooka_start_date IS NULL OR substr(a.start_date, 1, 10) >= substr(u.rooka_start_date, 1, 10))
+             AND ${noStravaDataSql("a")}
         WHERE (u.id = ? OR u.id IN (SELECT friend_id FROM connections WHERE user_id = ? AND status = 'accepted'))
           AND u.deleted_at IS NULL
         GROUP BY u.id
@@ -469,6 +474,7 @@ router.get("/api/social/leaderboard", authenticateToken, async (req, res) => {
             FROM activities a
             JOIN users u ON a.user_id = u.id
             WHERE (u.id = ? OR u.id IN (SELECT friend_id FROM connections WHERE user_id = ? AND status = 'accepted'))
+              AND ${noStravaDataSql("a")}
               AND (a.is_hidden IS NULL OR a.is_hidden = 0)
               AND a.start_date >= datetime('now', '-7 days') AND (u.rooka_start_date IS NULL OR substr(a.start_date, 1, 10) >= substr(u.rooka_start_date, 1, 10))
             ORDER BY a.rooka_score DESC, a.start_date DESC
@@ -490,10 +496,23 @@ router.get("/api/social/leaderboard", authenticateToken, async (req, res) => {
       );
     });
 
+    const stravaExcluded = await new Promise((resolve) => {
+      db.get(
+        `SELECT 1 AS found FROM activities a
+          WHERE a.user_id = ? AND a.start_date >= datetime('now', '-7 days')
+            AND (a.is_hidden IS NULL OR a.is_hidden = 0) AND NOT (${noStravaDataSql("a")})
+          LIMIT 1`,
+        [userId],
+        (err, row) => resolve(!err && !!row),
+      );
+    });
+
     res.json({
       leaderboard: mainLeaderboard,
       questLeaderboard,
       topActivities,
+      // The athlete's own Strava workouts of this week are not in the ranking.
+      strava_excluded: stravaExcluded,
     });
   } catch (e) {
     console.error("Error loading full leaderboard data:", e);
@@ -518,9 +537,11 @@ router.post("/api/social/kudos", authenticateToken, (req, res) => {
 
       // Sparks are encouragement from friends: only activities of accepted connections,
       // never your own (that only inflated the count). Taking one back (above) still works.
+      // A workout with Strava data is only the athlete's own to see, so it can't be sparked.
       db.get(
         `SELECT a.user_id, a.name FROM activities a
-          WHERE a.id = ? AND a.user_id IN (SELECT friend_id FROM connections WHERE user_id = ? AND status = 'accepted')`,
+          WHERE a.id = ? AND a.user_id IN (SELECT friend_id FROM connections WHERE user_id = ? AND status = 'accepted')
+            AND ${noStravaDataSql("a")}`,
         [activityId, req.user.id],
         (permErr, act) => {
           if (permErr || !act || String(act.user_id) === String(req.user.id)) {

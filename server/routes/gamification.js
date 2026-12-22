@@ -29,7 +29,6 @@ const {
   formatStepsForStrava,
   tagStravaActivity,
   getStravaActivity,
-  syncAllStravaUsersOnStartup,
   triggerBackgroundSummary,
   updateUserRookaAndCheckLevel,
   checkAndAwardRookaTitles,

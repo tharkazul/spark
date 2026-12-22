@@ -20,6 +20,7 @@ import { ActiveQuestSkeleton } from '../skeletons/ActiveQuestSkeleton';
 import { EmptyState } from '../ui/EmptyState';
 import { StatValue } from '../ui/StatValue';
 import { SportArtThumb } from '../ui/SportArtThumb';
+import { PoweredByStrava } from '../ui/StravaBrand';
 import { getPaceParts } from '../../utils/paceFormat';
 import { formatClock, formatDuration, formatRelativeDayAndTime } from '../../utils/format';
 import { getSportArt, SPORT_ART_FOCUS } from '../../utils/sportIcons';
@@ -432,6 +433,7 @@ export const MyLogSubTab: React.FC<MyLogSubTabProps> = ({ onOpenActivityModal })
                 </React.Fragment>
               ))}
             </View>
+            {visibleActivities.some((a) => a.strava_url) ? <PoweredByStrava className="self-center mt-4" /> : null}
           </View>
         )}
       </View>

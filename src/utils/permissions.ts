@@ -25,13 +25,6 @@ export const canConfigureCoach = (tier?: SubscriptionTier): boolean => {
   return hasPremiumTier(tier);
 };
 
-// The rooka.io credit in Strava captions is only optional from rooka+ upwards;
-// free accounts always carry it. Mirrors canHideRookaLink in server/services/utils.js
-// — the server enforces this on read and write, this only drives the UI.
-export const canHideRookaLink = (tier?: SubscriptionTier, isSubscribed?: boolean): boolean => {
-  return hasSubscriptionTier(tier) || Boolean(isSubscribed);
-};
-
 export const canEditWorkouts = (tier?: SubscriptionTier, isSubscribed?: boolean): boolean => {
   return hasSubscriptionTier(tier) || Boolean(isSubscribed);
 };

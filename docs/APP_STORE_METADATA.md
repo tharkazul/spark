@@ -60,7 +60,7 @@ Ask questions, get daily check-ins and receive training advice from a coach that
 See how ready you are before every workout. rooka combines your training load with recovery signals such as heart rate, heart rate variability and sleep into one daily score.
 
 • WORKS WITH YOUR WATCH & PLATFORMS
-Sync workouts, steps, heart rate, heart rate variability, active energy, sleep and body measurements from Apple Health and Garmin Connect, and send structured workouts directly to your Apple Watch, Garmin watch or Suunto watch. Connect Strava or Suunto to import your activities automatically, and connect TrainerDay to send planned cycling workouts to your TrainerDay calendar.
+Sync workouts, steps, heart rate, heart rate variability, active energy, sleep and body measurements from Apple Health and Garmin Connect, and send structured workouts directly to your Apple Watch, Garmin watch or Suunto watch. Connect Suunto to import your activities automatically, and connect TrainerDay to send planned cycling workouts to your TrainerDay calendar.
 
 • NUTRITION & BODY
 Get daily fueling targets matched to your training, and log your weight and body fat.
@@ -103,7 +103,7 @@ Data processed by service providers on rooka's behalf (Google Gemini for AI, Goo
 | **Contact Info** – Name, Email Address | Yes | Yes | No | App Functionality (account, sign-in) |
 | **Health & Fitness** – Health (heart rate, HRV, resting HR, sleep, weight, body fat, VO2 max, cycle tracking) | Yes | Yes | No | App Functionality (recovery score, AI coaching, plans) |
 | **Health & Fitness** – Fitness (workouts, steps, active energy) | Yes | Yes | No | App Functionality (recovery score, AI coaching, plans) |
-| **Location** – Precise Location | Yes | Yes | No | App Functionality (GPS routes of workouts synced from Apple Health and connected services such as Garmin Connect, Strava and Suunto) |
+| **Location** – Precise Location | Yes | Yes | No | App Functionality (GPS routes of workouts synced from Apple Health and connected services such as Garmin Connect and Suunto) |
 | **Location** – Coarse Location | Yes | Yes | No | App Functionality (home town the athlete types in Profile, for the weather forecast and the coach) |
 | **User Content** – Photos or Videos (photos sent to the coach, profile picture, custom coach avatar) | Yes | Yes | No | App Functionality |
 | **User Content** – Audio Data (voice notes to the coach) | Yes | Yes | No | App Functionality (speech-to-text) |
@@ -117,7 +117,7 @@ Data processed by service providers on rooka's behalf (Google Gemini for AI, Goo
 > When asked: **"Do you or your third-party partners use data from this app to track users across apps and websites owned by other companies?"** Select **No**.
 
 > [!NOTE]
-> **Location:** the app never asks for the device's location (no location library, no location permission). Workout routes arrive with workouts from Garmin Connect, Strava, Suunto and Apple Health, so Location is still declared as collected data above, but no `NSLocationWhenInUseUsageDescription` or Android location permission is needed.
+> **Location:** the app never asks for the device's location (no location library, no location permission). Workout routes arrive with workouts from Garmin Connect, Suunto and Apple Health, so Location is still declared as collected data above, but no `NSLocationWhenInUseUsageDescription` or Android location permission is needed.
 
 ---
 
@@ -171,7 +171,7 @@ SOCIAL
 - Athletes connect by username and must accept each other. Only accepted connections see each other's activities and training data; they can react with a "spark". There are no comments, posts or free-text messages between users. To remove a connection, open their profile and tap "Friends".
 
 INTEGRATIONS
-- Profile > Connections: Apple Health, Garmin Connect, Suunto, Strava and TrainerDay, each through its own official sign-in screen or the system permission sheet. rooka never asks for third-party passwords.
+- Profile > Connections: Apple Health, Garmin Connect, Suunto and TrainerDay, each through its own official sign-in screen or the system permission sheet. rooka never asks for third-party passwords.
 
 ACCOUNT DELETION (Guideline 5.1.1(v))
 - Profile > scroll to the bottom > "Delete Account & Purge Data". A confirmation appears before all data is permanently deleted.
@@ -192,7 +192,7 @@ Contact: Rutger van den Berg, support@rooka.io
 - [ ] **Paid Apps Agreement signed:** banking and tax details are active in App Store Connect.
 - [ ] **Subscriptions attached:** the rooka+ subscriptions are attached to the app version in App Store Connect when you submit.
 - [ ] **Paywall copy matches the app:** the RevenueCat paywall (configured in the RevenueCat dashboard, not in this repo) does not list weekly quests (`QUESTS_ENABLED = false` in `src/constants/features.ts`).
-- [x] **Website deployed** (checked 2 Nov: live privacy policy matches the repo): the rooka.io pages (`website/` and `server/public/`) match the current app integrations (Garmin Connect, Suunto, Apple Health, Strava, TrainerDay), do not promise weekly quests, and describe the exact account deletion path.
+- [x] **Website deployed** (checked 2 Nov: live privacy policy matches the repo): the rooka.io pages (`website/` and `server/public/`) match the current app integrations (Garmin Connect, Suunto, Apple Health, TrainerDay), do not promise weekly quests, and describe the exact account deletion path.
 - [ ] **Paywall legal links:** the RevenueCat paywall shows working Terms of Use (EULA) and Privacy Policy links.
 - [x] **Review account active:** `reviewer-test@rooka.io` exists on `https://api.rooka.io` with seeded data and rooka+ access.
 - [x] **Backend hosting:** the production backend runs on a Google Cloud VM.

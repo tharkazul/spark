@@ -10,7 +10,7 @@ By downloading, installing, or using rooka, you agree to be bound by these Terms
 
 ## 1. Description of Service
 
-rooka is an AI-assisted fitness, recovery, body composition tracking, and activity logging application designed to help users plan training, analyze physical recovery and muscle workload metrics, set goals, and interact with an automated AI fitness coach. It can connect to Garmin Connect, Suunto, Apple Health, Strava, and TrainerDay.
+rooka is an AI-assisted fitness, recovery, body composition tracking, and activity logging application designed to help users plan training, analyze physical recovery and muscle workload metrics, set goals, and interact with an automated AI fitness coach. It can connect to Garmin Connect, Suunto, Apple Health, and TrainerDay.
 
 ---
 
@@ -37,13 +37,13 @@ rooka is an AI-assisted fitness, recovery, body composition tracking, and activi
   - Upload content that is unlawful, abusive, harassing, defamatory, obscene, or violates third-party privacy rights.
   - Reverse engineer, decompile, or attempt to extract the source code of the App.
   - Use automated bots or scrapers to access the App or its APIs.
-  - Attempt to bypass rate limits or compromise the security of the App or third-party APIs (e.g., Strava, Garmin, Suunto, TrainerDay, Gemini).
+  - Attempt to bypass rate limits or compromise the security of the App or third-party APIs (e.g., Garmin, Suunto, TrainerDay, Gemini).
 
 ---
 
 ## 5. Third-Party Services & Integrations
 
-rooka integrates with third-party services, including Google Gemini API, Garmin Connect, Suunto, Apple Health, Strava API, and TrainerDay. Your use of third-party services is subject to their respective terms and privacy policies. We are not responsible for the availability, accuracy, or privacy practices of third-party platforms.
+rooka integrates with third-party services, including Google Gemini API, Garmin Connect, Suunto, Apple Health, and TrainerDay. Your use of third-party services is subject to their respective terms and privacy policies. We are not responsible for the availability, accuracy, or privacy practices of third-party platforms.
 
 ---
 

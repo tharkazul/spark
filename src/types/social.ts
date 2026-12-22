@@ -57,6 +57,8 @@ export interface LeaderboardResponse {
   leaderboard: LeaderboardEntry[];
   questLeaderboard: LeaderboardEntry[];
   topActivities?: any[];
+  /** Some of the athlete's own workouts of this week came from Strava, so they don't count here. */
+  strava_excluded?: boolean;
 }
 
 export interface MentionUser {

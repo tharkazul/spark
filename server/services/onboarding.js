@@ -223,10 +223,10 @@ const FEATURES_REGISTRY = [
   },
   {
     key: "activity_sync",
-    name: "Garmin & Strava Activity Sync",
-    description: "Connect your Garmin Connect or Strava account for automatic activity import and rooka scoring.",
+    name: "Garmin Activity Sync",
+    description: "Connect your Garmin Connect account for automatic activity import and rooka scoring.",
     minTier: "free",
-    coachPrompt: "Did you know you can connect your Garmin or Strava account? Once connected, your runs and rides automatically sync to rooka, giving you instant rooka points and training stress analysis.",
+    coachPrompt: "Did you know you can connect your Garmin account? Once connected, your runs and rides automatically sync to rooka, giving you instant rooka points and training stress analysis.",
     checkUsage: (userId) => {
       return new Promise((resolve) => {
         db.get(
