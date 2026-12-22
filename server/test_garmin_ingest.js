@@ -107,7 +107,9 @@ const summary = (fields) => ({
   await tokenRow(4, "garmin-u4", ["HEALTH_EXPORT"]);
 
   const app = express();
-  app.use(express.json({ limit: "50mb" }));
+  // As in server.js: Garmin's own limit first, then the general one.
+  app.post("/api/webhooks/garmin/:token/:kind", require("./routes/garmin").webhookBody);
+  app.use(express.json({ limit: "1mb" }));
   app.use("/", require("./routes/garmin"));
   const server = await new Promise((r) => {
     const s = app.listen(0, "127.0.0.1", () => r(s));
@@ -463,6 +465,55 @@ const summary = (fields) => ({
   assert.strictEqual((await get(`SELECT COUNT(*) AS n FROM athlete_facts`)).n, 0, "still no facts");
   assert.ok(!(await get(`SELECT long_term_memory FROM users WHERE id = 4`)).long_term_memory, "still no long-term memory");
   console.log("✅ Garmin's resting HR sets the baseline the way Apple Health's does");
+
+  // -------------------------------------------------------------------------
+  // 9. A long workout: more than the server's general 1 MB limit
+  // -------------------------------------------------------------------------
+  const longStart = nowSec - 200 * HOUR;
+  const longRun = {
+    activityDetails: [
+      {
+        userId: "garmin-u1",
+        activityId: 9001,
+        summaryId: "9001-detail",
+        summary: { activityType: "RUNNING", activityName: "Long run", startTimeInSeconds: longStart, durationInSeconds: 3 * HOUR, distanceInMeters: 32400 },
+        samples: Array.from({ length: 3 * HOUR }, (_, i) => ({
+          startTimeInSeconds: longStart + i,
+          latitudeInDegree: 52.832325832918286 + i / 1e6,
+          longitudeInDegree: 4.74890395067632,
+          heartRate: 140,
+          speedMetersPerSecond: 3,
+          totalDistanceInMeters: 3 * i,
+          timerDurationInSeconds: i,
+          clockDurationInSeconds: i,
+          movingDurationInSeconds: i,
+        })),
+        laps: [0, 1, 2].map((h) => ({ startTimeInSeconds: longStart + h * HOUR })),
+      },
+    ],
+  };
+  assert.ok(JSON.stringify(longRun).length > 2 * 1024 * 1024, "well over the general limit");
+  await push("activity-details", longRun);
+  const long = await get(`SELECT laps_json, polyline FROM activities WHERE garmin_activity_id = '9001'`);
+  assert.deepStrictEqual(JSON.parse(long.laps_json).map((l) => l.elapsed_time), [HOUR, HOUR, HOUR]);
+  assert.ok(long.polyline, "with its route");
+
+  const send = (token, body) =>
+    fetch(`${base}/api/webhooks/garmin/${token}/activity-details`, { method: "POST", headers: { "Content-Type": "application/json" }, body });
+  // An unreadable body tells whether it was read at all: 400 with the token, 401 without.
+  assert.strictEqual((await send("wrong", "{not json")).status, 401, "a stranger's message isn't read");
+  const logged = [];
+  const realError = console.error;
+  console.error = (...args) => logged.push(args.join(" "));
+  const refused = await send("hook-secret", "{not json");
+  console.error = realError;
+  assert.strictEqual(refused.status, 400);
+  assert.ok(logged.some((l) => l.includes("[Garmin Webhook] activity-details refused")), "a refused message is in the log");
+
+  const serverJs = require("fs").readFileSync(require("path").join(__dirname, "server.js"), "utf8");
+  const own = serverJs.indexOf('require("./routes/garmin").webhookBody');
+  assert.ok(own > 0 && own < serverJs.indexOf('app.use(bodyParser.json({ limit: "1mb" }))'), "server.js reads Garmin's messages before its general limit applies");
+  console.log("✅ A three-hour run with a sample per second comes in whole; strangers' messages aren't read and refused ones are logged");
 
   server.close();
   console.log("\n🎉 All Garmin ingestion tests passed!");

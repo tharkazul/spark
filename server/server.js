@@ -31,6 +31,8 @@ app.use((req, res, next) => {
 app.post(["/api/chat", "/api/chat/transcribe", "/api/feedback"], bodyParser.json({ limit: "25mb" }));
 // Strava webhooks carry activity and athlete ids that may exceed 2^53 from June 2027 on; keep them exact.
 app.post("/webhook/strava", bodyParser.json({ limit: "1mb", reviver: require("./services/stravaJson").stravaReviver }));
+// Garmin sends every second of a workout in one message (activity details).
+app.post("/api/webhooks/garmin/:token/:kind", require("./routes/garmin").webhookBody);
 app.use(bodyParser.json({ limit: "1mb" }));
 // Localize API error/success messages into the athlete's selected language.
 app.use(require("./services/i18n").localizeResponses);

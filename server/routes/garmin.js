@@ -24,8 +24,13 @@
  *   Health - User Metrics:                https://api.rooka.io/api/webhooks/garmin/<token>/user-metrics
  * Leave the other summary types (epochs, stress, activity files, ...) disabled: there
  * is no handler for them, and Garmin keeps retrying a push that gets no 200.
+ *
+ * Size: activity details carry a sample per second, so an outdoor run passes the server's
+ * general 1 MB limit after about 45 minutes. server.js mounts `webhookBody` before its
+ * general JSON parser to give these messages their own limit.
  */
 const express = require("express");
+const bodyParser = require("body-parser");
 const crypto = require("crypto");
 const router = express.Router();
 const { authenticateToken } = require("../services/auth");
@@ -102,14 +107,32 @@ const WEBHOOKS = {
   ...garminIngest.handlers,
 };
 
-router.post("/api/webhooks/garmin/:token/:kind", async (req, res) => {
+/** Only Garmin knows the token, and only the summary types above have a handler. */
+function checkWebhook(req, res, next) {
   if (!process.env.GARMIN_WEBHOOK_TOKEN) {
     console.error("[Garmin Webhook] GARMIN_WEBHOOK_TOKEN is not set; rejecting request.");
     return res.status(503).json({ error: "Webhook not configured" });
   }
   if (!tokenMatches(req.params.token)) return res.status(401).json({ error: "Unauthorized" });
+  if (!Object.hasOwn(WEBHOOKS, req.params.kind)) return res.status(404).json({ error: "Unknown webhook" });
+  next();
+}
+
+const parsePush = bodyParser.json({ limit: "100mb" });
+
+/** Reads a push. One that can't be read is logged: Garmin only sees the error status. */
+function readPush(req, res, next) {
+  parsePush(req, res, (err) => {
+    if (err) console.error(`[Garmin Webhook] ${req.params.kind} refused (${req.headers["content-length"] || "?"} bytes):`, err.message);
+    next(err);
+  });
+}
+
+// Token first, so a stranger can't make the server read a large body.
+router.webhookBody = [checkWebhook, readPush];
+
+router.post("/api/webhooks/garmin/:token/:kind", checkWebhook, async (req, res) => {
   const handle = WEBHOOKS[req.params.kind];
-  if (!handle) return res.status(404).json({ error: "Unknown webhook" });
   // Garmin requires the 200 before any processing (its push times out after 30 s).
   res.status(200).json({ ok: true });
   try {
