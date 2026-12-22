@@ -89,6 +89,7 @@ app.use("/", integrationsRoutes);
 app.use("/", require("./routes/suunto"));
 app.use("/", require("./routes/usage"));
 app.use("/", require("./routes/trainerday"));
+app.use("/", require("./routes/stravaPost"));
 app.use("/", require("./routes/garmin"));
 app.use("/", require("./routes/devices"));
 app.use("/", physiqueRoutes);

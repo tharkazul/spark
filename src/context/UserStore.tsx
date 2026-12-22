@@ -116,6 +116,8 @@ const normalizeProfile = (data: any, prev?: UserProfile | null): UserProfile => 
     garmin_connection: data?.garminConnection ?? data?.garmin_connection ?? null,
     garmin_takes_workouts: data?.garminTakesWorkouts ?? data?.garmin_takes_workouts,
     strava_connected: data?.hasStrava ?? data?.strava_connected ?? false,
+    strava_post_available: data?.stravaPost?.available ?? data?.strava_post_available ?? false,
+    strava_post_connected: data?.stravaPost?.connected ?? data?.strava_post_connected ?? false,
     suunto_connected: data?.hasSuunto ?? data?.suunto_connected ?? false,
     trainerday_connected: data?.hasTrainerDay ?? data?.trainerday_connected ?? false,
     trainerday_pro: data?.trainerdayPro ?? data?.trainerday_pro ?? true,

@@ -25,6 +25,9 @@ export interface UserProfile {
   /** Garmin will take planned workouts: false when the athlete didn't allow workout import on Garmin's page. */
   garmin_takes_workouts?: boolean;
   strava_connected?: boolean;
+  /** Post to Strava (hand-logged workouts only, see useStravaPost). Separate from strava_connected, the old import. */
+  strava_post_available?: boolean;
+  strava_post_connected?: boolean;
   suunto_connected?: boolean;
   trainerday_connected?: boolean;
   /** False when the TrainerDay account is free: TrainerDay only takes workouts from paid accounts. */

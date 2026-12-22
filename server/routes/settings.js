@@ -236,6 +236,7 @@ router.get("/api/user/settings", authenticateToken, (req, res) => {
           );
 
           const trainerDayStatus = await require('../services/trainerday').connectionStatus(req.user.id);
+          const stravaPostStatus = await require('../services/stravaPost').connectionStatus(req.user);
           const garminStatus = await require('../services/garmin').connectionStatus(req.user.id);
           // Only when the athlete allowed workout import on Garmin's page (same rule as
           // the send fan-out in routes/devices.js).
@@ -254,6 +255,8 @@ router.get("/api/user/settings", authenticateToken, (req, res) => {
             hasSuunto,
             hasTrainerDay: trainerDayStatus.connected,
             trainerdayPro: trainerDayStatus.pro,
+            // Posting hand-logged workouts to Strava; nothing to do with hasStrava, the old import.
+            stravaPost: stravaPostStatus,
             coachTone: row.coach_tone,
             coachName: row.coach_name || 'Rooka',
             coachContext: row.coach_context || '',

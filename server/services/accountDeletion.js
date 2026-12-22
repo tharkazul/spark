@@ -15,7 +15,7 @@ const TABLES_WITH_USER_ID = [
     "garmin_health_data", "user_titles", "athlete_niggles", "bonus_points",
     "recurring_trainings", "benchmark_tests", "athlete_zones", "strava_tokens",
     "suunto_tokens", "suunto_guides", "garmin_tokens", "garmin_oauth_pending", "garmin_workouts",
-    "trainerday_tokens", "trainerday_events",
+    "trainerday_tokens", "trainerday_events", "strava_post_tokens", "strava_posts",
     "discount_redemptions", "user_discounts", "user_milestone_history",
     "user_feature_onboarding", "password_resets", "athlete_facts",
     "live_sessions", "athlete_constraints", "season_weeks", "season_meta",
@@ -61,7 +61,7 @@ function removeUserUploads(userId) {
 async function eraseAccount(userId) {
     // End the OAuth links on the other side while the tokens still exist. Garmin
     // requires the deregistration call when an athlete deletes their account.
-    for (const [name, service] of [['Garmin', './garmin'], ['TrainerDay', './trainerday']]) {
+    for (const [name, service] of [['Garmin', './garmin'], ['TrainerDay', './trainerday'], ['Strava', './stravaPost']]) {
         try {
             await require(service).disconnect(userId);
         } catch (e) {

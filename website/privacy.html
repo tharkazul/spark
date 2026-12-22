@@ -190,6 +190,12 @@
       <ul>
         <li><strong>Services you connect:</strong> Garmin, Suunto, Apple Health and TrainerDay, under their own terms and
           only as far as you authorise.</li>
+        <li><strong>Strava (optional, in a test with a small group):</strong> when you connect Strava and tap Post to
+          Strava on a workout you logged by hand, we send its title, sport, date, duration and distance to your own Strava
+          account. We only ask Strava for permission to post and never read your Strava activities. We keep your Strava
+          ID, the connection tokens and the ID of each workout you posted; none of it goes to the AI coach. Strava may
+          monitor and collect data about how rooka uses its connection, and handles what you post under its own privacy
+          policy.</li>
         <li><strong>Google Cloud:</strong> hosts our servers and database, where your data, including data from Garmin,
           is stored, and our daily backups.</li>
         <li><strong>Cloudflare:</strong> carries traffic between the app and our servers.</li>
@@ -236,8 +242,10 @@
       <p>Deleting your account removes your profile, training history, chat, photos and connection details. Copies in
         our daily backups expire within 14 days, so everything is gone within 30 days at the latest. You can also delete
         single workouts, including ones synced from Garmin, in the app. Disconnecting Garmin in the app removes your
-        Garmin connection tokens straight away. rooka stopped working with Strava in December 2026:
-        the connections were ended and the workouts that came from Strava deleted.</p>
+        Garmin connection tokens straight away. rooka stopped importing from Strava in December
+        2026: those connections were ended and the workouts that came from Strava deleted. If you use Post to Strava,
+        disconnecting it in the app or in your Strava settings deletes your Strava ID, the tokens and the IDs of posted
+        workouts straight away. Workouts you posted stay on Strava until you delete them there.</p>
 
       <h2 id="rights">9. Your rights</h2>
       <p>Under the GDPR (and, if you’re in California, the CCPA) you can ask to see a copy of your data, correct it,

@@ -259,6 +259,16 @@ It also parses `@mentions` (`/@([a-zA-Z0-9_.-]+)/g`) and sends the same HTML blo
 
 > **Strava is off since 22 Dec 2026** (`stravaEnabled()` in `services/stravaRemoval.js`: off unless `STRAVA_ENABLED=1`; the app has its own `STRAVA_ENABLED` in `src/constants/features.ts`). Strava's API Policy doesn't allow Strava data in an app with an AI coach. While off, the two settings routes and `sync-strava` answer `410 { error }`, the webhook ignores activities, `hasStrava` is always `false` and no activity detail is fetched. `scripts/stop-strava.js` ended the connections and removed the data. Don't switch it back on as it was: the import itself is what breaks the policy.
 
+### Post to Strava (`services/stravaPost.js`, `routes/stravaPost.js`)
+```
+GET  /api/strava-post/connect            -> { url }   Strava's consent page, scope activity:write only
+POST /api/strava-post/connect            req { code, state } (from the /oauthredirect deep link) -> { success }
+POST /api/strava-post/disconnect         -> { success }   revokes at Strava, deletes tokens and post ids
+POST /api/activities/:id/strava-post     -> { url }   posts one hand-logged workout, never twice
+```
+Errors are `{ error, code }` with `STRAVA_NO_WRITE | STRAVA_RECONNECT | STRAVA_DUPLICATE | STRAVA_BUSY | STRAVA_UNSURE | STRAVA_NOT_POSTABLE | STRAVA_NOT_AVAILABLE | STRAVA_FAILED`. Settings carry `stravaPost { available, connected }`; `GET /api/activity/:id` carries `strava_post` (`null`, `{ posted: false }` or `{ posted: true, url }`), for the owner only.
+Write-only on purpose: it never reads from Strava, sends nothing to the coach, and only takes workouts from the logging form (`activities.logged_via = 'form'`), because the coach writes the title of workouts logged through the chat. Who has it: admins, plus `STRAVA_POST_USERS` (ids or usernames with commas, or `all`).
+
 ### Strava webhooks (server-to-server, no client work)
 ```
 GET  /webhook/strava   -> hub.challenge echo, verify token = process.env.STRAVA_VERIFY_TOKEN || "STRAVA"

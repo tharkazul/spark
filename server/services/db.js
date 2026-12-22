@@ -422,6 +422,23 @@ db.serialize(() => {
         scope TEXT,
         FOREIGN KEY (user_id) REFERENCES users(id)
     )`);
+  // Post to Strava (services/stravaPost.js): the connection, and which hand-logged workout became
+  // which Strava activity. strava_activity_id is NULL while a post is on its way (created_at, ms).
+  db.run(`CREATE TABLE IF NOT EXISTS strava_post_tokens (
+        user_id INTEGER PRIMARY KEY,
+        access_token TEXT NOT NULL,
+        refresh_token TEXT NOT NULL,
+        expires_at INTEGER NOT NULL,
+        strava_id TEXT,
+        FOREIGN KEY (user_id) REFERENCES users(id)
+    )`);
+  db.run(`CREATE TABLE IF NOT EXISTS strava_posts (
+        activity_id INTEGER PRIMARY KEY,
+        user_id INTEGER NOT NULL,
+        strava_activity_id TEXT,
+        created_at INTEGER NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES users(id)
+    )`);
   // TrainerDay only puts API workouts on paid accounts' calendars. has_pro: 1 paid,
   // 0 free, NULL not known yet; pro_checked_at (ms) paces the re-check of free accounts.
   db.run(`ALTER TABLE trainerday_tokens ADD COLUMN has_pro INTEGER`, () => {});
@@ -492,6 +509,9 @@ db.serialize(() => {
     );
   });
   db.run(`ALTER TABLE activities ADD COLUMN garmin_device TEXT`, () => {});
+  // 'form' when the athlete typed the workout into the app's logging form. Workouts logged through
+  // the chat get their title from the coach, and those may not go to Strava.
+  db.run(`ALTER TABLE activities ADD COLUMN logged_via TEXT`, () => {});
   // External Suunto workout id; NULL for non-Suunto rows (NULLs never collide in
   // a SQLite unique index). Required for the ON CONFLICT upsert in routes/suunto.js.
   db.run(`ALTER TABLE activities ADD COLUMN suunto_workout_id TEXT`, () => {

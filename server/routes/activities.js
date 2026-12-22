@@ -465,6 +465,8 @@ router.get("/api/activity/:id", authenticateToken, (req, res) => {
         garmin_attribution: garminAttribution(row),
         // Only ever the athlete's own: rows with Strava data are not served to anyone else.
         strava_url: stravaUrl(row.strava_source_id),
+        // Post to Strava: null when it doesn't apply, always null for anyone but the owner.
+        strava_post: await require("../services/stravaPost").viewFor(req.user, row).catch(() => null),
       });
     },
   );
@@ -739,6 +741,7 @@ router.delete("/api/activities/:id", authenticateToken, (req, res) => {
 
         db.run(`DELETE FROM kudos WHERE activity_id = ?`, [activity.id]);
         db.run(`DELETE FROM activity_comments WHERE activity_id = ?`, [activity.id]);
+        db.run(`DELETE FROM strava_posts WHERE activity_id = ?`, [activity.id]);
 
         updateUserRookaAndCheckLevel(req.user.id, { isRealtime: true });
         sendSSEEvent(req.user.id, "activity_deleted", { activityId: activity.id });
@@ -816,8 +819,8 @@ router.post("/api/activities", authenticateToken, async (req, res) => {
 
     await new Promise((resolve, reject) => {
       db.run(
-        `INSERT INTO activities (id, user_id, name, sport_type, distance_km, elevation_m, moving_time_min, average_heartrate, start_date, rooka_score, sets_json) 
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO activities (id, user_id, name, sport_type, distance_km, elevation_m, moving_time_min, average_heartrate, start_date, rooka_score, sets_json, logged_via) 
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'form')`,
         [
           manualId,
           req.user.id,

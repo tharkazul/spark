@@ -210,6 +210,16 @@ export const activitiesApi = {
     }),
 };
 
+/** Posting hand-logged workouts to the athlete's own Strava (server/services/stravaPost.js). */
+export const stravaPostApi = {
+  connectUrl: () => apiClient<{ url: string }>('/api/strava-post/connect'),
+  connect: (code: string, state: string) =>
+    apiClient<{ success: boolean }>('/api/strava-post/connect', { method: 'POST', body: JSON.stringify({ code, state }) }),
+  disconnect: () => apiClient<{ success: boolean }>('/api/strava-post/disconnect', { method: 'POST' }),
+  post: (activityId: string | number) =>
+    apiClient<{ url: string }>(`/api/activities/${activityId}/strava-post`, { method: 'POST' }),
+};
+
 // Keyed by rooka sport bucket ('Run' | 'Bike' | 'Swim' | 'Strength') to match
 // STRAVA_SHARE_SPORTS in server/services/utils.js.
 export interface StravaShareFlags {

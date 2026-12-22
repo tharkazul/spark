@@ -18,7 +18,7 @@ const { TABLES_WITH_USER_ID } = require("./accountDeletion");
 
 // Credentials: reported as "connected", never exported.
 const CREDENTIAL_TABLES = new Set([
-  "strava_tokens", "suunto_tokens", "garmin_tokens", "garmin_oauth_pending", "trainerday_tokens",
+  "strava_tokens", "suunto_tokens", "garmin_tokens", "garmin_oauth_pending", "trainerday_tokens", "strava_post_tokens",
   "password_resets", "push_tokens", "push_subscriptions",
 ]);
 const SECRET_COLUMN = /password|token|secret|refresh|_hash$/i;

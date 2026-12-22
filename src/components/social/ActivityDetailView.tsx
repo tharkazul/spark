@@ -59,6 +59,7 @@ import {
 import { useLanguage } from '../../context/LanguageContext';
 import { useUser } from '../../context/UserStore';
 import { useActivities } from '../../context/ActivityStore';
+import { useStravaPost } from '../../hooks/useStravaPost';
 import { getFullProfilePhotoUrl } from '../../utils/avatarUtils';
 import { Elevation } from '../../constants/theme';
 
@@ -412,6 +413,7 @@ export const ActivityDetailView: React.FC<ActivityDetailViewProps> = ({
   const [hasKudosed, setHasKudosed] = useState<boolean>(false);
   const [isLapsExpanded, setIsLapsExpanded] = useState<boolean>(false);
   const { refreshActivities } = useActivities();
+  const { post: postToStrava, busy: stravaPosting } = useStravaPost();
   const [mapInteractive, setMapInteractive] = useState<boolean>(false);
 
   // Activity linking & options menu states
@@ -621,6 +623,15 @@ export const ActivityDetailView: React.FC<ActivityDetailViewProps> = ({
           },
         },
       ]
+    );
+  };
+
+  const handlePostToStrava = () => {
+    if (!activityId || !activity) return;
+    const km = activity.distance_km > 0 ? `${Number(activity.distance_km.toFixed(2))} km` : null;
+    const summary = [activity.name, [formatDuration(activity.moving_time_min), km].filter(Boolean).join(' · ')].join('\n');
+    postToStrava(activityId, summary, (url) =>
+      setActivity((prev) => (prev ? { ...prev, strava_post: { posted: true, url } } : prev))
     );
   };
 
@@ -1021,6 +1032,29 @@ export const ActivityDetailView: React.FC<ActivityDetailViewProps> = ({
               <PoweredByStrava />
               <ViewOnStrava url={activity.strava_url} />
             </View>
+          ) : null}
+
+          {/* Post to Strava: the athlete's own hand-logged workouts only (the server decides) */}
+          {isOwnActivity && activity?.strava_post ? (
+            activity.strava_post.posted ? (
+              <ViewOnStrava url={activity.strava_post.url} className="self-start mb-2" />
+            ) : (
+              <TouchableOpacity
+                onPress={handlePostToStrava}
+                disabled={stravaPosting}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityState={{ busy: stravaPosting, disabled: stravaPosting }}
+                className="self-start flex-row items-center gap-x-1.5 px-3 py-2 mb-2 rounded-lg border bg-theme-card border-theme-border"
+              >
+                {stravaPosting ? (
+                  <ActivityIndicator size="small" color={theme.textSecondary} />
+                ) : (
+                  <Ionicons name="share-outline" size={14} color={theme.text} />
+                )}
+                <Text className="text-xs font-bold text-theme-text">{t('stravaPost.title')}</Text>
+              </TouchableOpacity>
+            )
           ) : null}
 
           {/* Linked Telemetry Banner (if linked) */}

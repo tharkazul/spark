@@ -54,6 +54,8 @@ export interface Activity {
   garmin_attribution?: string | null;
   /** This workout on Strava, when Strava data is in it. Only sent to the athlete it belongs to. */
   strava_url?: string | null;
+  /** Post to Strava, for the athlete's own hand-logged workouts: a button, or the link once posted. */
+  strava_post?: { posted: boolean; url?: string | null } | null;
 }
 
 export interface PMCDataPoint {

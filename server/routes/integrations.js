@@ -99,6 +99,10 @@ router.post("/webhook/strava", (req, res) => {
       `🔒 Strava deauthorization webhook received for athlete ID: ${stravaAthleteId}`,
     );
 
+    require('../services/stravaPost')
+      .handleDeauthorization(stravaAthleteId)
+      .catch((e) => console.error("Strava post deauthorization failed:", e.message));
+
     db.all(`SELECT user_id FROM strava_tokens WHERE strava_id = ?`, [stravaAthleteId], async (err, rows) => {
       for (const { user_id: userId } of rows || []) {
         try {
