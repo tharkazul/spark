@@ -9,6 +9,8 @@
          cdn.tailwindcss.com, which is an in-browser compiler and warns that it
          should not be used in production. Regenerate after adding new classes. -->
     <link rel="stylesheet" href="/admin.css?v=tools-5">
+    <link rel="icon" type="image/svg+xml" href="rooka-mark.svg">
+    <link rel="alternate icon" type="image/png" href="logo-mark.png">
     <style>
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -53,14 +55,17 @@
             cursor: pointer;
             transition: all .12s ease;
         }
+
         .range-btn:hover {
             background: #f9fafb;
         }
+
         .range-btn.active {
             background: #2563eb;
             border-color: #2563eb;
             color: #ffffff;
         }
+
         .view-tab {
             padding: 0.6rem 1rem;
             margin-bottom: -1px;
@@ -68,32 +73,40 @@
             font-weight: 600;
             color: #6b7280;
         }
+
         .view-tab:hover {
             color: #111827;
         }
+
         .view-tab.active {
             color: #2563eb;
             border-bottom-color: #2563eb;
         }
+
         .usage-row {
             cursor: pointer;
         }
+
         .usage-row:hover {
             background: #f9fafb;
         }
+
         .token-bar-group:hover rect {
             opacity: 0.85;
         }
+
         /* Native <details> disclosures (Modern Web Guidance): chevron next to label, progressive intrinsic animation */
-        .mwg-disclosure > summary {
+        .mwg-disclosure>summary {
             list-style: none;
             cursor: pointer;
             user-select: none;
         }
-        .mwg-disclosure > summary::-webkit-details-marker {
+
+        .mwg-disclosure>summary::-webkit-details-marker {
             display: none;
         }
-        .mwg-disclosure > summary .mwg-chevron {
+
+        .mwg-disclosure>summary .mwg-chevron {
             display: inline-block;
             width: 1rem;
             height: 1rem;
@@ -101,44 +114,53 @@
             color: #6b7280;
             transform: rotate(-90deg);
         }
-        .mwg-disclosure[open] > summary .mwg-chevron {
+
+        .mwg-disclosure[open]>summary .mwg-chevron {
             transform: rotate(0deg);
         }
+
         .mwg-disclosure::details-content {
             interpolate-size: allow-keywords;
             overflow: clip;
             contain: layout;
         }
+
         .mwg-disclosure:not([open])::details-content {
             block-size: 0;
         }
+
         @media (prefers-reduced-motion: no-preference) {
-            .mwg-disclosure > summary .mwg-chevron {
+            .mwg-disclosure>summary .mwg-chevron {
                 transition: transform 0.18s ease;
             }
+
             .mwg-disclosure::details-content {
                 transition: block-size 0.22s ease-in-out, content-visibility 0.22s ease-in-out, display 0.22s ease-in-out;
                 transition-behavior: allow-discrete;
             }
         }
+
         /* Native <dialog> modal scroll containment & backdrop (Modern Web Guidance) */
         dialog:modal {
             overscroll-behavior: contain;
         }
+
         dialog::backdrop {
             overflow: hidden;
             overscroll-behavior: contain;
             background-color: rgba(17, 24, 39, 0.65);
             backdrop-filter: blur(2px);
         }
+
         /* Declarative copy-button live-region bubble (Modern Web Guidance: opacity toggle keeps role="status" in a11y tree) */
         .mwg-copy-tip {
             opacity: 0;
             pointer-events: none;
             transition: opacity 0.15s ease;
         }
-        .mwg-copy-btn[data-copied] + .mwg-copy-tip,
-        .mwg-copy-btn[data-failed] + .mwg-copy-tip {
+
+        .mwg-copy-btn[data-copied]+.mwg-copy-tip,
+        .mwg-copy-btn[data-failed]+.mwg-copy-tip {
             opacity: 1;
         }
     </style>
@@ -151,250 +173,309 @@
             <h1 class="text-3xl font-bold">Rooka Admin Dashboard</h1>
             <div class="flex items-center gap-4">
                 <a href="/" class="text-blue-600 hover:underline">← Back to Website</a>
-                <button type="button" onclick="adminLogout()" class="text-sm bg-white border border-gray-300 px-3 py-1 rounded hover:bg-gray-50 shadow-sm transition text-gray-700">Log out</button>
+                <button type="button" onclick="adminLogout()"
+                    class="text-sm bg-white border border-gray-300 px-3 py-1 rounded hover:bg-gray-50 shadow-sm transition text-gray-700">Log
+                    out</button>
             </div>
         </header>
 
         <!-- Views: the existing dashboard, and usage statistics (admin-usage.js) -->
         <nav class="flex flex-wrap gap-2 mb-6 border-b border-gray-200" id="adminViewTabs">
-            <button type="button" class="view-tab active" data-view="dashboard" onclick="showAdminView('dashboard')">Dashboard</button>
+            <button type="button" class="view-tab active" data-view="dashboard"
+                onclick="showAdminView('dashboard')">Dashboard</button>
             <button type="button" class="view-tab" data-view="users" onclick="showAdminView('users')">Users</button>
             <button type="button" class="view-tab" data-view="usage" onclick="showAdminView('usage')">Usage</button>
-            <button type="button" class="view-tab" data-view="campaigns" onclick="showAdminView('campaigns')">Campaigns</button>
+            <button type="button" class="view-tab" data-view="campaigns"
+                onclick="showAdminView('campaigns')">Campaigns</button>
             <button type="button" class="view-tab" data-view="survey" onclick="showAdminView('survey')">Survey</button>
             <button type="button" class="view-tab" data-view="costs" onclick="showAdminView('costs')">Costs</button>
-            <button type="button" class="view-tab" data-view="feedback" onclick="showAdminView('feedback')">Feedback<span class="tab-count text-red-600"></span></button>
-            <button type="button" class="view-tab" data-view="support" onclick="showAdminView('support')">Support<span class="tab-count text-red-600"></span></button>
+            <button type="button" class="view-tab" data-view="feedback"
+                onclick="showAdminView('feedback')">Feedback<span class="tab-count text-red-600"></span></button>
+            <button type="button" class="view-tab" data-view="support" onclick="showAdminView('support')">Support<span
+                    class="tab-count text-red-600"></span></button>
         </nav>
 
         <div id="viewDashboard">
-        <!-- Stats Overview -->
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8" id="statsContainer">
-            <div class="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
-                <h3 class="text-gray-500 text-sm font-semibold uppercase tracking-wider">Total Users</h3>
-                <p class="text-3xl font-bold mt-2" id="statTotalUsers">...</p>
-            </div>
-            <div class="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
-                <h3 class="text-gray-500 text-sm font-semibold uppercase tracking-wider">Personal Tokens Today</h3>
-                <p class="text-3xl font-bold mt-2 text-blue-600" id="statPersonalTokens">...</p>
-            </div>
-            <div class="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
-                <h3 class="text-gray-500 text-sm font-semibold uppercase tracking-wider">Common Tokens Today</h3>
-                <p class="text-3xl font-bold mt-2 text-green-600" id="statCommonTokens">...</p>
-            </div>
-        </div>
-
-        <!-- Needs Attention Athlete Triage Strip (ROO-3) -->
-        <section aria-labelledby="triageHeading" class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden mb-8" id="needsAttentionCard">
-            <div class="px-6 py-4 border-b border-gray-200 flex flex-wrap justify-between items-center gap-3 bg-gray-50">
-                <div class="flex flex-wrap items-center gap-3">
-                    <h2 id="triageHeading" class="text-xl font-semibold">Needs Attention</h2>
-                    <span id="triageTotalBadge" class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-gray-100 text-gray-600">Loading…</span>
+            <!-- Stats Overview -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8" id="statsContainer">
+                <div class="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
+                    <h3 class="text-gray-500 text-sm font-semibold uppercase tracking-wider">Total Users</h3>
+                    <p class="text-3xl font-bold mt-2" id="statTotalUsers">...</p>
                 </div>
-                <div class="flex items-center gap-2">
-                    <span id="triageTestNote" class="text-xs text-gray-400"></span>
-                    <button type="button" onclick="fetchNeedsAttention()" class="text-sm bg-white border border-gray-300 px-3 py-1 rounded hover:bg-gray-50 shadow-sm transition">↻ Refresh</button>
+                <div class="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
+                    <h3 class="text-gray-500 text-sm font-semibold uppercase tracking-wider">Personal Tokens Today</h3>
+                    <p class="text-3xl font-bold mt-2 text-blue-600" id="statPersonalTokens">...</p>
                 </div>
-            </div>
-            <div id="needsAttentionBody" class="divide-y divide-gray-100">
-                <div class="p-6 text-sm text-gray-400 text-center">Loading athlete triage…</div>
-            </div>
-        </section>
-
-        <!-- Token Usage: Paid vs. Free (Cached) -->
-        <div class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden mb-8">
-            <div class="px-6 py-4 border-b border-gray-200 flex flex-wrap justify-between items-center gap-3 bg-gray-50">
-                <div>
-                    <h2 class="text-xl font-semibold">Token Usage: Paid vs. Free (Cached)</h2>
-                    <p class="text-xs text-gray-500 mt-0.5">Cached Gemini prompt tokens receive a 90% discount — shown here as Free (Saved) vs. Paid (Billed) tokens.</p>
-                </div>
-                <div class="flex items-center gap-2">
-                    <div class="flex items-center gap-1" id="tokenRangeBtns">
-                        <button type="button" onclick="setTokenStatsRange(7)" data-days="7" class="range-btn">7d</button>
-                        <button type="button" onclick="setTokenStatsRange(30)" data-days="30" class="range-btn active">30d</button>
-                        <button type="button" onclick="setTokenStatsRange(90)" data-days="90" class="range-btn">90d</button>
-                    </div>
-                    <button onclick="fetchTokenStats()"
-                        class="text-sm bg-white border border-gray-300 px-3 py-1 rounded hover:bg-gray-50 shadow-sm transition">↻
-                        Refresh</button>
+                <div class="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
+                    <h3 class="text-gray-500 text-sm font-semibold uppercase tracking-wider">Common Tokens Today</h3>
+                    <p class="text-3xl font-bold mt-2 text-green-600" id="statCommonTokens">...</p>
                 </div>
             </div>
 
-            <div class="p-6">
-                <!-- Today's Live Split Bar -->
-                <div class="mb-6 bg-gray-50 border border-gray-200 rounded-lg p-4">
-                    <div class="flex flex-wrap justify-between items-center gap-2 mb-2">
-                        <div class="text-sm font-bold text-gray-700">Today's Live Breakdown</div>
-                        <div class="text-xs font-semibold" id="tokenTodaySummary">Loading today's token split…</div>
+            <!-- Needs Attention Athlete Triage Strip (ROO-3) -->
+            <section aria-labelledby="triageHeading"
+                class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden mb-8"
+                id="needsAttentionCard">
+                <div
+                    class="px-6 py-4 border-b border-gray-200 flex flex-wrap justify-between items-center gap-3 bg-gray-50">
+                    <div class="flex flex-wrap items-center gap-3">
+                        <h2 id="triageHeading" class="text-xl font-semibold">Needs Attention</h2>
+                        <span id="triageTotalBadge"
+                            class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-gray-100 text-gray-600">Loading…</span>
                     </div>
-                    <div style="height: 14px; background: #e5e7eb; border-radius: 9999px; overflow: hidden; display: flex;">
-                        <div id="tokenTodayBarPaid" style="width: 0%; background: #2563eb; transition: width 0.3s ease;" title="Paid (Billed) Tokens"></div>
-                        <div id="tokenTodayBarFree" style="width: 0%; background: #16a34a; transition: width 0.3s ease;" title="Free (Cache-Saved) Tokens"></div>
+                    <div class="flex items-center gap-2">
+                        <span id="triageTestNote" class="text-xs text-gray-400"></span>
+                        <button type="button" onclick="fetchNeedsAttention()"
+                            class="text-sm bg-white border border-gray-300 px-3 py-1 rounded hover:bg-gray-50 shadow-sm transition">↻
+                            Refresh</button>
                     </div>
-                    <div class="flex flex-wrap justify-between items-center gap-4 mt-2 text-xs text-gray-600">
-                        <div class="flex items-center gap-4">
-                            <span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#2563eb;margin-right:5px;"></span>Paid (Billed): <strong class="text-gray-900 tabular-nums" id="tokenTodayPaid">0</strong></span>
-                            <span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#16a34a;margin-right:5px;"></span>Free (Cache Saved): <strong class="text-green-600 tabular-nums" id="tokenTodayFree">0</strong></span>
+                </div>
+                <div id="needsAttentionBody" class="divide-y divide-gray-100">
+                    <div class="p-6 text-sm text-gray-400 text-center">Loading athlete triage…</div>
+                </div>
+            </section>
+
+            <!-- Token Usage: Paid vs. Free (Cached) -->
+            <div class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden mb-8">
+                <div
+                    class="px-6 py-4 border-b border-gray-200 flex flex-wrap justify-between items-center gap-3 bg-gray-50">
+                    <div>
+                        <h2 class="text-xl font-semibold">Token Usage: Paid vs. Free (Cached)</h2>
+                        <p class="text-xs text-gray-500 mt-0.5">Cached Gemini prompt tokens receive a 90% discount —
+                            shown here as Free (Saved) vs. Paid (Billed) tokens.</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <div class="flex items-center gap-1" id="tokenRangeBtns">
+                            <button type="button" onclick="setTokenStatsRange(7)" data-days="7"
+                                class="range-btn">7d</button>
+                            <button type="button" onclick="setTokenStatsRange(30)" data-days="30"
+                                class="range-btn active">30d</button>
+                            <button type="button" onclick="setTokenStatsRange(90)" data-days="90"
+                                class="range-btn">90d</button>
                         </div>
-                        <div class="text-gray-500 tabular-nums" id="tokenTodayMeta">0 requests &middot; 0% saved</div>
+                        <button onclick="fetchTokenStats()"
+                            class="text-sm bg-white border border-gray-300 px-3 py-1 rounded hover:bg-gray-50 shadow-sm transition">↻
+                            Refresh</button>
                     </div>
                 </div>
 
-                <!-- Selected Period Summary Cards -->
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-                    <div class="border border-gray-200 rounded-lg p-4">
-                        <div class="text-xs font-bold text-gray-500 uppercase tracking-wider">Paid Tokens (<span class="token-range-label">30d</span>)</div>
-                        <div class="text-2xl font-bold text-blue-600 mt-1 tabular-nums" id="tokenPeriodPaid">0</div>
-                        <div class="text-xs text-gray-400 mt-0.5" id="tokenPeriodPaidSub">Billed by Gemini</div>
+                <div class="p-6">
+                    <!-- Today's Live Split Bar -->
+                    <div class="mb-6 bg-gray-50 border border-gray-200 rounded-lg p-4">
+                        <div class="flex flex-wrap justify-between items-center gap-2 mb-2">
+                            <div class="text-sm font-bold text-gray-700">Today's Live Breakdown</div>
+                            <div class="text-xs font-semibold" id="tokenTodaySummary">Loading today's token split…</div>
+                        </div>
+                        <div
+                            style="height: 14px; background: #e5e7eb; border-radius: 9999px; overflow: hidden; display: flex;">
+                            <div id="tokenTodayBarPaid"
+                                style="width: 0%; background: #2563eb; transition: width 0.3s ease;"
+                                title="Paid (Billed) Tokens"></div>
+                            <div id="tokenTodayBarFree"
+                                style="width: 0%; background: #16a34a; transition: width 0.3s ease;"
+                                title="Free (Cache-Saved) Tokens"></div>
+                        </div>
+                        <div class="flex flex-wrap justify-between items-center gap-4 mt-2 text-xs text-gray-600">
+                            <div class="flex items-center gap-4">
+                                <span><span
+                                        style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#2563eb;margin-right:5px;"></span>Paid
+                                    (Billed): <strong class="text-gray-900 tabular-nums"
+                                        id="tokenTodayPaid">0</strong></span>
+                                <span><span
+                                        style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#16a34a;margin-right:5px;"></span>Free
+                                    (Cache Saved): <strong class="text-green-600 tabular-nums"
+                                        id="tokenTodayFree">0</strong></span>
+                            </div>
+                            <div class="text-gray-500 tabular-nums" id="tokenTodayMeta">0 requests &middot; 0% saved
+                            </div>
+                        </div>
                     </div>
-                    <div class="border border-gray-200 rounded-lg p-4">
-                        <div class="text-xs font-bold text-gray-500 uppercase tracking-wider">Free Tokens (<span class="token-range-label">30d</span>)</div>
-                        <div class="text-2xl font-bold text-green-600 mt-1 tabular-nums" id="tokenPeriodFree">0</div>
-                        <div class="text-xs text-gray-400 mt-0.5" id="tokenPeriodFreeSub">Saved via 90% prompt cache discount</div>
+
+                    <!-- Selected Period Summary Cards -->
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+                        <div class="border border-gray-200 rounded-lg p-4">
+                            <div class="text-xs font-bold text-gray-500 uppercase tracking-wider">Paid Tokens (<span
+                                    class="token-range-label">30d</span>)</div>
+                            <div class="text-2xl font-bold text-blue-600 mt-1 tabular-nums" id="tokenPeriodPaid">0</div>
+                            <div class="text-xs text-gray-400 mt-0.5" id="tokenPeriodPaidSub">Billed by Gemini</div>
+                        </div>
+                        <div class="border border-gray-200 rounded-lg p-4">
+                            <div class="text-xs font-bold text-gray-500 uppercase tracking-wider">Free Tokens (<span
+                                    class="token-range-label">30d</span>)</div>
+                            <div class="text-2xl font-bold text-green-600 mt-1 tabular-nums" id="tokenPeriodFree">0
+                            </div>
+                            <div class="text-xs text-gray-400 mt-0.5" id="tokenPeriodFreeSub">Saved via 90% prompt cache
+                                discount</div>
+                        </div>
+                        <div class="border border-gray-200 rounded-lg p-4">
+                            <div class="text-xs font-bold text-gray-500 uppercase tracking-wider">Cache Savings (<span
+                                    class="token-range-label">30d</span>)</div>
+                            <div class="text-2xl font-bold text-gray-900 mt-1 tabular-nums" id="tokenPeriodSavings">0%
+                            </div>
+                            <div class="text-xs text-gray-400 mt-0.5" id="tokenPeriodRequestsSub">0 total requests</div>
+                        </div>
                     </div>
-                    <div class="border border-gray-200 rounded-lg p-4">
-                        <div class="text-xs font-bold text-gray-500 uppercase tracking-wider">Cache Savings (<span class="token-range-label">30d</span>)</div>
-                        <div class="text-2xl font-bold text-gray-900 mt-1 tabular-nums" id="tokenPeriodSavings">0%</div>
-                        <div class="text-xs text-gray-400 mt-0.5" id="tokenPeriodRequestsSub">0 total requests</div>
+
+                    <!-- Daily Stacked Bar Chart -->
+                    <div id="tokenChartContainer" class="w-full overflow-x-auto">
+                        <div class="p-8 text-center text-gray-400 text-sm">Loading token chart…</div>
+                    </div>
+                    <div id="tokenChartHoverInfo" class="mt-2 text-xs text-gray-500 text-center tabular-nums"
+                        style="min-height: 1.25rem;">
+                        Hover or tap a day bar to inspect exact Paid vs. Free token counts.
                     </div>
                 </div>
+            </div>
 
-                <!-- Daily Stacked Bar Chart -->
-                <div id="tokenChartContainer" class="w-full overflow-x-auto">
-                    <div class="p-8 text-center text-gray-400 text-sm">Loading token chart…</div>
+            <!-- User Management Table -->
+            <div class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
+                <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50">
+                    <div class="flex items-baseline gap-3">
+                        <h2 class="text-xl font-semibold">User Management</h2><span id="userCount"
+                            class="text-sm text-gray-500"></span>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <label class="flex items-center gap-1.5 text-sm text-gray-600 cursor-pointer select-none"
+                            title="Accounts ticked in the Test column">
+                            <input type="checkbox" class="hide-test-toggle h-4 w-4 accent-purple-600" checked
+                                onchange="setHideTestUsers(this.checked)">
+                            Hide test accounts <span class="hide-test-count text-gray-400"></span>
+                        </label>
+                        <button type="button" onclick="exportUsersCsv()"
+                            title="Download the rows shown, with the current filters and sort"
+                            class="text-sm bg-white border border-gray-300 px-3 py-1 rounded hover:bg-gray-50 shadow-sm transition">⬇
+                            CSV</button>
+                        <button onclick="triggerWeeklyPlanning()"
+                            class="text-sm bg-purple-600 text-white px-3 py-1 rounded hover:bg-purple-700 shadow-sm transition font-medium">🗓️
+                            Trigger Weekly Planning</button>
+                        <button onclick="fetchUsage()"
+                            class="text-sm bg-white border border-gray-300 px-3 py-1 rounded hover:bg-gray-50 shadow-sm transition">↻
+                            Refresh</button>
+                    </div>
                 </div>
-                <div id="tokenChartHoverInfo" class="mt-2 text-xs text-gray-500 text-center tabular-nums" style="min-height: 1.25rem;">
-                    Hover or tap a day bar to inspect exact Paid vs. Free token counts.
-                </div>
-            </div>
-        </div>
-
-        <!-- User Management Table -->
-        <div class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
-            <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50">
-                <div class="flex items-baseline gap-3"><h2 class="text-xl font-semibold">User Management</h2><span id="userCount" class="text-sm text-gray-500"></span></div>
-                <div class="flex items-center gap-3">
-                    <label class="flex items-center gap-1.5 text-sm text-gray-600 cursor-pointer select-none" title="Accounts ticked in the Test column">
-                        <input type="checkbox" class="hide-test-toggle h-4 w-4 accent-purple-600" checked onchange="setHideTestUsers(this.checked)">
-                        Hide test accounts <span class="hide-test-count text-gray-400"></span>
-                    </label>
-                    <button type="button" onclick="exportUsersCsv()" title="Download the rows shown, with the current filters and sort"
-                        class="text-sm bg-white border border-gray-300 px-3 py-1 rounded hover:bg-gray-50 shadow-sm transition">⬇ CSV</button>
-                    <button onclick="triggerWeeklyPlanning()"
-                        class="text-sm bg-purple-600 text-white px-3 py-1 rounded hover:bg-purple-700 shadow-sm transition font-medium">🗓️ Trigger Weekly Planning</button>
-                    <button onclick="fetchUsage()"
-                        class="text-sm bg-white border border-gray-300 px-3 py-1 rounded hover:bg-gray-50 shadow-sm transition">↻
-                        Refresh</button>
-                </div>
-            </div>
-            <div class="overflow-x-auto">
-                <table class="w-full text-left border-collapse">
-                    <thead>
-                        <!-- Header and filter cells are generated from USER_COLUMNS in admin.js -->
-                        <tr id="userHeaderRow" class="bg-gray-50 text-sm text-gray-600"></tr>
-                        <tr id="userFilterRow" class="bg-gray-50 border-b border-gray-200 text-sm"></tr>
-                    </thead>
-                    <tbody id="userTableBody" class="text-sm divide-y divide-gray-100">
-                        <tr>
-                            <td colspan="15" class="p-8 text-center text-gray-400">Loading user data...</td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-
-    <!-- Discount Codes -->
-        <div class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden mt-8">
-            <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50">
-                <div>
-                    <h2 class="text-xl font-semibold">Discount Codes</h2>
-                    <p class="text-sm text-gray-500 mt-0.5" id="discountSummary">Loading…</p>
-                </div>
-                <div class="flex items-center gap-2">
-                    <button onclick="fetchDiscounts()"
-                        class="text-sm bg-white border border-gray-300 px-3 py-1 rounded hover:bg-gray-50 shadow-sm transition">↻
-                        Refresh</button>
-                    <button onclick="openDiscountModal()"
-                        class="text-sm bg-blue-600 text-white px-3 py-1.5 rounded hover:bg-blue-700 shadow-sm transition font-semibold">+
-                        New Code</button>
-                </div>
-            </div>
-            <div class="overflow-x-auto">
-                <table class="w-full text-left border-collapse">
-                    <thead>
-                        <tr class="bg-gray-50 border-b border-gray-200 text-sm text-gray-600">
-                            <th class="text-left p-4 font-bold text-gray-500 uppercase tracking-wider">Code</th>
-                            <th class="text-left p-4 font-bold text-gray-500 uppercase tracking-wider">Gives</th>
-                            <th class="text-left p-4 font-bold text-gray-500 uppercase tracking-wider">Usage</th>
-                            <th class="text-left p-4 font-bold text-gray-500 uppercase tracking-wider" title="Redeemers who then started a paid App Store / Google Play subscription (production only)">Subscribed</th>
-                            <th class="text-left p-4 font-bold text-gray-500 uppercase tracking-wider">Window</th>
-                            <th class="text-left p-4 font-bold text-gray-500 uppercase tracking-wider">Status</th>
-                            <th class="text-right p-4 font-bold text-gray-500 uppercase tracking-wider">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody id="discountTableBody" class="text-sm divide-y divide-gray-100">
-                        <tr>
-                            <td colspan="7" class="p-8 text-center text-gray-400">Loading discount codes...</td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-
-    <!-- Live Coaching (Parked: collapsed by default so prime Dashboard space stays clean) -->
-        <details id="liveCoachingDetails" class="mwg-disclosure bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden mt-8">
-            <summary class="px-6 py-4 bg-gray-50 hover:bg-gray-100/70 transition flex flex-wrap items-center gap-3">
-                <svg class="mwg-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd"/></svg>
-                <span class="text-base font-semibold text-gray-700">Live Coaching</span>
-                <span class="text-xs font-semibold px-2 py-0.5 rounded bg-gray-200 text-gray-600">Parked</span>
-                <span class="text-sm text-gray-500" id="liveSummary">Loading…</span>
-            </summary>
-            <div class="border-t border-gray-200">
-                <div class="px-6 py-3 bg-gray-50/50 border-b border-gray-200 flex justify-between items-center">
-                    <p class="text-xs text-gray-500">Paste a Garmin LiveTrack link to test live session cues manually.</p>
-                    <button type="button" onclick="fetchLiveSessions()"
-                        class="text-sm bg-white border border-gray-300 px-3 py-1 rounded hover:bg-gray-50 shadow-sm transition">↻
-                        Refresh</button>
-                </div>
-                <form id="liveForm" onsubmit="startLiveSession(event)" class="px-6 py-4 border-b border-gray-200 flex flex-wrap items-end gap-3">
-                    <label class="text-sm text-gray-600">User ID
-                        <input id="liveUserId" type="number" min="1" required
-                            class="block mt-1 w-24 border border-gray-300 rounded px-2 py-1.5 text-sm">
-                    </label>
-                    <label class="text-sm text-gray-600 flex-1 min-w-[280px]">LiveTrack link
-                        <input id="liveUrl" type="url" placeholder="https://livetrack.garmin.com/session/…/token/…"
-                            class="block mt-1 w-full border border-gray-300 rounded px-2 py-1.5 text-sm">
-                    </label>
-                    <button type="submit"
-                        class="text-sm bg-blue-600 text-white px-3 py-1.5 rounded hover:bg-blue-700 shadow-sm transition font-semibold">Start
-                        coaching</button>
-                    <button type="button" onclick="showLiveAddress()"
-                        class="text-sm bg-white border border-gray-300 px-3 py-1.5 rounded hover:bg-gray-50 shadow-sm transition">Show
-                        LiveTrack address</button>
-                    <p id="liveMessage" class="w-full text-sm text-gray-500 hidden"></p>
-                </form>
                 <div class="overflow-x-auto">
                     <table class="w-full text-left border-collapse">
                         <thead>
-                            <tr class="bg-gray-50 border-b border-gray-200 text-sm text-gray-600">
-                                <th class="text-left p-4 font-bold text-gray-500 uppercase tracking-wider">ID</th>
-                                <th class="text-left p-4 font-bold text-gray-500 uppercase tracking-wider">Athlete</th>
-                                <th class="text-left p-4 font-bold text-gray-500 uppercase tracking-wider">Status</th>
-                                <th class="text-left p-4 font-bold text-gray-500 uppercase tracking-wider">Workout</th>
-                                <th class="text-left p-4 font-bold text-gray-500 uppercase tracking-wider">Latest</th>
-                                <th class="text-left p-4 font-bold text-gray-500 uppercase tracking-wider">Cues sent</th>
-                                <th class="text-right p-4 font-bold text-gray-500 uppercase tracking-wider">Actions</th>
-                            </tr>
+                            <!-- Header and filter cells are generated from USER_COLUMNS in admin.js -->
+                            <tr id="userHeaderRow" class="bg-gray-50 text-sm text-gray-600"></tr>
+                            <tr id="userFilterRow" class="bg-gray-50 border-b border-gray-200 text-sm"></tr>
                         </thead>
-                        <tbody id="liveTableBody" class="text-sm divide-y divide-gray-100">
+                        <tbody id="userTableBody" class="text-sm divide-y divide-gray-100">
                             <tr>
-                                <td colspan="7" class="p-8 text-center text-gray-400">Loading live sessions...</td>
+                                <td colspan="15" class="p-8 text-center text-gray-400">Loading user data...</td>
                             </tr>
                         </tbody>
                     </table>
                 </div>
             </div>
-        </details>
+
+            <!-- Discount Codes -->
+            <div class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden mt-8">
+                <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50">
+                    <div>
+                        <h2 class="text-xl font-semibold">Discount Codes</h2>
+                        <p class="text-sm text-gray-500 mt-0.5" id="discountSummary">Loading…</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button onclick="fetchDiscounts()"
+                            class="text-sm bg-white border border-gray-300 px-3 py-1 rounded hover:bg-gray-50 shadow-sm transition">↻
+                            Refresh</button>
+                        <button onclick="openDiscountModal()"
+                            class="text-sm bg-blue-600 text-white px-3 py-1.5 rounded hover:bg-blue-700 shadow-sm transition font-semibold">+
+                            New Code</button>
+                    </div>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-gray-50 border-b border-gray-200 text-sm text-gray-600">
+                                <th class="text-left p-4 font-bold text-gray-500 uppercase tracking-wider">Code</th>
+                                <th class="text-left p-4 font-bold text-gray-500 uppercase tracking-wider">Gives</th>
+                                <th class="text-left p-4 font-bold text-gray-500 uppercase tracking-wider">Usage</th>
+                                <th class="text-left p-4 font-bold text-gray-500 uppercase tracking-wider"
+                                    title="Redeemers who then started a paid App Store / Google Play subscription (production only)">
+                                    Subscribed</th>
+                                <th class="text-left p-4 font-bold text-gray-500 uppercase tracking-wider">Window</th>
+                                <th class="text-left p-4 font-bold text-gray-500 uppercase tracking-wider">Status</th>
+                                <th class="text-right p-4 font-bold text-gray-500 uppercase tracking-wider">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="discountTableBody" class="text-sm divide-y divide-gray-100">
+                            <tr>
+                                <td colspan="7" class="p-8 text-center text-gray-400">Loading discount codes...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Live Coaching (Parked: collapsed by default so prime Dashboard space stays clean) -->
+            <details id="liveCoachingDetails"
+                class="mwg-disclosure bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden mt-8">
+                <summary class="px-6 py-4 bg-gray-50 hover:bg-gray-100/70 transition flex flex-wrap items-center gap-3">
+                    <svg class="mwg-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                        <path fill-rule="evenodd"
+                            d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
+                            clip-rule="evenodd" />
+                    </svg>
+                    <span class="text-base font-semibold text-gray-700">Live Coaching</span>
+                    <span class="text-xs font-semibold px-2 py-0.5 rounded bg-gray-200 text-gray-600">Parked</span>
+                    <span class="text-sm text-gray-500" id="liveSummary">Loading…</span>
+                </summary>
+                <div class="border-t border-gray-200">
+                    <div class="px-6 py-3 bg-gray-50/50 border-b border-gray-200 flex justify-between items-center">
+                        <p class="text-xs text-gray-500">Paste a Garmin LiveTrack link to test live session cues
+                            manually.</p>
+                        <button type="button" onclick="fetchLiveSessions()"
+                            class="text-sm bg-white border border-gray-300 px-3 py-1 rounded hover:bg-gray-50 shadow-sm transition">↻
+                            Refresh</button>
+                    </div>
+                    <form id="liveForm" onsubmit="startLiveSession(event)"
+                        class="px-6 py-4 border-b border-gray-200 flex flex-wrap items-end gap-3">
+                        <label class="text-sm text-gray-600">User ID
+                            <input id="liveUserId" type="number" min="1" required
+                                class="block mt-1 w-24 border border-gray-300 rounded px-2 py-1.5 text-sm">
+                        </label>
+                        <label class="text-sm text-gray-600 flex-1 min-w-[280px]">LiveTrack link
+                            <input id="liveUrl" type="url" placeholder="https://livetrack.garmin.com/session/…/token/…"
+                                class="block mt-1 w-full border border-gray-300 rounded px-2 py-1.5 text-sm">
+                        </label>
+                        <button type="submit"
+                            class="text-sm bg-blue-600 text-white px-3 py-1.5 rounded hover:bg-blue-700 shadow-sm transition font-semibold">Start
+                            coaching</button>
+                        <button type="button" onclick="showLiveAddress()"
+                            class="text-sm bg-white border border-gray-300 px-3 py-1.5 rounded hover:bg-gray-50 shadow-sm transition">Show
+                            LiveTrack address</button>
+                        <p id="liveMessage" class="w-full text-sm text-gray-500 hidden"></p>
+                    </form>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-gray-50 border-b border-gray-200 text-sm text-gray-600">
+                                    <th class="text-left p-4 font-bold text-gray-500 uppercase tracking-wider">ID</th>
+                                    <th class="text-left p-4 font-bold text-gray-500 uppercase tracking-wider">Athlete
+                                    </th>
+                                    <th class="text-left p-4 font-bold text-gray-500 uppercase tracking-wider">Status
+                                    </th>
+                                    <th class="text-left p-4 font-bold text-gray-500 uppercase tracking-wider">Workout
+                                    </th>
+                                    <th class="text-left p-4 font-bold text-gray-500 uppercase tracking-wider">Latest
+                                    </th>
+                                    <th class="text-left p-4 font-bold text-gray-500 uppercase tracking-wider">Cues sent
+                                    </th>
+                                    <th class="text-right p-4 font-bold text-gray-500 uppercase tracking-wider">Actions
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody id="liveTableBody" class="text-sm divide-y divide-gray-100">
+                                <tr>
+                                    <td colspan="7" class="p-8 text-center text-gray-400">Loading live sessions...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </details>
         </div><!-- /viewDashboard -->
 
         <!-- Users: who the athletes are (admin-users.js), from the same data as the user table -->
@@ -402,23 +483,27 @@
             <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
                 <p class="text-sm text-gray-500" id="insightsMeta">Loading…</p>
                 <div class="flex items-center gap-3">
-                    <label class="flex items-center gap-1.5 text-sm text-gray-600 cursor-pointer select-none" title="Accounts ticked in the Test column">
-                        <input type="checkbox" class="hide-test-toggle h-4 w-4 accent-purple-600" checked onchange="setHideTestUsers(this.checked)">
+                    <label class="flex items-center gap-1.5 text-sm text-gray-600 cursor-pointer select-none"
+                        title="Accounts ticked in the Test column">
+                        <input type="checkbox" class="hide-test-toggle h-4 w-4 accent-purple-600" checked
+                            onchange="setHideTestUsers(this.checked)">
                         Hide test accounts <span class="hide-test-count text-gray-400"></span>
                     </label>
-                    <button onclick="fetchUsage()" class="text-sm bg-white border border-gray-300 px-3 py-1 rounded hover:bg-gray-50 shadow-sm transition">↻ Refresh</button>
+                    <button onclick="fetchUsage()"
+                        class="text-sm bg-white border border-gray-300 px-3 py-1 rounded hover:bg-gray-50 shadow-sm transition">↻
+                        Refresh</button>
                 </div>
             </div>
             <div class="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-6">
                 <div class="bg-white p-5 rounded-lg shadow-sm border border-gray-200">
                     <h3 class="text-gray-500 text-xs font-semibold uppercase tracking-wider">Athletes</h3>
                     <p class="text-3xl font-bold mt-2 tabular-nums" id="insightsKpiTotal">–</p>
-                    <p class="text-xs text-gray-400 mt-1" ></p>
+                    <p class="text-xs text-gray-400 mt-1"></p>
                 </div>
                 <div class="bg-white p-5 rounded-lg shadow-sm border border-gray-200">
                     <h3 class="text-gray-500 text-xs font-semibold uppercase tracking-wider">New in 7 days</h3>
                     <p class="text-3xl font-bold mt-2 tabular-nums" id="insightsKpiNew">–</p>
-                    <p class="text-xs text-gray-400 mt-1" ></p>
+                    <p class="text-xs text-gray-400 mt-1"></p>
                 </div>
                 <div class="bg-white p-5 rounded-lg shadow-sm border border-gray-200">
                     <h3 class="text-gray-500 text-xs font-semibold uppercase tracking-wider">Active in 7 days</h3>
@@ -438,7 +523,8 @@
             </div>
             <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
                 <h2 class="text-lg font-semibold">New athletes per week</h2>
-                <p class="text-xs text-gray-500 mb-4">Accounts created per week (Monday to Sunday) over the last 26 weeks. Hover a week for the running total.</p>
+                <p class="text-xs text-gray-500 mb-4">Accounts created per week (Monday to Sunday) over the last 26
+                    weeks. Hover a week for the running total.</p>
                 <div id="insightsSignups" class="w-full overflow-x-auto"></div>
             </section>
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
@@ -454,14 +540,16 @@
                 </section>
                 <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
                     <h2 class="text-lg font-semibold">Phone</h2>
-                    <p class="text-xs text-gray-500 mb-4">From push notifications and usage statistics. Unknown: allowed neither.</p>
+                    <p class="text-xs text-gray-500 mb-4">From push notifications and usage statistics. Unknown: allowed
+                        neither.</p>
                     <div id="insightsPhone"></div>
                 </section>
             </div>
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
                 <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
                     <h2 class="text-lg font-semibold">Connections</h2>
-                    <p class="text-xs text-gray-500 mb-4">Share of athletes with each service connected. One athlete can have several.</p>
+                    <p class="text-xs text-gray-500 mb-4">Share of athletes with each service connected. One athlete can
+                        have several.</p>
                     <div id="insightsConnections"></div>
                 </section>
                 <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
@@ -482,8 +570,12 @@
             </div>
             <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
                 <h2 class="text-lg font-semibold">Upgrade funnel</h2>
-                <p class="text-xs text-gray-500 mb-4">Saw the paywall: opened it in the last 90 days, tapped rooka+ at any time, or bought. Bought: a real store purchase (free-access codes and sandbox tests don't count). rooka+ now includes free-access codes.</p>
-                <div id="upgradeFunnel"><p class="text-sm text-gray-400">Loading…</p></div>
+                <p class="text-xs text-gray-500 mb-4">Saw the paywall: opened it in the last 90 days, tapped rooka+ at
+                    any time, or bought. Bought: a real store purchase (free-access codes and sandbox tests don't
+                    count). rooka+ now includes free-access codes.</p>
+                <div id="upgradeFunnel">
+                    <p class="text-sm text-gray-400">Loading…</p>
+                </div>
             </section>
         </div>
 
@@ -494,10 +586,14 @@
                 <div class="flex items-center gap-3">
                     <div id="costRangeBtns" class="flex gap-1">
                         <button type="button" class="range-btn" data-days="7" onclick="setCostRange(7)">7 days</button>
-                        <button type="button" class="range-btn active" data-days="30" onclick="setCostRange(30)">30 days</button>
-                        <button type="button" class="range-btn" data-days="90" onclick="setCostRange(90)">90 days</button>
+                        <button type="button" class="range-btn active" data-days="30" onclick="setCostRange(30)">30
+                            days</button>
+                        <button type="button" class="range-btn" data-days="90" onclick="setCostRange(90)">90
+                            days</button>
                     </div>
-                    <button onclick="fetchCosts()" class="text-sm bg-white border border-gray-300 px-3 py-1 rounded hover:bg-gray-50 shadow-sm transition">↻ Refresh</button>
+                    <button onclick="fetchCosts()"
+                        class="text-sm bg-white border border-gray-300 px-3 py-1 rounded hover:bg-gray-50 shadow-sm transition">↻
+                        Refresh</button>
                 </div>
             </div>
             <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
@@ -525,7 +621,8 @@
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
                 <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
                     <h2 class="text-lg font-semibold">AI cost per day</h2>
-                    <p class="text-xs text-gray-500 mb-4">Counted per athlete; test accounts left out. Hover a day for the split.</p>
+                    <p class="text-xs text-gray-500 mb-4">Counted per athlete; test accounts left out. Hover a day for
+                        the split.</p>
                     <div id="costDaily"></div>
                 </section>
                 <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
@@ -536,24 +633,43 @@
             </div>
             <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
                 <h2 class="text-lg font-semibold">Prices</h2>
-                <p class="text-xs text-gray-500 mb-4">Euros per million tokens, from Google's price list for the model in use (thinking counts as output). The defaults are placeholders: set them from your Google bill. Income is what you keep per paying athlete per month, after VAT and the store's cut. Saved in this browser.</p>
+                <p class="text-xs text-gray-500 mb-4">Euros per million tokens, from Google's price list for the model
+                    in use (thinking counts as output). The defaults are placeholders: set them from your Google bill.
+                    Income is what you keep per paying athlete per month, after VAT and the store's cut. Saved in this
+                    browser.</p>
                 <form class="flex flex-wrap items-end gap-4" onsubmit="event.preventDefault(); saveCostPrices();">
-                    <label class="text-xs text-gray-600">Input<input id="costPrice_input" type="number" step="0.001" min="0" class="block mt-1 w-28 border border-gray-300 rounded px-2 py-1 text-sm"></label>
-                    <label class="text-xs text-gray-600">Cached input<input id="costPrice_cached" type="number" step="0.001" min="0" class="block mt-1 w-28 border border-gray-300 rounded px-2 py-1 text-sm"></label>
-                    <label class="text-xs text-gray-600">Output<input id="costPrice_output" type="number" step="0.001" min="0" class="block mt-1 w-28 border border-gray-300 rounded px-2 py-1 text-sm"></label>
-                    <label class="text-xs text-gray-600">Income per paying athlete / month<input id="costPrice_revenue" type="number" step="0.01" min="0" class="block mt-1 w-28 border border-gray-300 rounded px-2 py-1 text-sm"></label>
-                    <button type="submit" class="text-sm bg-purple-600 text-white px-4 py-1.5 rounded hover:bg-purple-700">Apply</button>
+                    <label class="text-xs text-gray-600">Input<input id="costPrice_input" type="number" step="0.001"
+                            min="0" class="block mt-1 w-28 border border-gray-300 rounded px-2 py-1 text-sm"></label>
+                    <label class="text-xs text-gray-600">Cached input<input id="costPrice_cached" type="number"
+                            step="0.001" min="0"
+                            class="block mt-1 w-28 border border-gray-300 rounded px-2 py-1 text-sm"></label>
+                    <label class="text-xs text-gray-600">Output<input id="costPrice_output" type="number" step="0.001"
+                            min="0" class="block mt-1 w-28 border border-gray-300 rounded px-2 py-1 text-sm"></label>
+                    <label class="text-xs text-gray-600">Income per paying athlete / month<input id="costPrice_revenue"
+                            type="number" step="0.01" min="0"
+                            class="block mt-1 w-28 border border-gray-300 rounded px-2 py-1 text-sm"></label>
+                    <button type="submit"
+                        class="text-sm bg-purple-600 text-white px-4 py-1.5 rounded hover:bg-purple-700">Apply</button>
                 </form>
             </section>
             <section class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden mb-6">
                 <div class="px-6 py-4 border-b border-gray-200 bg-gray-50">
                     <h2 class="text-lg font-semibold">Per athlete</h2>
-                    <p class="text-xs text-gray-500">Most expensive first. A month at this pace turns red when a paying athlete costs more than they bring in.</p>
+                    <p class="text-xs text-gray-500">Most expensive first. A month at this pace turns red when a paying
+                        athlete costs more than they bring in.</p>
                 </div>
                 <div class="overflow-x-auto">
                     <table class="w-full text-sm">
                         <thead class="bg-gray-50 text-xs text-gray-500 uppercase tracking-wider">
-                            <tr><th class="px-4 py-2 text-left">Athlete</th><th class="px-4 py-2 text-left">Tier</th><th class="px-4 py-2 text-right">Days used</th><th class="px-4 py-2 text-right">AI calls</th><th class="px-4 py-2 text-right">Tokens</th><th class="px-4 py-2 text-right">Cost</th><th class="px-4 py-2 text-right">A month at this pace</th></tr>
+                            <tr>
+                                <th class="px-4 py-2 text-left">Athlete</th>
+                                <th class="px-4 py-2 text-left">Tier</th>
+                                <th class="px-4 py-2 text-right">Days used</th>
+                                <th class="px-4 py-2 text-right">AI calls</th>
+                                <th class="px-4 py-2 text-right">Tokens</th>
+                                <th class="px-4 py-2 text-right">Cost</th>
+                                <th class="px-4 py-2 text-right">A month at this pace</th>
+                            </tr>
                         </thead>
                         <tbody id="costTableBody" class="divide-y divide-gray-100"></tbody>
                     </table>
@@ -566,17 +682,26 @@
             <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
                 <p class="text-sm text-gray-500" id="feedbackMeta">Loading…</p>
                 <div class="flex flex-wrap items-center gap-3">
-                    <div id="feedbackFilterBtns" class="flex items-center gap-1" role="group" aria-label="Filter feedback by status">
-                        <button type="button" class="range-btn active" data-fb-filter="open" onclick="setFeedbackFilter('open')">Open</button>
-                        <button type="button" class="range-btn" data-fb-filter="resolved" onclick="setFeedbackFilter('resolved')">Resolved</button>
-                        <button type="button" class="range-btn" data-fb-filter="archived" onclick="setFeedbackFilter('archived')">Archived</button>
-                        <button type="button" class="range-btn" data-fb-filter="all" onclick="setFeedbackFilter('all')">All</button>
+                    <div id="feedbackFilterBtns" class="flex items-center gap-1" role="group"
+                        aria-label="Filter feedback by status">
+                        <button type="button" class="range-btn active" data-fb-filter="open"
+                            onclick="setFeedbackFilter('open')">Open</button>
+                        <button type="button" class="range-btn" data-fb-filter="resolved"
+                            onclick="setFeedbackFilter('resolved')">Resolved</button>
+                        <button type="button" class="range-btn" data-fb-filter="archived"
+                            onclick="setFeedbackFilter('archived')">Archived</button>
+                        <button type="button" class="range-btn" data-fb-filter="all"
+                            onclick="setFeedbackFilter('all')">All</button>
                     </div>
-                    <label class="flex items-center gap-1.5 text-sm text-gray-600 cursor-pointer select-none" title="Accounts ticked in the Test column">
-                        <input type="checkbox" class="hide-test-toggle h-4 w-4 accent-purple-600" checked onchange="setHideTestUsers(this.checked)">
+                    <label class="flex items-center gap-1.5 text-sm text-gray-600 cursor-pointer select-none"
+                        title="Accounts ticked in the Test column">
+                        <input type="checkbox" class="hide-test-toggle h-4 w-4 accent-purple-600" checked
+                            onchange="setHideTestUsers(this.checked)">
                         Hide test accounts <span class="hide-test-count text-gray-400"></span>
                     </label>
-                    <button type="button" onclick="fetchFeedback()" class="text-sm bg-white border border-gray-300 px-3 py-1 rounded hover:bg-gray-50 shadow-sm transition">↻ Refresh</button>
+                    <button type="button" onclick="fetchFeedback()"
+                        class="text-sm bg-white border border-gray-300 px-3 py-1 rounded hover:bg-gray-50 shadow-sm transition">↻
+                        Refresh</button>
                 </div>
             </div>
             <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
@@ -598,7 +723,8 @@
                 </div>
             </div>
             <div id="feedbackInboxList" class="space-y-4 mb-8">
-                <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-8 text-center text-sm text-gray-400">Loading feedback submissions…</div>
+                <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-8 text-center text-sm text-gray-400">
+                    Loading feedback submissions…</div>
             </div>
         </div>
 
@@ -607,58 +733,89 @@
             <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
                 <p class="text-sm text-gray-500" id="supportMeta">Loading…</p>
                 <div class="flex items-center gap-3">
-                    <label class="flex items-center gap-1.5 text-sm text-gray-600 cursor-pointer select-none" title="Accounts ticked in the Test column">
-                        <input type="checkbox" class="hide-test-toggle h-4 w-4 accent-purple-600" checked onchange="setHideTestUsers(this.checked)">
+                    <label class="flex items-center gap-1.5 text-sm text-gray-600 cursor-pointer select-none"
+                        title="Accounts ticked in the Test column">
+                        <input type="checkbox" class="hide-test-toggle h-4 w-4 accent-purple-600" checked
+                            onchange="setHideTestUsers(this.checked)">
                         Hide test accounts <span class="hide-test-count text-gray-400"></span>
                     </label>
-                    <button onclick="fetchSupport()" class="text-sm bg-white border border-gray-300 px-3 py-1 rounded hover:bg-gray-50 shadow-sm transition">↻ Refresh</button>
+                    <button onclick="fetchSupport()"
+                        class="text-sm bg-white border border-gray-300 px-3 py-1 rounded hover:bg-gray-50 shadow-sm transition">↻
+                        Refresh</button>
                 </div>
             </div>
             <section class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden mb-6">
                 <div class="px-6 py-4 border-b border-gray-200 bg-gray-50 flex flex-wrap items-center gap-3">
                     <h2 class="text-lg font-semibold">Data requests</h2>
-                    <span id="supportRequestsBadge" class="text-xs font-semibold px-2 py-0.5 rounded bg-gray-100 text-gray-600">…</span>
-                    <p class="text-xs text-gray-500 w-full">The export is emailed to rutger@rooka.io when the athlete asks; forward it, then mark the request answered. The GDPR gives you one month.</p>
+                    <span id="supportRequestsBadge"
+                        class="text-xs font-semibold px-2 py-0.5 rounded bg-gray-100 text-gray-600">…</span>
+                    <p class="text-xs text-gray-500 w-full">The export is emailed to rutger@rooka.io when the athlete
+                        asks; forward it, then mark the request answered. The GDPR gives you one month.</p>
                 </div>
                 <div class="overflow-x-auto">
                     <table class="w-full text-sm">
                         <thead class="bg-gray-50 text-xs text-gray-500 uppercase tracking-wider">
-                            <tr><th class="px-4 py-2 text-left">Athlete</th><th class="px-4 py-2 text-left">Email</th><th class="px-4 py-2 text-left">Asked</th><th class="px-4 py-2 text-left">Deadline</th><th class="px-4 py-2 text-left">Status</th><th class="px-4 py-2"></th></tr>
+                            <tr>
+                                <th class="px-4 py-2 text-left">Athlete</th>
+                                <th class="px-4 py-2 text-left">Email</th>
+                                <th class="px-4 py-2 text-left">Asked</th>
+                                <th class="px-4 py-2 text-left">Deadline</th>
+                                <th class="px-4 py-2 text-left">Status</th>
+                                <th class="px-4 py-2"></th>
+                            </tr>
                         </thead>
                         <tbody id="dataRequestsBody" class="divide-y divide-gray-100"></tbody>
                     </table>
                 </div>
             </section>
             <section class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden mb-6">
-                <div class="px-6 py-4 border-b border-gray-200 bg-gray-50 flex flex-wrap items-center justify-between gap-3">
+                <div
+                    class="px-6 py-4 border-b border-gray-200 bg-gray-50 flex flex-wrap items-center justify-between gap-3">
                     <div>
                         <h2 class="text-lg font-semibold">Connection health</h2>
                         <p class="text-xs text-gray-500" id="healthSummary"></p>
                     </div>
                     <label class="flex items-center gap-1.5 text-sm text-gray-600 cursor-pointer select-none">
-                        <input type="checkbox" class="h-4 w-4 accent-purple-600" checked onchange="setHealthOnlyProblems(this.checked)"> Only show problems
+                        <input type="checkbox" class="h-4 w-4 accent-purple-600" checked
+                            onchange="setHealthOnlyProblems(this.checked)"> Only show problems
                     </label>
                 </div>
                 <div class="overflow-x-auto">
                     <table class="w-full text-sm">
                         <thead class="bg-gray-50 text-xs text-gray-500 uppercase tracking-wider">
-                            <tr><th class="px-4 py-2 text-left">Athlete</th><th class="px-4 py-2 text-left">Service</th><th class="px-4 py-2 text-left">Last data</th><th class="px-4 py-2 text-left">Last seen in app</th><th class="px-4 py-2 text-right">Failed connects</th><th class="px-4 py-2"></th></tr>
+                            <tr>
+                                <th class="px-4 py-2 text-left">Athlete</th>
+                                <th class="px-4 py-2 text-left">Service</th>
+                                <th class="px-4 py-2 text-left">Last data</th>
+                                <th class="px-4 py-2 text-left">Last seen in app</th>
+                                <th class="px-4 py-2 text-right">Failed connects</th>
+                                <th class="px-4 py-2"></th>
+                            </tr>
                         </thead>
                         <tbody id="healthBody" class="divide-y divide-gray-100"></tbody>
                     </table>
                 </div>
                 <div id="healthFailed" class="px-6 py-4 border-t border-gray-100 empty:hidden"></div>
-                <p class="px-6 pb-4 text-xs text-gray-500">Last data: the newest workout or health data from that service. No data for a while can also mean the athlete simply didn't train.</p>
+                <p class="px-6 pb-4 text-xs text-gray-500">Last data: the newest workout or health data from that
+                    service. No data for a while can also mean the athlete simply didn't train.</p>
             </section>
             <section class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden mb-6">
-                <div class="px-6 py-4 border-b border-gray-200 bg-gray-50 flex flex-wrap items-center justify-between gap-3">
+                <div
+                    class="px-6 py-4 border-b border-gray-200 bg-gray-50 flex flex-wrap items-center justify-between gap-3">
                     <h2 class="text-lg font-semibold">Admin log</h2>
-                    <input id="auditSearch" type="search" placeholder="Search" oninput="renderAuditLog()" class="text-sm border border-gray-300 rounded px-2 py-1 w-56 focus:outline-none focus:ring-2 focus:ring-purple-300">
+                    <input id="auditSearch" type="search" placeholder="Search" oninput="renderAuditLog()"
+                        class="text-sm border border-gray-300 rounded px-2 py-1 w-56 focus:outline-none focus:ring-2 focus:ring-purple-300">
                 </div>
                 <div class="overflow-x-auto max-h-[36rem] overflow-y-auto">
                     <table class="w-full text-sm">
                         <thead class="bg-gray-50 text-xs text-gray-500 uppercase tracking-wider sticky top-0">
-                            <tr><th class="px-4 py-2 text-left">When</th><th class="px-4 py-2 text-left">Admin</th><th class="px-4 py-2 text-left">Action</th><th class="px-4 py-2 text-left">Athlete</th><th class="px-4 py-2 text-left">Details</th></tr>
+                            <tr>
+                                <th class="px-4 py-2 text-left">When</th>
+                                <th class="px-4 py-2 text-left">Admin</th>
+                                <th class="px-4 py-2 text-left">Action</th>
+                                <th class="px-4 py-2 text-left">Athlete</th>
+                                <th class="px-4 py-2 text-left">Details</th>
+                            </tr>
                         </thead>
                         <tbody id="auditBody" class="divide-y divide-gray-100"></tbody>
                     </table>
@@ -671,27 +828,35 @@
             <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
                 <p class="text-sm text-gray-500" id="surveyMeta">Loading…</p>
                 <div class="flex items-center gap-3">
-                    <label class="flex items-center gap-1.5 text-sm text-gray-600 cursor-pointer select-none" title="Accounts ticked in the Test column">
-                        <input type="checkbox" class="hide-test-toggle h-4 w-4 accent-purple-600" checked onchange="setHideTestUsers(this.checked)">
+                    <label class="flex items-center gap-1.5 text-sm text-gray-600 cursor-pointer select-none"
+                        title="Accounts ticked in the Test column">
+                        <input type="checkbox" class="hide-test-toggle h-4 w-4 accent-purple-600" checked
+                            onchange="setHideTestUsers(this.checked)">
                         Hide test accounts <span class="hide-test-count text-gray-400"></span>
                     </label>
-                    <button onclick="fetchSurvey()" class="text-sm bg-white border border-gray-300 px-3 py-1 rounded hover:bg-gray-50 shadow-sm transition">↻ Refresh</button>
+                    <button onclick="fetchSurvey()"
+                        class="text-sm bg-white border border-gray-300 px-3 py-1 rounded hover:bg-gray-50 shadow-sm transition">↻
+                        Refresh</button>
                 </div>
             </div>
-            <p class="text-xs text-gray-500 mb-4">The first question shows on Home right after onboarding; the other four once an account is a week old. Each athlete sees them once and can close them.</p>
+            <p class="text-xs text-gray-500 mb-4">The first question shows on Home right after onboarding; the other
+                four once an account is a week old. Each athlete sees them once and can close them.</p>
             <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
                 <div class="bg-white p-5 rounded-lg shadow-sm border border-gray-200">
-                    <h3 class="text-gray-500 text-xs font-semibold uppercase tracking-wider">Said how they found rooka</h3>
+                    <h3 class="text-gray-500 text-xs font-semibold uppercase tracking-wider">Said how they found rooka
+                    </h3>
                     <p class="text-3xl font-bold mt-2 tabular-nums" id="surveyKpiSource">–</p>
                     <p class="text-xs text-gray-400 mt-1" id="surveyKpiSourceSub"></p>
                 </div>
                 <div class="bg-white p-5 rounded-lg shadow-sm border border-gray-200">
-                    <h3 class="text-gray-500 text-xs font-semibold uppercase tracking-wider">Gave first-week feedback</h3>
+                    <h3 class="text-gray-500 text-xs font-semibold uppercase tracking-wider">Gave first-week feedback
+                    </h3>
                     <p class="text-3xl font-bold mt-2 tabular-nums" id="surveyKpiFeedback">–</p>
                     <p class="text-xs text-gray-400 mt-1" id="surveyKpiFeedbackSub"></p>
                 </div>
                 <div class="bg-white p-5 rounded-lg shadow-sm border border-gray-200">
-                    <h3 class="text-gray-500 text-xs font-semibold uppercase tracking-wider">Very disappointed without rooka</h3>
+                    <h3 class="text-gray-500 text-xs font-semibold uppercase tracking-wider">Very disappointed without
+                        rooka</h3>
                     <p class="text-3xl font-bold mt-2 tabular-nums" id="surveyKpiVery">–</p>
                     <p class="text-xs text-gray-400 mt-1" id="surveyKpiVerySub"></p>
                 </div>
@@ -741,14 +906,21 @@
             <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
                 <p class="text-sm text-gray-500" id="campaignsMeta">Loading…</p>
                 <div class="flex flex-wrap items-center gap-2">
-                    <div class="flex items-center gap-1" id="campaignRangeBtns" role="group" aria-label="Campaign click window">
+                    <div class="flex items-center gap-1" id="campaignRangeBtns" role="group"
+                        aria-label="Campaign click window">
                         <button type="button" class="range-btn" data-days="7" onclick="setCampaignRange(7)">7d</button>
-                        <button type="button" class="range-btn" data-days="30" onclick="setCampaignRange(30)">30d</button>
-                        <button type="button" class="range-btn active" data-days="90" onclick="setCampaignRange(90)">90d</button>
-                        <button type="button" class="range-btn" data-days="365" onclick="setCampaignRange(365)">1y</button>
-                        <button type="button" class="range-btn" data-days="3650" onclick="setCampaignRange(3650)">All</button>
+                        <button type="button" class="range-btn" data-days="30"
+                            onclick="setCampaignRange(30)">30d</button>
+                        <button type="button" class="range-btn active" data-days="90"
+                            onclick="setCampaignRange(90)">90d</button>
+                        <button type="button" class="range-btn" data-days="365"
+                            onclick="setCampaignRange(365)">1y</button>
+                        <button type="button" class="range-btn" data-days="3650"
+                            onclick="setCampaignRange(3650)">All</button>
                     </div>
-                    <button type="button" onclick="fetchCampaignsAndWaitlist()" class="text-sm bg-white border border-gray-300 px-3 py-1 rounded hover:bg-gray-50 shadow-sm transition">↻ Refresh</button>
+                    <button type="button" onclick="fetchCampaignsAndWaitlist()"
+                        class="text-sm bg-white border border-gray-300 px-3 py-1 rounded hover:bg-gray-50 shadow-sm transition">↻
+                        Refresh</button>
                 </div>
             </div>
 
@@ -776,19 +948,28 @@
             </div>
 
             <!-- Smart-Link Campaign Clicks Table -->
-            <section aria-labelledby="campaignClicksHeading" class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden mb-6">
-                <div class="px-6 py-4 border-b border-gray-200 bg-gray-50 flex flex-wrap items-center justify-between gap-4">
+            <section aria-labelledby="campaignClicksHeading"
+                class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden mb-6">
+                <div
+                    class="px-6 py-4 border-b border-gray-200 bg-gray-50 flex flex-wrap items-center justify-between gap-4">
                     <div>
-                        <h2 id="campaignClicksHeading" class="text-lg font-semibold">Campaign Smart-Link Clicks (<code>/get/:campaign</code>)</h2>
-                        <p class="text-xs text-gray-500 mt-0.5">Privacy-safe tap counts (chat/social link-preview bots excluded). iPhones go to App Store Campaigns, Android to Play Referrer, Desktop to <code>rooka.io/#get</code>.</p>
+                        <h2 id="campaignClicksHeading" class="text-lg font-semibold">Campaign Smart-Link Clicks
+                            (<code>/get/:campaign</code>)</h2>
+                        <p class="text-xs text-gray-500 mt-0.5">Privacy-safe tap counts (chat/social link-preview bots
+                            excluded). iPhones go to App Store Campaigns, Android to Play Referrer, Desktop to
+                            <code>rooka.io/#get</code>.</p>
                     </div>
-                    <div class="flex flex-wrap items-center gap-2 bg-white border border-gray-200 rounded-lg px-3 py-1.5">
+                    <div
+                        class="flex flex-wrap items-center gap-2 bg-white border border-gray-200 rounded-lg px-3 py-1.5">
                         <label for="smartLinkSlugInput" class="text-xs font-semibold text-gray-500">Mint link:</label>
-                        <input id="smartLinkSlugInput" type="text" maxlength="40" placeholder="club-rotterdam" oninput="updateSmartLinkPreview(this.value)"
+                        <input id="smartLinkSlugInput" type="text" maxlength="40" placeholder="club-rotterdam"
+                            oninput="updateSmartLinkPreview(this.value)"
                             class="text-xs font-mono border border-gray-200 rounded px-2 py-1 w-36 focus:outline-none focus:ring-2 focus:ring-purple-300">
-                        <code id="smartLinkPreview" class="text-xs font-mono text-purple-700 bg-purple-50 px-2 py-1 rounded">https://rooka.io/get/club-rotterdam</code>
+                        <code id="smartLinkPreview"
+                            class="text-xs font-mono text-purple-700 bg-purple-50 px-2 py-1 rounded">https://rooka.io/get/club-rotterdam</code>
                         <span class="inline-flex items-center gap-1.5">
-                            <button type="button" class="mwg-copy-btn text-xs bg-purple-600 text-white hover:bg-purple-700 px-2.5 py-1 rounded font-medium transition min-w-[24px] min-h-[24px]"
+                            <button type="button"
+                                class="mwg-copy-btn text-xs bg-purple-600 text-white hover:bg-purple-700 px-2.5 py-1 rounded font-medium transition min-w-[24px] min-h-[24px]"
                                 command="--copy" commandfor="smartLinkPreview">Copy link</button>
                             <span role="status" class="mwg-copy-tip text-xs font-semibold text-green-700"></span>
                         </span>
@@ -796,7 +977,8 @@
                 </div>
                 <div class="overflow-x-auto" role="region" aria-labelledby="campaignClicksHeading" tabindex="0">
                     <table class="w-full text-sm text-left border-collapse">
-                        <thead class="bg-gray-50 border-b border-gray-200 text-xs text-gray-500 uppercase tracking-wider">
+                        <thead
+                            class="bg-gray-50 border-b border-gray-200 text-xs text-gray-500 uppercase tracking-wider">
                             <tr>
                                 <th class="px-6 py-3">Campaign</th>
                                 <th class="px-4 py-3 text-right">Total clicks</th>
@@ -808,32 +990,39 @@
                             </tr>
                         </thead>
                         <tbody id="campaignClicksBody" class="divide-y divide-gray-100">
-                            <tr><td colspan="7" class="p-8 text-center text-gray-400">Loading campaign clicks…</td></tr>
+                            <tr>
+                                <td colspan="7" class="p-8 text-center text-gray-400">Loading campaign clicks…</td>
+                            </tr>
                         </tbody>
                     </table>
                 </div>
             </section>
 
             <!-- Waitlist Leads & Attribution Table -->
-            <section aria-labelledby="waitlistHeading" class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden mb-8">
-                <div class="px-6 py-4 border-b border-gray-200 bg-gray-50 flex flex-wrap items-center justify-between gap-3">
+            <section aria-labelledby="waitlistHeading"
+                class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden mb-8">
+                <div
+                    class="px-6 py-4 border-b border-gray-200 bg-gray-50 flex flex-wrap items-center justify-between gap-3">
                     <div>
                         <h2 id="waitlistHeading" class="text-lg font-semibold">Waitlist Leads &amp; Attribution</h2>
-                        <p class="text-xs text-gray-500 mt-0.5" id="waitlistSummary">Emails captured via the website waitlist form, matched automatically against registered Rooka accounts.</p>
+                        <p class="text-xs text-gray-500 mt-0.5" id="waitlistSummary">Emails captured via the website
+                            waitlist form, matched automatically against registered Rooka accounts.</p>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
                         <search>
-                            <input id="waitlistSearch" type="search" placeholder="Filter email or notes…" aria-label="Filter waitlist leads"
-                                oninput="renderWaitlistTable()"
+                            <input id="waitlistSearch" type="search" placeholder="Filter email or notes…"
+                                aria-label="Filter waitlist leads" oninput="renderWaitlistTable()"
                                 class="text-sm bg-white border border-gray-300 rounded px-2.5 py-1 w-56 focus:outline-none focus:ring-2 focus:ring-purple-300">
                         </search>
                         <button type="button" id="waitlistCsvBtn" onclick="exportWaitlistCsv()"
-                            class="text-sm bg-white border border-gray-300 px-3 py-1 rounded hover:bg-gray-50 shadow-sm transition">⬇ CSV</button>
+                            class="text-sm bg-white border border-gray-300 px-3 py-1 rounded hover:bg-gray-50 shadow-sm transition">⬇
+                            CSV</button>
                     </div>
                 </div>
                 <div class="overflow-x-auto" role="region" aria-labelledby="waitlistHeading" tabindex="0">
                     <table class="w-full text-sm text-left border-collapse">
-                        <thead class="bg-gray-50 border-b border-gray-200 text-xs text-gray-500 uppercase tracking-wider">
+                        <thead
+                            class="bg-gray-50 border-b border-gray-200 text-xs text-gray-500 uppercase tracking-wider">
                             <tr>
                                 <th class="px-6 py-3">Email</th>
                                 <th class="px-4 py-3">Notes / Source</th>
@@ -842,7 +1031,9 @@
                             </tr>
                         </thead>
                         <tbody id="waitlistTableBody" class="divide-y divide-gray-100">
-                            <tr><td colspan="4" class="p-8 text-center text-gray-400">Loading waitlist leads…</td></tr>
+                            <tr>
+                                <td colspan="4" class="p-8 text-center text-gray-400">Loading waitlist leads…</td>
+                            </tr>
                         </tbody>
                     </table>
                 </div>
@@ -855,11 +1046,14 @@
                 <div class="flex items-center gap-2">
                     <div class="flex items-center gap-1" id="usageRangeBtns">
                         <button type="button" class="range-btn" data-days="30" onclick="setUsageRange(30)">30d</button>
-                        <button type="button" class="range-btn active" data-days="90" onclick="setUsageRange(90)">90d</button>
+                        <button type="button" class="range-btn active" data-days="90"
+                            onclick="setUsageRange(90)">90d</button>
                         <button type="button" class="range-btn" data-days="365" onclick="setUsageRange(365)">1y</button>
                         <button type="button" class="range-btn" data-days="730" onclick="setUsageRange(730)">2y</button>
                     </div>
-                    <button type="button" class="range-btn" onclick="refreshUsageNow(this)" title="Recompute today and yesterday now instead of waiting for the hourly job">Refresh now</button>
+                    <button type="button" class="range-btn" onclick="refreshUsageNow(this)"
+                        title="Recompute today and yesterday now instead of waiting for the hourly job">Refresh
+                        now</button>
                 </div>
             </div>
 
@@ -886,18 +1080,21 @@
                 <h2 class="text-lg font-semibold">Active athletes per day</h2>
                 <p class="text-xs text-gray-500 mb-4">Athletes who opened the app or pressed anything that day.</p>
                 <div id="usageActiveChart" class="w-full overflow-x-auto"></div>
-                <div id="usageActiveHover" class="mt-2 text-xs text-gray-500 text-center tabular-nums" style="min-height: 1.25rem;"></div>
+                <div id="usageActiveHover" class="mt-2 text-xs text-gray-500 text-center tabular-nums"
+                    style="min-height: 1.25rem;"></div>
             </section>
 
             <div class="grid grid-cols-1 xl:grid-cols-2 gap-6 mb-6">
                 <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
                     <h2 class="text-lg font-semibold">Onboarding funnel</h2>
-                    <p class="text-xs text-gray-500 mb-4">Athletes who signed up in the period and reached each step within 28 days. Red shows the biggest loss.</p>
+                    <p class="text-xs text-gray-500 mb-4">Athletes who signed up in the period and reached each step
+                        within 28 days. Red shows the biggest loss.</p>
                     <div id="usageFunnel"></div>
                 </section>
                 <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
                     <h2 class="text-lg font-semibold">Before the account</h2>
-                    <p class="text-xs text-gray-500 mb-4">App sessions on the login screen, and how many went on to sign up.</p>
+                    <p class="text-xs text-gray-500 mb-4">App sessions on the login screen, and how many went on to sign
+                        up.</p>
                     <div id="usageSignupFunnel"></div>
                     <h2 class="text-lg font-semibold mt-8">Paywall</h2>
                     <p class="text-xs text-gray-500 mb-4">Times shown per entry point, and what happened.</p>
@@ -907,19 +1104,23 @@
 
             <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
                 <h2 class="text-lg font-semibold">Retention</h2>
-                <p class="text-xs text-gray-500 mb-4">Per sign-up week: Signup wk is days 0–6 (including sign-up day); +1w, +2w… are the share active in weeks 1, 2… after sign-up. Lighter cells are weeks still running.</p>
+                <p class="text-xs text-gray-500 mb-4">Per sign-up week: Signup wk is days 0–6 (including sign-up day);
+                    +1w, +2w… are the share active in weeks 1, 2… after sign-up. Lighter cells are weeks still running.
+                </p>
                 <div id="usageRetention" class="overflow-x-auto"></div>
             </section>
 
             <div class="grid grid-cols-1 xl:grid-cols-2 gap-6 mb-6">
                 <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
                     <h2 class="text-lg font-semibold">Tabs</h2>
-                    <p class="text-xs text-gray-500 mb-4">Average share of each week's active athletes who opened the tab.</p>
+                    <p class="text-xs text-gray-500 mb-4">Average share of each week's active athletes who opened the
+                        tab.</p>
                     <div id="usageTabs"></div>
                 </section>
                 <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
                     <h2 class="text-lg font-semibold">All events</h2>
-                    <p class="text-xs text-gray-500 mb-4">Times pressed in the period, and the average share of weekly active athletes who did it. Click one to chart it.</p>
+                    <p class="text-xs text-gray-500 mb-4">Times pressed in the period, and the average share of weekly
+                        active athletes who did it. Click one to chart it.</p>
                     <div id="usageEvents" class="overflow-y-auto" style="max-height: 420px;"></div>
                 </section>
             </div>
@@ -931,8 +1132,10 @@
                         <p class="text-xs text-gray-500">One event per day, split by one of its properties.</p>
                     </div>
                     <div class="flex items-center gap-2">
-                        <select id="usageExplorerEvent" class="border rounded px-2 py-1 text-sm" onchange="onExplorerEventChange()"></select>
-                        <select id="usageExplorerDim" class="border rounded px-2 py-1 text-sm" onchange="loadExplorer()"></select>
+                        <select id="usageExplorerEvent" class="border rounded px-2 py-1 text-sm"
+                            onchange="onExplorerEventChange()"></select>
+                        <select id="usageExplorerDim" class="border rounded px-2 py-1 text-sm"
+                            onchange="loadExplorer()"></select>
                     </div>
                 </div>
                 <div id="usageExplorerChart" class="w-full overflow-x-auto"></div>
@@ -942,11 +1145,13 @@
     </div>
 
     <!-- Discount Create / Edit Modal -->
-    <div id="discountModal" class="fixed inset-0 bg-gray-900 bg-opacity-50 items-center justify-center hidden z-50 overflow-y-auto p-4">
+    <div id="discountModal"
+        class="fixed inset-0 bg-gray-900 bg-opacity-50 items-center justify-center hidden z-50 overflow-y-auto p-4">
         <div class="bg-white rounded-lg shadow-xl w-full max-w-2xl my-8">
             <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center">
                 <h2 class="text-xl font-bold" id="discountModalTitle">New Discount Code</h2>
-                <button onclick="closeDiscountModal()" class="text-gray-400 hover:text-gray-700 text-2xl leading-none">&times;</button>
+                <button onclick="closeDiscountModal()"
+                    class="text-gray-400 hover:text-gray-700 text-2xl leading-none">&times;</button>
             </div>
 
             <form id="discountForm" class="px-6 py-5">
@@ -959,7 +1164,8 @@
                             class="w-full border rounded px-3 py-2 font-bold tracking-wider uppercase focus:outline-none focus:ring-2 focus:ring-blue-500">
                     </div>
                     <div>
-                        <label class="block text-sm font-bold text-gray-700 mb-1">Description <span class="font-normal text-gray-400">(internal)</span></label>
+                        <label class="block text-sm font-bold text-gray-700 mb-1">Description <span
+                                class="font-normal text-gray-400">(internal)</span></label>
                         <input id="dcDescription" type="text" placeholder="Launch promo for the newsletter"
                             class="w-full border rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
                     </div>
@@ -969,8 +1175,10 @@
                 <fieldset class="border-t border-gray-200 pt-4 mb-5">
                     <legend class="text-sm font-bold text-gray-900 mb-2">1 &middot; What the code gives</legend>
                     <div class="flex flex-wrap gap-2 mb-3" id="dcTypeGroup">
-                        <label class="dc-chip"><input type="radio" name="dcType" value="free_access" class="sr-only" checked><span>Free rooka+ period</span></label>
-                        <label class="dc-chip"><input type="radio" name="dcType" value="store_offer" class="sr-only"><span>Store offer (paid discount)</span></label>
+                        <label class="dc-chip"><input type="radio" name="dcType" value="free_access" class="sr-only"
+                                checked><span>Free rooka+ period</span></label>
+                        <label class="dc-chip"><input type="radio" name="dcType" value="store_offer"
+                                class="sr-only"><span>Store offer (paid discount)</span></label>
                     </div>
 
                     <div id="dcFreeWrap">
@@ -981,25 +1189,38 @@
                                     class="w-full border rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
                             </div>
                             <div class="flex gap-2 pb-1">
-                                <label class="dc-chip"><input type="radio" name="dcUnit" value="days" class="sr-only"><span>Days</span></label>
-                                <label class="dc-chip"><input type="radio" name="dcUnit" value="months" class="sr-only" checked><span>Months</span></label>
+                                <label class="dc-chip"><input type="radio" name="dcUnit" value="days"
+                                        class="sr-only"><span>Days</span></label>
+                                <label class="dc-chip"><input type="radio" name="dcUnit" value="months" class="sr-only"
+                                        checked><span>Months</span></label>
                             </div>
                         </div>
-                        <p class="text-xs text-gray-400 mt-2">rooka+ starts the moment the athlete applies the code, on iPhone and Android, with nothing to pay and no card needed. When it ends they go back to free and see the normal paywall. One free period per athlete, ever.</p>
+                        <p class="text-xs text-gray-400 mt-2">rooka+ starts the moment the athlete applies the code, on
+                            iPhone and Android, with nothing to pay and no card needed. When it ends they go back to
+                            free and see the normal paywall. One free period per athlete, ever.</p>
                     </div>
 
                     <div id="dcOfferWrap" class="hidden">
                         <div class="max-w-md">
-                            <label class="block text-xs font-bold text-gray-500 uppercase mb-1">RevenueCat offering identifier</label>
+                            <label class="block text-xs font-bold text-gray-500 uppercase mb-1">RevenueCat offering
+                                identifier</label>
                             <input id="dcOfferingId" type="text" placeholder="club20_3m" autocomplete="off"
                                 class="w-full border rounded px-3 py-2 font-mono focus:outline-none focus:ring-2 focus:ring-blue-500">
                         </div>
                         <div class="text-xs text-gray-500 mt-2 space-y-1">
-                            <p>Athletes holding this code see this offering's paywall, with the prices Apple and Google will charge. The discount itself lives in the stores, so set these up first (several codes can share one offering):</p>
+                            <p>Athletes holding this code see this offering's paywall, with the prices Apple and Google
+                                will charge. The discount itself lives in the stores, so set these up first (several
+                                codes can share one offering):</p>
                             <ul class="list-disc ml-5 space-y-0.5">
-                                <li><strong>App Store Connect:</strong> a monthly and a yearly subscription in the existing rooka+ group, each with an introductory offer for the discount (or priced at the discount for a permanent one). Submit them for review.</li>
-                                <li><strong>Play Console:</strong> two new base plans on <code>rooka_plus</code>, each with a &ldquo;new customer acquisition&rdquo; offer for the discount. Leave the existing <code>monthly</code> / <code>yearly</code> base plans alone.</li>
-                                <li><strong>RevenueCat:</strong> import the four products, attach them to the <code>rooka</code> entitlement, create the offering with Monthly and Annual packages under this identifier, and give it a paywall.</li>
+                                <li><strong>App Store Connect:</strong> a monthly and a yearly subscription in the
+                                    existing rooka+ group, each with an introductory offer for the discount (or priced
+                                    at the discount for a permanent one). Submit them for review.</li>
+                                <li><strong>Play Console:</strong> two new base plans on <code>rooka_plus</code>, each
+                                    with a &ldquo;new customer acquisition&rdquo; offer for the discount. Leave the
+                                    existing <code>monthly</code> / <code>yearly</code> base plans alone.</li>
+                                <li><strong>RevenueCat:</strong> import the four products, attach them to the
+                                    <code>rooka</code> entitlement, create the offering with Monthly and Annual packages
+                                    under this identifier, and give it a paywall.</li>
                             </ul>
                             <p>Older app builds are asked to update before they can use a store-offer code.</p>
                         </div>
@@ -1010,9 +1231,12 @@
                 <fieldset class="border-t border-gray-200 pt-4 mb-5">
                     <legend class="text-sm font-bold text-gray-900 mb-2">2 &middot; Usage limit</legend>
                     <div class="flex flex-wrap gap-2 mb-3">
-                        <label class="dc-chip"><input type="radio" name="dcUse" value="one_time" class="sr-only"><span>One time</span></label>
-                        <label class="dc-chip"><input type="radio" name="dcUse" value="limited" class="sr-only"><span>Limited use</span></label>
-                        <label class="dc-chip"><input type="radio" name="dcUse" value="unlimited" class="sr-only" checked><span>Unlimited use</span></label>
+                        <label class="dc-chip"><input type="radio" name="dcUse" value="one_time"
+                                class="sr-only"><span>One time</span></label>
+                        <label class="dc-chip"><input type="radio" name="dcUse" value="limited"
+                                class="sr-only"><span>Limited use</span></label>
+                        <label class="dc-chip"><input type="radio" name="dcUse" value="unlimited" class="sr-only"
+                                checked><span>Unlimited use</span></label>
                     </div>
                     <div id="dcMaxWrap" class="hidden max-w-xs">
                         <label class="block text-xs font-bold text-gray-500 uppercase mb-1">Max uses</label>
@@ -1025,33 +1249,40 @@
 
                 <!-- Optional redemption window -->
                 <fieldset class="border-t border-gray-200 pt-4 mb-5">
-                    <legend class="text-sm font-bold text-gray-900 mb-2">Redemption window <span class="font-normal text-gray-400">(optional)</span></legend>
+                    <legend class="text-sm font-bold text-gray-900 mb-2">Redemption window <span
+                            class="font-normal text-gray-400">(optional)</span></legend>
                     <div class="grid grid-cols-2 gap-4 max-w-md">
                         <div>
                             <label class="block text-xs font-bold text-gray-500 uppercase mb-1">From</label>
-                            <input id="dcValidFrom" type="date" class="w-full border rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <input id="dcValidFrom" type="date"
+                                class="w-full border rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
                         </div>
                         <div>
                             <label class="block text-xs font-bold text-gray-500 uppercase mb-1">Until</label>
-                            <input id="dcValidUntil" type="date" class="w-full border rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <input id="dcValidUntil" type="date"
+                                class="w-full border rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
                         </div>
                     </div>
-                    <p class="text-xs text-gray-400 mt-1">Limits when the code can be redeemed. A free period that has started always runs to its end; a store offer stops being shown once the window closes.</p>
+                    <p class="text-xs text-gray-400 mt-1">Limits when the code can be redeemed. A free period that has
+                        started always runs to its end; a store offer stops being shown once the window closes.</p>
                 </fieldset>
 
                 <label class="flex items-center gap-2 border-t border-gray-200 pt-4 mb-2 cursor-pointer">
                     <input id="dcActive" type="checkbox" checked class="w-4 h-4">
                     <span class="text-sm font-bold text-gray-700">Active</span>
-                    <span class="text-xs text-gray-400">— switching a store offer off also stops it for athletes already holding it; running free periods are kept</span>
+                    <span class="text-xs text-gray-400">— switching a store offer off also stops it for athletes already
+                        holding it; running free periods are kept</span>
                 </label>
 
-                <p id="dcError" class="hidden bg-red-50 border border-red-200 text-red-700 text-sm rounded px-3 py-2 my-3"></p>
+                <p id="dcError"
+                    class="hidden bg-red-50 border border-red-200 text-red-700 text-sm rounded px-3 py-2 my-3"></p>
 
                 <div class="flex justify-end gap-2 border-t border-gray-200 pt-4 mt-4">
                     <button type="button" onclick="closeDiscountModal()"
                         class="px-4 py-2 border border-gray-300 rounded text-gray-700 hover:bg-gray-50 transition">Cancel</button>
                     <button type="submit" id="dcSaveBtn"
-                        class="px-4 py-2 bg-blue-600 text-white font-bold rounded hover:bg-blue-700 transition">Create Code</button>
+                        class="px-4 py-2 bg-blue-600 text-white font-bold rounded hover:bg-blue-700 transition">Create
+                        Code</button>
                 </div>
             </form>
         </div>
@@ -1093,15 +1324,18 @@
     </div>
 
     <!-- Native <dialog> Screenshot Lightbox for Feedback Inbox (ROO-4, Modern Web Guidance) -->
-    <dialog id="feedbackImageDialog" closedby="any" aria-labelledby="feedbackImageTitle" class="rounded-xl shadow-2xl border border-gray-200 p-0 max-w-4xl w-[min(92vw,56rem)] bg-white text-gray-900">
+    <dialog id="feedbackImageDialog" closedby="any" aria-labelledby="feedbackImageTitle"
+        class="rounded-xl shadow-2xl border border-gray-200 p-0 max-w-4xl w-[min(92vw,56rem)] bg-white text-gray-900">
         <div class="px-5 py-3.5 border-b border-gray-200 flex items-center justify-between gap-3 bg-gray-50">
             <h1 id="feedbackImageTitle" class="text-sm font-semibold text-gray-900 truncate">Feedback screenshot</h1>
             <form method="dialog">
-                <button value="close" autofocus class="text-xs bg-white border border-gray-300 hover:bg-gray-100 text-gray-700 font-semibold px-3 py-1 rounded transition">Close</button>
+                <button value="close" autofocus
+                    class="text-xs bg-white border border-gray-300 hover:bg-gray-100 text-gray-700 font-semibold px-3 py-1 rounded transition">Close</button>
             </form>
         </div>
         <div class="p-4 bg-gray-900/5 flex items-center justify-center max-h-[80vh] overflow-auto">
-            <img id="feedbackImageFull" alt="Athlete feedback screenshot" width="1200" height="800" class="max-h-[74vh] w-auto h-auto rounded border border-gray-200 bg-white object-contain">
+            <img id="feedbackImageFull" alt="Athlete feedback screenshot" width="1200" height="800"
+                class="max-h-[74vh] w-auto h-auto rounded border border-gray-200 bg-white object-contain">
         </div>
     </dialog>
 
