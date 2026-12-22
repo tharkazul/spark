@@ -16,13 +16,15 @@
  * Data, all as Push (not Ping):
  *   Activity - Activities:                https://api.rooka.io/api/webhooks/garmin/<token>/activities
  *   Activity - Activity Details:          https://api.rooka.io/api/webhooks/garmin/<token>/activity-details
+ *   Activity - Activity Files:            https://api.rooka.io/api/webhooks/garmin/<token>/activity-files
+ *     (announces a file and where to fetch it; only used for the lap distances of pool swims)
  *   Activity - Manually Updated Activities: https://api.rooka.io/api/webhooks/garmin/<token>/manually-updated-activities
  *   Health - Dailies:                     https://api.rooka.io/api/webhooks/garmin/<token>/dailies
  *   Health - Sleeps:                      https://api.rooka.io/api/webhooks/garmin/<token>/sleeps
  *   Health - HRV:                         https://api.rooka.io/api/webhooks/garmin/<token>/hrv
  *   Health - Body Compositions:           https://api.rooka.io/api/webhooks/garmin/<token>/body-comps
  *   Health - User Metrics:                https://api.rooka.io/api/webhooks/garmin/<token>/user-metrics
- * Leave the other summary types (epochs, stress, activity files, ...) disabled: there
+ * Leave the other summary types (epochs, stress, ...) disabled: there
  * is no handler for them, and Garmin keeps retrying a push that gets no 200.
  *
  * Size: activity details carry a sample per second, so an outdoor run passes the server's

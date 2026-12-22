@@ -787,7 +787,8 @@ function stravaLapsJson(data) {
  *
  * The unit follows the sport: a ride's laps in km/h (plus watts when the lap has them), a
  * swim's per 100 m, anything else per km. Rides used to get min/km too, and the coach then
- * talked about a cyclist's "1:36/km".
+ * talked about a cyclist's "1:36/km". A swim's laps are in metres, and one without distance
+ * is a rest at the wall: "3. 50m 2:05/100m 141bpm; 4. rest 0:20 128bpm".
  *
  * Garmin sends no distance during a pool swim, so none of its laps has one. Those laps show
  * time and heart rate only, and the line says so: "0.00km" would read as standing still.
@@ -811,12 +812,13 @@ function formatLapsForPrompt(lapsJson, sport = "") {
     .map((l, i) => {
       const km = (Number(l.distance) || 0) / 1000;
       const effort =
-        l.average_speed > 0 && km >= 0.1
+        l.average_speed > 0 && km >= (isSwim ? 0.02 : 0.1)
           ? speedText(l.average_speed)
           : mmss(l.elapsed_time || l.moving_time || 0);
       const watts = isRide && l.average_watts > 0 ? ` ${Math.round(l.average_watts)}W` : "";
       const hr = l.average_heartrate ? ` ${Math.round(l.average_heartrate)}bpm` : "";
-      const length = hasDistance ? `${km.toFixed(km >= 0.1 ? 1 : 2)}km ` : "";
+      const swum = km < 0.005 ? "rest " : `${Math.round(km * 1000)}m `;
+      const length = !hasDistance ? "" : isSwim ? swum : `${km.toFixed(km >= 0.1 ? 1 : 2)}km `;
       return `${i + 1}. ${length}${effort}${watts}${hr}`;
     })
     .join("; ");

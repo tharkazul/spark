@@ -761,6 +761,8 @@ export const ActivityDetailView: React.FC<ActivityDetailViewProps> = ({
   // Then nothing tells a rest from a swim: number every lap, and leave out the
   // distance, the pace and the total.
   const lapsHaveDistance = laps.some((lap) => !isRestLap(lap));
+  // A pool lap is 25 or 50 m: "0.05 km" says little, so swims are in metres.
+  const lapDistance = (km: number) => (isSwim ? `${Math.round(km * 1000)} m` : `${km.toFixed(2)} km`);
   let activeLapNo = 0;
   const lapRows = laps.map((lap) => {
     const rest = lapsHaveDistance && isRestLap(lap);
@@ -1437,7 +1439,7 @@ export const ActivityDetailView: React.FC<ActivityDetailViewProps> = ({
                           rest ? 'text-theme-muted' : 'text-theme-text'
                         }`}
                       >
-                        {rest ? '--' : `${lap.distance_km.toFixed(2)} km`}
+                        {rest ? '--' : lapDistance(lap.distance_km)}
                       </Text>
                     )}
                     <Text
@@ -1469,7 +1471,7 @@ export const ActivityDetailView: React.FC<ActivityDetailViewProps> = ({
                       {t('activityDetail.lapTotal')}
                     </Text>
                     <Text className="text-xs font-extrabold font-rajdhani text-theme-text w-16 tabular-nums">
-                      {lapTotals.km.toFixed(2)} km
+                      {lapDistance(lapTotals.km)}
                     </Text>
                     <Text className="text-xs font-extrabold font-rajdhani text-theme-text w-14 tabular-nums">
                       {formatEffortDuration(lapTotals.min * 60)}

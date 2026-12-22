@@ -34,6 +34,7 @@ let tokenReply = null; // object, or (form) => reply
 let garminUserIdFor = (token) => `garmin-${token}`;
 let permissionsReply = { permissions: ["ACTIVITY_EXPORT", "HEALTH_EXPORT", "WORKOUT_IMPORT"] };
 let userIdStatus = 200;
+let fileReply = null; // () => reply
 const reply = (status, json) => ({
   status,
   ok: status >= 200 && status < 300,
@@ -57,6 +58,7 @@ global.fetch = async (url, opts = {}) => {
   }
   if (u.pathname === "/partner-gateway/rest/user/permissions") return reply(200, permissionsReply);
   if (u.pathname === "/partner-gateway/rest/user/registration" && opts.method === "DELETE") return reply(204, undefined);
+  if (u.pathname === "/wellness-api/rest/activityFile") return fileReply();
   return reply(404, { error: "no route" });
 };
 
@@ -262,7 +264,33 @@ const tokens = (access, refresh, extra = {}) => ({
   console.log("✅ A deregistration from Garmin disconnects the athlete; wrong or missing tokens are refused");
 
   // -------------------------------------------------------------------------
-  // 5. Disconnect from rooka
+  // 5. Downloading an activity file
+  // -------------------------------------------------------------------------
+  tokenReply = tokens("access-8", "refresh-8");
+  await garmin.exchangeCode(1, "c", "v");
+  const fileUrl = "https://apis.garmin.test/wellness-api/rest/activityFile?id=5&token=pull-token";
+  calls = [];
+  fileReply = () => ({ status: 200, ok: true, arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer });
+  assert.deepStrictEqual([...(await garmin.downloadFile(1, fileUrl))], [1, 2, 3]);
+  assert.deepStrictEqual(calls.map((c) => [c.method, c.path, c.auth]), [["GET", "/wellness-api/rest/activityFile", "Bearer access-8"]]);
+  const failure = (task) => task.then(() => assert.fail("should fail"), (e) => e);
+  calls = [];
+  for (const elsewhere of ["https://evil.test/activityFile?id=5", "http://apis.garmin.test/x", "https://apis.garmin.test.evil.test/x", "nonsense", ""]) {
+    assert.match((await failure(garmin.downloadFile(1, elsewhere))).message, /isn't on Garmin's server/);
+  }
+  assert.strictEqual(calls.length, 0, "the athlete's token only ever goes to Garmin");
+  for (const [status, retry] of [[410, false], [401, false], [429, true], [500, true]]) {
+    fileReply = () => ({ status, ok: false });
+    const e = await failure(garmin.downloadFile(1, fileUrl));
+    assert.deepStrictEqual([e.message, e.retry], [`file download failed: HTTP ${status}`, retry]);
+  }
+  fileReply = () => { throw new TypeError("fetch failed"); };
+  assert.strictEqual((await failure(garmin.downloadFile(1, fileUrl))).retry, true, "a network failure can be tried again");
+  assert.strictEqual((await failure(garmin.downloadFile(3, fileUrl))).retry, false, "not connected: no use trying again");
+  console.log("✅ An activity file is fetched with the athlete's token, only from Garmin");
+
+  // -------------------------------------------------------------------------
+  // 6. Disconnect from rooka
   // -------------------------------------------------------------------------
   tokenReply = tokens("access-9", "refresh-9");
   await garmin.exchangeCode(1, "c", "v");

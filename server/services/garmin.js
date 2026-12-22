@@ -152,6 +152,30 @@ async function fetchPermissions(accessToken) {
   return Array.isArray(list) ? list : [];
 }
 
+/**
+ * A file Garmin announced in a push, as a Buffer. Its address works for 24 hours and only
+ * once. Errors carry `retry` when trying again later can help, and never the address: it
+ * has a token in it.
+ */
+async function downloadFile(userId, url) {
+  const from = (u) => (URL.canParse(u) ? new URL(u).origin : null);
+  // The athlete's access token goes along, so only ever to Garmin.
+  if (!from(url) || from(url) !== from(API_BASE)) throw new Error("the file isn't on Garmin's server");
+  const failed = (message, retry) => Object.assign(new Error(message), { retry });
+  let res;
+  let file;
+  try {
+    const accessToken = await getValidAccessToken(userId);
+    if (!accessToken) throw failed("not connected", false);
+    res = await fetch(url, { signal: AbortSignal.timeout(60000), headers: { Authorization: `Bearer ${accessToken}` } });
+    if (res.ok) file = Buffer.from(await res.arrayBuffer());
+  } catch (e) {
+    throw failed(`file download failed: ${e.message}`, e.retry !== false);
+  }
+  if (!res.ok) throw failed(`file download failed: HTTP ${res.status}`, res.status === 429 || res.status >= 500);
+  return file;
+}
+
 function tokenColumns(data, now) {
   const nowSec = Math.floor(now / 1000);
   return {
@@ -381,6 +405,7 @@ module.exports = {
   takePending,
   exchangeCode,
   getValidAccessToken,
+  downloadFile,
   refreshExpiringConnections,
   disconnect,
   forgetUser,

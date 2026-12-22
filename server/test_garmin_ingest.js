@@ -58,6 +58,28 @@ function decodePolyline(str) {
   return points;
 }
 
+// Pool swims in a 25 m pool, written with Garmin's own FIT SDK (@garmin/fitsdk): 200 m, rest,
+// 100 m, rest, 50 m with heart rate, and 50 m, rest, 25 m without.
+const SWIM_FIT = Buffer.from(
+  "DgLnUicDAAAuRklUHOxAAAAAAAUAAQIBAoQCAoQEBIYDBIwABAEA2xAgW4pFAQAAAEEAAGUAC/4ChP0EhgIEhgMEhgQEhgwBAgcBAgUChAYChAABAgEBAgEAAD9bikUgW4pF4HkAAOB5" +
+  "AAABAAwAIQMcAQEBAF5bikU/W4pF4HkAAOB5AAABAAwAIQMcAQECAH1bikVeW4pF4HkAAOB5AAABAAwAIQMcAQEDAJxbikV9W4pF4HkAAOB5AAABAAwAIQMcAQEEALxbikWcW4pF4HkA" +
+  "AOB5AAABAAwAIQMcAQEFANtbikW8W4pF4HkAAOB5AAABAAwAIQMcAQEGAPpbikXbW4pF4HkAAOB5AAABAAwAIQMcAQEHABlcikX6W4pF4HkAAOB5AAABAAwAIQMcAUIAABMADv4ChP0E" +
+  "hgIEhgcEhggEhgkEhiAChCgChCMChA8BAhABAhgBAhkBAicBAgIAABlcikUgW4pFAM8DAADPAwAgTgAACAAIAAAAeIwABRFDAABlAAj+AoT9BIYCBIYDBIYEBIYMAQIAAQIBAQIDCAAu" +
+  "XIpFGVyKRbBPAACwTwAAABwBAgEALlyKRRlcikWwTwAAsE8AAAAAAAABAAAACAB5jQAFEQEJAEpcikUuXIpFHHAAABxwAAABAAwAZwMcAQEKAGdcikVKXIpFHHAAABxwAAABAAwAZwMc" +
+  "AQELAIRcikVnXIpFHHAAABxwAAABAAwAZwMcAQEMAKBcikWEXIpFHHAAABxwAAABAAwAZwMcAQICAKBcikUuXIpFcMABAHDAAQAQJwAABAAEAAkAeo4ABREDDQCvXIpFoFyKRZg6AACY" +
+  "OgAAABwBAgMAr1yKRaBcikWYOgAAmDoAAAAAAAABAAAADQB7jwAFEQEOAMlcikWvXIpF9GUAAPRlAAABAAwAvgMcAQEPAORcikXJXIpF9GUAAPRlAAABAAwAvgMcAQIEAORcikWvXIpF" +
+  "6MsAAOjLAACIEwAAAgACAA4AfJAABRFEAAASAAr+AoT9BIYCBIYHBIYIBIYFAQIGAQIsAoQZAoQaAoQEAADkXIpFIFuKRaDlBgCg5QYABRHECQAABQCiyA==",
+  "base64",
+);
+const SWIM_FIT_NO_HR = Buffer.from(
+  "DgLnUpgBAAAuRklUdBhAAAAAAAUAAQIBAoQCAoQEBIYDBIwABAEA2xAgW4pFAQAAAEEAAGUAC/4ChP0EhgIEhgMEhgQEhgwBAgcBAgUChAYChAABAgEBAgEAAD5bikUgW4pFMHUAADB1" +
+  "AAABAAwAQQMcAQEBAF5bikU+W4pFAH0AAAB9AAABAAwADQMcAUIAABMADP4ChP0EhgIEhgcEhggEhgkEhiAChCgChCMChBgBAhkBAicBAgIAAF5bikUgW4pFMPIAADDyAACIEwAAAgAC" +
+  "AAAAAAURQwAAZQAI/gKE/QSGAgSGAwSGBASGDAECAAECAQECAwIAcluKRV5bikUgTgAAIE4AAAAcAQIBAHJbikVeW4pFIE4AACBOAAAAAAAAAQAAAAIAAAURAQMAj1uKRXJbikVIcQAA" +
+  "SHEAAAEADABeAxwBAgIAj1uKRXJbikVIcQAASHEAAMQJAAABAAEAAwAABRFEAAASAAr+AoT9BIYCBIYHBIYIBIYFAQIGAQIsAoQZAoQaAoQEAACPW4pFIFuKRZixAQCYsQEABRHECQAA" +
+  "AwCXoQ==",
+  "base64",
+);
+
 const nowSec = Math.floor(Date.now() / 1000);
 const HOUR = 3600;
 
@@ -547,8 +569,131 @@ const summary = (fields) => ({
     { distance: 100, elapsed_time: 120, moving_time: 118, average_speed: 0.847, average_heartrate: 140 },
     { distance: 0, elapsed_time: 30, moving_time: 0, average_speed: 0, average_heartrate: 120 },
   ]);
-  assert.strictEqual(realUtils.formatLapsForPrompt(withRest, "Swim"), "1. 0.1km 1:58/100m 140bpm; 2. 0.00km 0:30 120bpm", "laps with distances read as before");
+  assert.strictEqual(realUtils.formatLapsForPrompt(withRest, "Swim"), "1. 100m 1:58/100m 140bpm; 2. rest 0:30 120bpm", "with distances: metres, pace and rests");
   console.log("✅ A pool swim's laps come in without distance, and the coach is told so");
+
+  // -------------------------------------------------------------------------
+  // 11. A pool swim's file: the distances the details lack
+  // -------------------------------------------------------------------------
+  const downloads = [];
+  let download = async () => SWIM_FIT;
+  ingest.deps.downloadFile = (userId, url) => {
+    downloads.push([userId, url]);
+    return download();
+  };
+  ingest.deps.fileRetryMs = [40, 40];
+  const POOL_LAPS = [0, 250, 270, 385, 400]; // when the laps of SWIM_FIT start
+  const poolSummary = (id, start) =>
+    summary({ summaryId: String(id), activityId: id, activityName: "Pool swim", activityType: "LAP_SWIMMING", startTimeInSeconds: start, durationInSeconds: 452, distanceInMeters: 350, averageHeartRateInBeatsPerMinute: 125 });
+  const poolDetails = (id, start, lapStarts = POOL_LAPS) => ({
+    activityDetails: [
+      {
+        userId: "garmin-u1",
+        activityId: id,
+        summaryId: `${id}-detail`,
+        summary: poolSummary(id, start),
+        samples: Array.from({ length: 452 }, (_, i) => ({ startTimeInSeconds: start + i, ...(i ? { heartRate: 133 } : { totalDistanceInMeters: 0 }), timerDurationInSeconds: i })),
+        laps: lapStarts.map((s) => ({ startTimeInSeconds: start + s })),
+      },
+    ],
+  });
+  const notice = (id, fields = {}) => ({
+    activityFiles: [{ userId: "garmin-u1", summaryId: `${id}9-file`, fileType: "FIT", callbackURL: `https://apis.garmin.com/wellness-api/rest/activityFile?id=${id}&token=t`, activityType: "LAP_SWIMMING", activityId: id, manual: false, ...fields }],
+  });
+  const swimRow = (id) => get(`SELECT * FROM activities WHERE garmin_activity_id = ?`, [String(id)]);
+  const lapsOf = async (id) => JSON.parse((await swimRow(id)).laps_json).map((l) => [l.distance, l.elapsed_time, l.average_heartrate]);
+  const WITH_DISTANCE = [[200, 249.6, 120], [0, 20.4, 121], [100, 114.8, 122], [0, 15, 123], [50, 52.2, 124]];
+
+  const poolStart = nowSec - 250 * HOUR;
+  await push("activities", { activities: [poolSummary(9101, poolStart)] });
+  await push("activity-details", poolDetails(9101, poolStart));
+  assert.ok((await lapsOf(9101)).every(([metres]) => metres === 0), "the details have no distance");
+  const beforeFile = await swimRow(9101);
+  events.length = 0;
+  await push("activity-files", notice(9101));
+  assert.deepStrictEqual(await lapsOf(9101), WITH_DISTANCE, "distance, time and heart rate per lap, rests without distance");
+  assert.deepStrictEqual(downloads, [[1, "https://apis.garmin.com/wellness-api/rest/activityFile?id=9101&token=t"]], "fetched once, for this athlete");
+  assert.ok(events.some((e) => e.name === "sync_complete"), "the app is told to refresh");
+  const afterFile = await swimRow(9101);
+  assert.deepStrictEqual({ ...afterFile, laps_json: null }, { ...beforeFile, laps_json: null }, "points, distance and title stay as they were");
+  assert.strictEqual(
+    realUtils.formatLapsForPrompt(afterFile.laps_json, "Swim"),
+    "1. 200m 2:04/100m 120bpm; 2. rest 0:20 121bpm; 3. 100m 1:54/100m 122bpm; 4. rest 0:15 123bpm; 5. 50m 1:44/100m 124bpm",
+    "the coach gets metres, pace per 100 m and the rests",
+  );
+  await push("activity-details", poolDetails(9101, poolStart));
+  assert.deepStrictEqual(await lapsOf(9101), WITH_DISTANCE, "details sent again don't take the distances away");
+  await push("activity-files", notice(9101));
+  assert.strictEqual(downloads.length, 1, "a swim that has its distances isn't fetched again");
+  console.log("✅ A pool swim's file gives every lap its distance; points and title don't change");
+
+  // The file is announced before the workout is here.
+  const earlyStart = nowSec - 260 * HOUR;
+  await push("activity-files", notice(9102));
+  assert.strictEqual(downloads.length, 1, "nothing to add it to yet: not fetched");
+  assert.ok(!(await swimRow(9102)), "a file never makes a workout");
+  await push("activities", { activities: [poolSummary(9102, earlyStart)] });
+  assert.deepStrictEqual(await lapsOf(9102), WITH_DISTANCE, "fetched as soon as the workout is in");
+  await push("activity-details", poolDetails(9102, earlyStart));
+  assert.deepStrictEqual(await lapsOf(9102), WITH_DISTANCE);
+  assert.strictEqual(downloads.length, 2);
+  console.log("✅ The file may come before the workout and before its details");
+
+  // Heart rate the file lacks comes from the details, whichever is first.
+  download = async () => SWIM_FIT_NO_HR;
+  const strapStart = nowSec - 270 * HOUR;
+  await push("activities", { activities: [poolSummary(9103, strapStart), poolSummary(9104, strapStart - 9000)] });
+  await push("activity-details", poolDetails(9103, strapStart, [0, 62, 82]));
+  await push("activity-files", notice(9103));
+  await push("activity-files", notice(9104));
+  assert.deepStrictEqual(await lapsOf(9104), [[50, 62, null], [0, 20, null], [25, 29, null]]);
+  await push("activity-details", poolDetails(9104, strapStart - 9000, [0, 62, 82]));
+  for (const id of [9103, 9104]) assert.deepStrictEqual(await lapsOf(id), [[50, 62, 133], [0, 20, 133], [25, 29, 133]], `swim ${id}`);
+  console.log("✅ Heart rate missing from the file is taken from the details");
+
+  // Everything else is left alone.
+  const fetched = downloads.length;
+  await push("activity-files", notice(7001, { activityType: "ROAD_BIKING" }));
+  await push("activity-files", notice(7101, { activityType: "OPEN_WATER_SWIMMING" }));
+  await push("activity-files", notice(9002, { fileType: "TCX" }));
+  await push("activity-files", { activityFiles: [{ ...notice(9002).activityFiles[0], userId: "garmin-nobody" }] });
+  assert.strictEqual(downloads.length, fetched, "other sports, other files and strangers: nothing is fetched");
+  console.log("✅ Only pool swims' files are fetched");
+
+  // Downloads that fail.
+  const quietly = async (task) => {
+    const lines = [];
+    const real = [console.error, console.warn];
+    console.error = console.warn = (...args) => lines.push(args.join(" "));
+    try {
+      await task();
+      await new Promise((r) => setTimeout(r, 300)); // the retries
+      await ingest.idle();
+    } finally {
+      [console.error, console.warn] = real;
+    }
+    return lines;
+  };
+  const failing = (retry) => async () => {
+    throw Object.assign(new Error("file download failed: HTTP 5xx"), { retry });
+  };
+  const noDistance = async () => (await lapsOf(9002)).every(([metres]) => metres === 0);
+  download = failing(false);
+  let lines = await quietly(() => push("activity-files", notice(9002)));
+  assert.strictEqual(downloads.length, fetched + 1, "refused for good: not tried again");
+  assert.ok(lines.some((l) => l.includes("activityFiles 90029-file for user 1 failed")), "and in the log");
+  download = failing(true);
+  lines = await quietly(() => push("activity-files", notice(9002)));
+  assert.strictEqual(downloads.length, fetched + 4, "a temporary failure is tried twice more");
+  assert.ok(!lines.some((l) => l.includes("token=")), "the address, with its token, is never logged");
+  download = async () => SWIM_FIT.subarray(0, 300);
+  await quietly(() => push("activity-files", notice(9002)));
+  assert.ok(await noDistance(), "none of that touched the workout");
+  let tries = 0;
+  download = async () => (++tries === 1 ? failing(true)() : SWIM_FIT);
+  await quietly(() => push("activity-files", notice(9002)));
+  assert.deepStrictEqual((await lapsOf(9002)).map((l) => l[0]), [200, 0, 100, 0, 50], "the second try brings the distances");
+  console.log("✅ A failed download is tried again, a damaged file changes nothing");
 
   server.close();
   console.log("\n🎉 All Garmin ingestion tests passed!");

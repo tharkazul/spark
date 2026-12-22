@@ -18,6 +18,10 @@
  * same follow-up as a Strava upload: rooka total, app refresh, coach reaction (only
  * with AI consent).
  *
+ * Activity files: the details have no distance during a pool swim, the watch's original
+ * file does. Garmin only announces a file; for a pool swim it is fetched, its laps
+ * (services/fitLaps.js) replace the ones without distance, and the file itself isn't kept.
+ *
  * Health: dailies, sleeps, body composition and user metrics (VO2 max) fill the
  * biometrics columns Apple Health fills, per calendar day, so readiness and the
  * recovery views read them unchanged. HRV gets its own column (hrv_rmssd): Garmin's
@@ -34,12 +38,16 @@ const db = require("./db");
 const activityMerge = require("./activityMerge");
 const athleteFacts = require("./athleteFacts");
 const { hasAiConsent } = require("./aiConsent");
+const { poolSwimLaps } = require("./fitLaps");
 
 // The steps every import ends with, loaded when first needed (services/utils pulls in
 // the AI and push modules) and replaceable in tests.
 const deps = {
   utils: () => require("./utils"),
   sendSSEEvent: (...args) => require("./sse").sendSSEEvent(...args),
+  downloadFile: (...args) => require("./garmin").downloadFile(...args),
+  // Garmin announces a file once, so a download that fails is tried again after these waits.
+  fileRetryMs: [60 * 1000, 15 * 60 * 1000],
 };
 
 // A coach reaction says "you just did this": not for a workout from days ago that
@@ -368,6 +376,39 @@ async function updateActivity(id, fields) {
   await dbRun(`UPDATE activities SET ${cols.map((c) => `${c} = ?`).join(", ")} WHERE id = ?`, [...cols.map((c) => fields[c]), id]);
 }
 
+function parseLaps(json) {
+  try {
+    const list = JSON.parse(json || "[]");
+    return Array.isArray(list) ? list : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+const hasLapDistance = (laps) => laps.some((l) => l && l.distance > 0);
+
+/**
+ * One lap list out of two for the same swim: the distances from the file, and heart rate from
+ * whichever has it (a chest strap's readings can miss from the file's laps). Heart rate is only
+ * taken over when both lists have the same laps.
+ */
+function withHeartRate(laps, other) {
+  if (laps.length !== other.length) return laps;
+  return laps.map((l, i) => ({
+    ...l,
+    average_heartrate: l.average_heartrate ?? other[i].average_heartrate ?? null,
+    max_heartrate: l.max_heartrate ?? other[i].max_heartrate ?? null,
+  }));
+}
+
+/** The laps to store when newer ones come in: laps without distance never replace laps with. */
+function newerLaps(storedJson, incomingJson) {
+  const stored = parseLaps(storedJson);
+  const incoming = parseLaps(incomingJson);
+  if (!hasLapDistance(stored) || hasLapDistance(incoming)) return incomingJson;
+  return JSON.stringify(withHeartRate(stored, incoming));
+}
+
 /** A newer push for a workout already stored from Garmin. */
 async function updateOwnActivity(userId, row, a) {
   // Strava or Suunto brought the title and times: Garmin only fills what they lack.
@@ -383,6 +424,7 @@ async function updateOwnActivity(userId, row, a) {
   // Garmin leads this workout: its newer data replaces its older data.
   const fields = {};
   for (const c of ACTIVITY_FIELDS) if (a[c] !== undefined && a[c] !== null) fields[c] = a[c];
+  if (fields.laps_json) fields.laps_json = newerLaps(row.laps_json, fields.laps_json);
   const merged = { ...row, ...fields };
   fields.rooka_score = await scoreFor(userId, { ...merged, startIso: row.start_date });
   fields.tss = tssFor(merged.moving_time_min);
@@ -450,7 +492,69 @@ async function importActivity(userId, item, opts) {
   // Already here from Strava or Apple Health (Garmin Connect uploads to both): merge, don't duplicate.
   const id = (await activityMerge.absorbIfDuplicate(userId, incoming)) || (await insertActivity(userId, a));
   await afterImport(userId, id, { created: true, localStart: a.localStart });
+  await importWaitingFile(userId, a.activityId);
   return true;
+}
+
+// ---------------------------------------------------------------------------
+// Activity files: the distances of a pool swim
+// ---------------------------------------------------------------------------
+
+const FILE_VALID_MS = 24 * 3600 * 1000;
+
+// Files announced before their workout came in, by athlete and activity. Kept in memory: a
+// restart in between costs that one swim its lap distances, nothing else.
+const waitingFiles = new Map();
+const fileKey = (userId, activityId) => `${userId}:${activityId}`;
+
+const isPoolSwim = (type) => /SWIM/i.test(type || "") && !/OPEN_WATER|TRANSITION/i.test(type);
+
+/** One announced file. Only a pool swim whose laps have no distance yet needs it. */
+async function importActivityFile(userId, item, attempt = 0) {
+  if (!isPoolSwim(item.activityType) || String(item.fileType).toUpperCase() !== "FIT") return false;
+  if (!item.activityId || !item.callbackURL) return false;
+  const activityId = String(item.activityId);
+  const row = await dbGet(`SELECT id, laps_json, is_hidden FROM activities WHERE user_id = ? AND garmin_activity_id = ?`, [userId, activityId]);
+  if (!row) {
+    const now = Date.now();
+    for (const [key, file] of waitingFiles) if (now - file.since > FILE_VALID_MS) waitingFiles.delete(key);
+    waitingFiles.set(fileKey(userId, activityId), { item, since: now });
+    return false;
+  }
+  const stored = parseLaps(row.laps_json);
+  if (row.is_hidden || hasLapDistance(stored)) return false;
+
+  let file;
+  try {
+    file = await deps.downloadFile(userId, item.callbackURL);
+  } catch (e) {
+    const wait = deps.fileRetryMs[attempt];
+    if (!e.retry || wait === undefined) throw e;
+    console.warn(`[Garmin] activity ${activityId} for user ${userId}: ${e.message}; trying again in ${Math.round(wait / 1000)} s`);
+    // Outside the queue, so the athlete's other data doesn't wait for it.
+    setTimeout(() => {
+      serialized(userId, () => importActivityFile(userId, item, attempt + 1)).catch((err) =>
+        console.error(`[Garmin] activity file ${activityId} for user ${userId} failed:`, err.message),
+      );
+    }, wait).unref();
+    return false;
+  }
+  const laps = poolSwimLaps(file);
+  if (!laps.length) return false;
+  await updateActivity(row.id, { laps_json: JSON.stringify(withHeartRate(laps, stored)) });
+  await afterImport(userId, row.id, { created: false });
+  return true;
+}
+
+/** The file that was announced before this workout came in, if any. */
+async function importWaitingFile(userId, activityId) {
+  const key = fileKey(userId, activityId);
+  const waiting = waitingFiles.get(key);
+  if (!waiting) return;
+  waitingFiles.delete(key);
+  await importActivityFile(userId, waiting.item).catch((e) =>
+    console.error(`[Garmin] activity file ${activityId} for user ${userId} failed:`, e.message),
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -583,6 +687,7 @@ const handlers = {
     importActivity(u, item, { details: false, editOnly: true }),
   ),
   "activity-details": pushHandler("activityDetails", "ACTIVITY_EXPORT", (u, item) => importActivity(u, item, { details: true })),
+  "activity-files": pushHandler("activityFiles", "ACTIVITY_EXPORT", (u, item) => importActivityFile(u, item)),
   dailies: pushHandler("dailies", "HEALTH_EXPORT", importDaily),
   sleeps: pushHandler("sleeps", "HEALTH_EXPORT", importSleep),
   hrv: pushHandler("hrv", "HEALTH_EXPORT", importHrv),
