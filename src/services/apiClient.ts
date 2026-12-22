@@ -53,6 +53,14 @@ export const setOnNetworkErrorHandler = (callback: ((endpoint: string) => void) 
   onNetworkErrorCallback = callback;
 };
 
+/**
+ * Header values must be plain ASCII. On Android, Expo's fetch hands them to OkHttp, which throws on
+ * anything else before the request leaves the phone, so every call fails as "no internet". The "·"
+ * in the app version did exactly that on every phone running an OTA update. iOS lets it through.
+ */
+export const toHeaderValue = (value: string): string =>
+  value.replace(/·/g, '-').replace(/[^\x20-\x7E]/g, '');
+
 export interface ApiClientOptions extends RequestInit {
   skipAuthInterceptor?: boolean;
 }
@@ -107,6 +115,8 @@ export async function apiClient<T>(
   if (authToken) {
     headers['Authorization'] = `Bearer ${authToken}`;
   }
+
+  for (const name of Object.keys(headers)) headers[name] = toHeaderValue(String(headers[name]));
 
   let response: Response;
   try {
