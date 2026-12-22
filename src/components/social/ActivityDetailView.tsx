@@ -757,9 +757,13 @@ export const ActivityDetailView: React.FC<ActivityDetailViewProps> = ({
   // numbered, and the total counts only the laps that moved: that is what
   // matches the distance and moving time on the Details page.
   const isRestLap = (lap: ActivityLap) => lap.distance_km < 0.005;
+  // No lap has a distance when the source didn't send any (Garmin's pool swims).
+  // Then nothing tells a rest from a swim: number every lap, and leave out the
+  // distance, the pace and the total.
+  const lapsHaveDistance = laps.some((lap) => !isRestLap(lap));
   let activeLapNo = 0;
   const lapRows = laps.map((lap) => {
-    const rest = isRestLap(lap);
+    const rest = lapsHaveDistance && isRestLap(lap);
     return { lap, rest, label: rest ? t('activityDetail.lapRest') : `#${++activeLapNo}` };
   });
   const lapTotals = laps.reduce(
@@ -1402,15 +1406,19 @@ export const ActivityDetailView: React.FC<ActivityDetailViewProps> = ({
                   <Text className="text-[11px] font-semibold text-theme-muted uppercase tracking-wider w-12">
                     {t('activityDetail.lap')}
                   </Text>
-                  <Text className="text-[11px] font-semibold text-theme-muted uppercase tracking-wider w-16">
-                    {t('activityDetail.dist')}
-                  </Text>
+                  {lapsHaveDistance && (
+                    <Text className="text-[11px] font-semibold text-theme-muted uppercase tracking-wider w-16">
+                      {t('activityDetail.dist')}
+                    </Text>
+                  )}
                   <Text className="text-[11px] font-semibold text-theme-muted uppercase tracking-wider w-14">
                     {t('activityDetail.lapTime')}
                   </Text>
-                  <Text className="text-[11px] font-semibold text-theme-muted uppercase tracking-wider flex-1">
-                    {isCycling ? t('activityDetail.speed') : t('activityDetail.pace')}
-                  </Text>
+                  {lapsHaveDistance && (
+                    <Text className="text-[11px] font-semibold text-theme-muted uppercase tracking-wider flex-1">
+                      {isCycling ? t('activityDetail.speed') : t('activityDetail.pace')}
+                    </Text>
+                  )}
                   <Text className="text-[11px] font-semibold text-theme-muted uppercase tracking-wider w-16 text-right">
                     {t('activityDetail.avgHr')}
                   </Text>
@@ -1423,13 +1431,15 @@ export const ActivityDetailView: React.FC<ActivityDetailViewProps> = ({
                     className="flex-row justify-between items-center py-2.5 px-1 border-b border-theme-border/60"
                   >
                     <Text className="text-xs font-bold font-rajdhani text-theme-muted w-12">{label}</Text>
-                    <Text
-                      className={`text-xs font-bold font-rajdhani w-16 tabular-nums ${
-                        rest ? 'text-theme-muted' : 'text-theme-text'
-                      }`}
-                    >
-                      {rest ? '--' : `${lap.distance_km.toFixed(2)} km`}
-                    </Text>
+                    {lapsHaveDistance && (
+                      <Text
+                        className={`text-xs font-bold font-rajdhani w-16 tabular-nums ${
+                          rest ? 'text-theme-muted' : 'text-theme-text'
+                        }`}
+                      >
+                        {rest ? '--' : `${lap.distance_km.toFixed(2)} km`}
+                      </Text>
+                    )}
                     <Text
                       className={`text-xs font-bold font-rajdhani w-14 tabular-nums ${
                         rest ? 'text-theme-muted' : 'text-theme-text'
@@ -1437,9 +1447,11 @@ export const ActivityDetailView: React.FC<ActivityDetailViewProps> = ({
                     >
                       {formatEffortDuration(lap.elapsed_time_min * 60)}
                     </Text>
-                    <Text className="text-xs font-medium font-rajdhani text-theme-muted flex-1 tabular-nums">
-                      {(!rest && lap.split_pace) || '--'}
-                    </Text>
+                    {lapsHaveDistance && (
+                      <Text className="text-xs font-medium font-rajdhani text-theme-muted flex-1 tabular-nums">
+                        {(!rest && lap.split_pace) || '--'}
+                      </Text>
+                    )}
                     <Text
                       className={`text-xs font-medium font-rajdhani w-16 text-right tabular-nums ${
                         lap.average_heartrate && !rest ? 'text-rose-500' : 'text-theme-muted'
@@ -1451,28 +1463,30 @@ export const ActivityDetailView: React.FC<ActivityDetailViewProps> = ({
                 ))}
 
                 {/* Total of the laps that moved; rest alongside, as sources leave it out of moving time. */}
-                <View className="flex-row justify-between items-center pt-3 px-1">
-                  <Text className="text-xs font-extrabold font-rajdhani text-theme-text w-12">
-                    {t('activityDetail.lapTotal')}
-                  </Text>
-                  <Text className="text-xs font-extrabold font-rajdhani text-theme-text w-16 tabular-nums">
-                    {lapTotals.km.toFixed(2)} km
-                  </Text>
-                  <Text className="text-xs font-extrabold font-rajdhani text-theme-text w-14 tabular-nums">
-                    {formatEffortDuration(lapTotals.min * 60)}
-                  </Text>
-                  <Text className="text-xs font-bold font-rajdhani text-theme-text flex-1 tabular-nums">
-                    {calculateEffortPaceOrSpeed(lapTotals.min * 60, lapTotals.km * 1000, isCycling, isSwim) || '--'}
-                  </Text>
-                  <Text
-                    className={`text-xs font-bold font-rajdhani w-16 text-right tabular-nums ${
-                      lapTotalHr ? 'text-rose-500' : 'text-theme-muted'
-                    }`}
-                  >
-                    {lapTotalHr ? `${lapTotalHr} bpm` : '--'}
-                  </Text>
-                </View>
-                {lapTotals.restMin > 0 && (
+                {lapsHaveDistance && (
+                  <View className="flex-row justify-between items-center pt-3 px-1">
+                    <Text className="text-xs font-extrabold font-rajdhani text-theme-text w-12">
+                      {t('activityDetail.lapTotal')}
+                    </Text>
+                    <Text className="text-xs font-extrabold font-rajdhani text-theme-text w-16 tabular-nums">
+                      {lapTotals.km.toFixed(2)} km
+                    </Text>
+                    <Text className="text-xs font-extrabold font-rajdhani text-theme-text w-14 tabular-nums">
+                      {formatEffortDuration(lapTotals.min * 60)}
+                    </Text>
+                    <Text className="text-xs font-bold font-rajdhani text-theme-text flex-1 tabular-nums">
+                      {calculateEffortPaceOrSpeed(lapTotals.min * 60, lapTotals.km * 1000, isCycling, isSwim) || '--'}
+                    </Text>
+                    <Text
+                      className={`text-xs font-bold font-rajdhani w-16 text-right tabular-nums ${
+                        lapTotalHr ? 'text-rose-500' : 'text-theme-muted'
+                      }`}
+                    >
+                      {lapTotalHr ? `${lapTotalHr} bpm` : '--'}
+                    </Text>
+                  </View>
+                )}
+                {lapsHaveDistance && lapTotals.restMin > 0 && (
                   <Text className="text-xs font-medium font-rajdhani text-theme-muted px-1 pt-1">
                     {t('activityDetail.lapRestTotal', { time: formatEffortDuration(lapTotals.restMin * 60) })}
                   </Text>

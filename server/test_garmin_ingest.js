@@ -515,6 +515,41 @@ const summary = (fields) => ({
   assert.ok(own > 0 && own < serverJs.indexOf('app.use(bodyParser.json({ limit: "1mb" }))'), "server.js reads Garmin's messages before its general limit applies");
   console.log("✅ A three-hour run with a sample per second comes in whole; strangers' messages aren't read and refused ones are logged");
 
+  // -------------------------------------------------------------------------
+  // 10. A pool swim: Garmin sends its laps without any distance
+  // -------------------------------------------------------------------------
+  const swimStart = nowSec - 230 * HOUR;
+  await push("activity-details", {
+    activityDetails: [
+      {
+        userId: "garmin-u1",
+        activityId: 9002,
+        summaryId: "9002-detail",
+        summary: { activityType: "LAP_SWIMMING", activityName: "Pool swim", startTimeInSeconds: swimStart, durationInSeconds: 240, distanceInMeters: 200, numberOfActiveLengths: 8 },
+        samples: Array.from({ length: 300 }, (_, i) => ({
+          startTimeInSeconds: swimStart + i,
+          ...(i === 0 ? { totalDistanceInMeters: 0 } : { heartRate: i < 149 ? 104 : 150 }),
+          timerDurationInSeconds: Math.min(i, 240),
+          clockDurationInSeconds: i,
+        })),
+        laps: [0, 149, 239].map((s) => ({ startTimeInSeconds: swimStart + s })),
+      },
+    ],
+  });
+  const swim = await get(`SELECT distance_km, sport_type, laps_json FROM activities WHERE garmin_activity_id = '9002'`);
+  assert.deepStrictEqual([swim.distance_km, swim.sport_type], [0.2, "Swim"], "the swim's own distance is known");
+  assert.strictEqual(
+    realUtils.formatLapsForPrompt(swim.laps_json, swim.sport_type),
+    "(no distance or pace per lap in this recording, some laps may be rests) 1. 2:29 104bpm; 2. 1:30 150bpm; 3. 1:01 150bpm",
+    "the coach gets times and heart rate, not 0.00km",
+  );
+  const withRest = JSON.stringify([
+    { distance: 100, elapsed_time: 120, moving_time: 118, average_speed: 0.847, average_heartrate: 140 },
+    { distance: 0, elapsed_time: 30, moving_time: 0, average_speed: 0, average_heartrate: 120 },
+  ]);
+  assert.strictEqual(realUtils.formatLapsForPrompt(withRest, "Swim"), "1. 0.1km 1:58/100m 140bpm; 2. 0.00km 0:30 120bpm", "laps with distances read as before");
+  console.log("✅ A pool swim's laps come in without distance, and the coach is told so");
+
   server.close();
   console.log("\n🎉 All Garmin ingestion tests passed!");
   setTimeout(() => {
