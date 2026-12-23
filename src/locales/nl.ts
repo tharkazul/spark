@@ -2143,6 +2143,7 @@ export const nl: TranslationKeys = {
     setupProgress: "{done} van {total}",
     setupStep1Title: "Koppel je horloge",
     setupStep1Body: "Synchroniseer trainingen en herstel via Garmin, Apple Health of Suunto zodat je schema automatisch meebeweegt.",
+    setupStep1BodyAndroid: "Synchroniseer trainingen en herstel via Garmin of Suunto zodat je schema automatisch meebeweegt.",
     setupStep1Cta: "Apparaat koppelen",
     setupStep2Title: "Kies je trainings- en rustdagen",
     setupStep2Body: "Geef aan op welke dagen je traint en rust, zodat rooka rond jouw echte week plant.",

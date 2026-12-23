@@ -230,6 +230,11 @@ console.log("🏃 Running Workout Planning unit tests...\n");
       [{ sport: "Strength", steps_json: [t(10, "warmup"), block(3, reps(10), sec(90)), block(4, dist(100), sec(60)), block(3, reps(12), sec(45)), t(5, "cooldown")] }, 34],
       [{ sport: "Strength", steps_json: [t(5, "warmup"), block(4, reps(15), reps(10), reps(20), reps(12), sec(60)), t(5, "cooldown")] }, 29],
       [{ sport: "Run", steps_json: [t(10, "warmup"), block(5, dist(1000), sec(90)), t(10, "cooldown")] }, 53],
+      // One repeat's length in the title is not the session's length
+      [{ sport: "Run", title: "Threshold intervals 4 × 6 min", steps_json: [t(15, "warmup"), block(4, t(6), sec(120)), t(10, "cooldown")] }, 57],
+      [{ sport: "Run", title: "Tempo 3x10 min", details: "3 x 10 min hard, 50 min in all" }, 50],
+      [{ sport: "Run", title: "45 min tempo with 3 x 10 min" }, 45],
+      [{ sport: "Swim", title: "30-Min EVF & Pull Technique" }, 30],
     ];
     for (const [workout, expected] of cases) {
       const server = calculateWorkoutDurationMinutes(workout);

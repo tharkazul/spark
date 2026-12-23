@@ -2143,6 +2143,7 @@ export const fr: TranslationKeys = {
     setupProgress: "{done} sur {total}",
     setupStep1Title: "Connectez votre montre",
     setupStep1Body: "Synchronisez vos séances et votre récupération via Garmin, Apple Santé ou Suunto pour que votre plan s'adapte automatiquement.",
+    setupStep1BodyAndroid: "Synchronisez vos séances et votre récupération via Garmin ou Suunto pour que votre plan s'adapte automatiquement.",
     setupStep1Cta: "Connecter un appareil",
     setupStep2Title: "Choisissez vos jours d'entraînement et de repos",
     setupStep2Body: "Indiquez vos jours d'entraînement et de repos afin que rooka planifie selon votre vraie semaine.",

@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AppState, DeviceEventEmitter, Text, View } from 'react-native';
+import { AppState, DeviceEventEmitter, Platform, Text, View } from 'react-native';
 import Animated, { LinearTransition, useReducedMotion } from 'react-native-reanimated';
 
 import { SemanticColors } from '@/constants/theme';
@@ -204,10 +204,8 @@ export function HomeWeek1SetupCard({
       done: setupState.steps.connect,
       icon: 'watch-outline',
       title: t('home.setupStep1Title', 'Connect your watch'),
-      body: t(
-        'home.setupStep1Body',
-        'Sync workouts and recovery from Garmin, Apple Health or Suunto so your plan adapts automatically.'
-      ),
+      // Apple Health is iPhone only
+      body: t(Platform.OS === 'android' ? 'home.setupStep1BodyAndroid' : 'home.setupStep1Body'),
       ctaLabel: t('home.setupStep1Cta', 'Connect device'),
       onPress: handleConnectPress,
     },

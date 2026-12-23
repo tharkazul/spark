@@ -3,6 +3,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useRouter, useSegments } from 'expo-router';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
 import { useColorScheme, View, ActivityIndicator, DeviceEventEmitter, AppState } from 'react-native';
 import { startUsageStats } from '../services/analytics';
 import React, { useEffect } from 'react';
@@ -115,6 +116,8 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+        {/* Dark clock and battery icons on the light theme: Android otherwise keeps them white */}
+        <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
         <AppProviders>
           <KeyboardProvider>
             <KeyboardMotionProvider>

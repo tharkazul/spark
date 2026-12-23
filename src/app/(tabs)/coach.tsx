@@ -24,7 +24,7 @@ import {
 } from 'react-native';
 import Reanimated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useKeyboardMotionContext } from '../../context/KeyboardMotionContext';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChatWorkoutSheet } from '../../components/chat/ChatWorkoutSheet';
 import { ChatFuelingSheet } from '../../components/chat/ChatFuelingSheet';
 import { InvitePartnerModal } from '../../components/dashboard/InvitePartnerModal';
@@ -1075,7 +1075,9 @@ export default function CoachScreen() {
   const dateBadgeStr = now.toLocaleDateString(getLocaleTag(language), { weekday: 'short', month: 'short', day: 'numeric' });
 
   return (
-    <SafeAreaView className="flex-1 dark:bg-theme-bg bg-neutral-50" edges={['top']}>
+    // Top spacing from the insets, like the other tabs: on Android a SafeAreaView sometimes had
+    // none on its first open, which put the header under the clock.
+    <View className="flex-1 dark:bg-theme-bg bg-neutral-50" style={{ paddingTop: insets.top }}>
       <Reanimated.View style={[{ flex: 1 }, keyboardRoomStyle]}>
         {/* Click-to-Expand Image Lightbox Modal */}
         <Modal
@@ -1722,6 +1724,6 @@ export default function CoachScreen() {
           )}
         </View>
       </Reanimated.View>
-    </SafeAreaView>
+    </View>
   );
 }

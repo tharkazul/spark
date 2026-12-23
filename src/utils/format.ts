@@ -309,6 +309,20 @@ export function minutesFromRooka(points: number): number {
   return Math.max(5, Math.round((points / 55) * 60));
 }
 
+/**
+ * The minutes a text states for the whole session ("45 min Tempo"), or null. The length of one
+ * repeat ("4 × 6 min", "3x10 min") is skipped: it once showed a 57-minute interval session as
+ * "6 min". Shared by the app (src/utils/format.ts) and the server (workoutPlanning.js): keep
+ * the two identical.
+ */
+export function statedMinutes(text: unknown): number | null {
+  const re = /(\d+\s*[x×*]\s*)?\b(\d+)\s*(?:-|–|\s)?(?:min|mins|minute|minutes)\b/gi;
+  for (const m of String(text || '').matchAll(re)) {
+    if (!m[1]) return parseInt(m[2], 10);
+  }
+  return null;
+}
+
 export function calculateWorkoutDurationMinutes(workout: any): number {
   if (!workout) return 45;
 
@@ -326,10 +340,8 @@ export function calculateWorkoutDurationMinutes(workout: any): number {
 
   // 2. Title matching: e.g. "30-Min EVF & Pull Technique" or "45 min Tempo"
   const title = workout.title || workout.description || '';
-  const titleMatch = title.match(/\b(\d+)\s*(?:-|–|\s)?(?:min|mins|minute|minutes)\b/i);
-  if (titleMatch) {
-    return parseInt(titleMatch[1], 10);
-  }
+  const titleMinutes = statedMinutes(title);
+  if (titleMinutes !== null) return titleMinutes;
 
   // 3. Structured steps calculation (including distance steps e.g. 200m or 1500m swim)
   if (workout.steps_json) {
@@ -377,10 +389,8 @@ export function calculateWorkoutDurationMinutes(workout: any): number {
   // 4. Details / notes matching: look for explicit "30 min" or "30 mins", NOT meters like "200m"
   const details = workout.details || workout.notes || '';
   if (details) {
-    const detailsMatch = details.match(/\b(\d+)\s*(?:min|mins|minute|minutes)\b/i);
-    if (detailsMatch) {
-      return parseInt(detailsMatch[1], 10);
-    }
+    const detailMinutes = statedMinutes(details);
+    if (detailMinutes !== null) return detailMinutes;
   }
 
   // 5. No steps and no stated minutes: the length the device exports give it (Garmin,

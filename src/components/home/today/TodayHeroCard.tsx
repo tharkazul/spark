@@ -237,8 +237,9 @@ export function TodayHeroCard({
           >
             <Text
               className="text-2xl font-extrabold"
-              style={{ color: P.text, ...P.onArt }}
-              numberOfLines={2}
+              // Wraps before the art's subject, which stands in the right fifth of the card
+              style={{ color: P.text, ...P.onArt, maxWidth: lead ? '80%' : undefined }}
+              numberOfLines={3}
             >
               {isBrick ? t('home.brickTitle') : lead ? lead.title : t('home.tomorrowRest')}
             </Text>

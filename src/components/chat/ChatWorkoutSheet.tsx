@@ -161,7 +161,8 @@ export function ChatWorkoutSheet({
               <Ionicons name="moon" size={28} color={theme.textSecondary} />
             </View>
             <Text className="text-base text-theme-muted text-center mt-3 mb-5">
-              {t('coach.noWorkoutScheduled', 'No structured workout scheduled for today.')}
+              {/* A rest day can be any day of the plan; only an empty pill is about today */}
+              {workout ? t('dashboard.restDayDetails') : t('coach.noWorkoutScheduled', 'No structured workout scheduled for today.')}
             </Text>
             <TodayActionButton className="self-stretch" label={t('coach.viewFullPlan', 'View full plan')} icon="calendar-outline" onPress={onViewPlan} />
           </View>

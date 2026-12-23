@@ -812,9 +812,9 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
             activeOpacity={0.7}
             className="p-3 bg-theme-bg rounded-xl flex-row items-center justify-between"
           >
-            <View className="flex-row items-center">
+            <View className="flex-1 flex-row items-center">
               <Ionicons name="shield-checkmark-outline" size={18} color={theme.textSecondary} />
-              <Text className="text-theme-text font-bold text-xs ml-3">{t('account.privacyPolicy')}</Text>
+              <Text className="text-theme-text font-bold text-xs ml-3 flex-1">{t('account.privacyPolicy')}</Text>
             </View>
             <Ionicons name="open-outline" size={16} color={theme.textSecondary} />
           </TouchableOpacity>
@@ -824,9 +824,9 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
             activeOpacity={0.7}
             className="p-3 bg-theme-bg rounded-xl flex-row items-center justify-between"
           >
-            <View className="flex-row items-center">
+            <View className="flex-1 flex-row items-center">
               <Ionicons name="document-text-outline" size={18} color={theme.textSecondary} />
-              <Text className="text-theme-text font-bold text-xs ml-3">{t('account.termsOfService')}</Text>
+              <Text className="text-theme-text font-bold text-xs ml-3 flex-1">{t('account.termsOfService')}</Text>
             </View>
             <Ionicons name="open-outline" size={16} color={theme.textSecondary} />
           </TouchableOpacity>
@@ -837,13 +837,13 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
             activeOpacity={0.7}
             className="p-3 bg-theme-bg rounded-xl flex-row items-center justify-between"
           >
-            <View className="flex-row items-center">
+            <View className="flex-1 flex-row items-center">
               {exporting ? (
                 <ActivityIndicator size="small" color={theme.tint} />
               ) : (
                 <Ionicons name="download-outline" size={18} color={theme.textSecondary} />
               )}
-              <Text className="text-theme-text font-bold text-xs ml-3">{t('account.exportAccountData')}</Text>
+              <Text className="text-theme-text font-bold text-xs ml-3 flex-1">{t('account.exportAccountData')}</Text>
             </View>
             <Ionicons name="chevron-forward" size={16} color={theme.textSecondary} />
           </TouchableOpacity>

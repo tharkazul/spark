@@ -2141,6 +2141,7 @@ export const en = {
     setupProgress: "{done} of {total}",
     setupStep1Title: "Connect your watch",
     setupStep1Body: "Sync workouts and recovery from Garmin, Apple Health or Suunto so your plan adapts automatically.",
+    setupStep1BodyAndroid: "Sync workouts and recovery from Garmin or Suunto so your plan adapts automatically.",
     setupStep1Cta: "Connect device",
     setupStep2Title: "Set your training & rest days",
     setupStep2Body: "Pick which days you train and which days you rest so rooka builds sessions around your real week.",
