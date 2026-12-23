@@ -24,6 +24,8 @@ It does when any of these change:
 | 4 | [Home screen widget](#4-home-screen-widget) | `expo-widgets` (iOS), Android widget library or SDK 58 | Idea |
 | 5 | [Android Health Connect](#5-android-health-connect) | `react-native-health-connect`, Health Connect permissions | Planned |
 | 6 | [Share photos to the coach](#6-share-photos-to-the-coach) | `expo-sharing` share extension (iOS), intent filter (Android), App Group | Planned |
+| 7 | [Record a workout in rooka](#7-record-a-workout-in-rooka) | `expo-location` + `expo-task-manager`, background location, Android foreground service | Idea |
+| 8 | [Smart trainer control (ERG)](#8-smart-trainer-control-erg) | Bluetooth library, Bluetooth permissions | Idea |
 
 ### 1. Barcode scanner for food
 
@@ -76,6 +78,33 @@ rooka shows up in the iOS and Android share sheet. Sharing a photo (a body-compo
 - **Risk:** on iOS the extension opens the main app instead of handling the photo in the share sheet. Expo's docs say Apple doesn't officially support this and a future iOS version may break it. Many apps do the same.
 - **Store forms:** no new data types (photos already go to the coach from the library), so privacy labels and Data safety stay the same.
 - **Estimate:** about 1 day, plus testing on a real iPhone and Android phone.
+
+### 7. Record a workout in rooka
+
+A "Start workout" button that records time, distance, pace and route on the phone. Strava doesn't allow its data in an app with an AI coach (Dec 2026), so athletes who only record with Strava have to type every workout in by hand. A recording made in rooka is rooka's own data: the coach can use it, and it needs nobody's approval.
+
+- **First version:** start from today's planned session or start a free one (run, ride, walk). Big timer, distance, current and average pace, manual laps, pause and finish. With a planned session, show the current step and count it down, with a sound or vibration at each change.
+- **Later:** auto-pause, spoken cues, heart rate from a Bluetooth chest strap (shares its library with item 8), a Live Activity on the lock screen (shares its module with item 4).
+- **Native:** `expo-location` and `expo-task-manager`. Recording has to go on with the screen locked, so on iOS the `location` background mode, and on Android a foreground service of type `location` with a permanent notification. Neither works in Expo Go.
+- **Permissions:** Expo's docs ask for "Always" location on iOS for background recording. Test first whether a recording started in the open app also keeps running with "While using the app": fewer athletes will refuse that.
+- **Store review:** Google probably counts recording with the screen off as background location: a declaration form, a short demo video and an explanation in the app before the permission prompt. Android 14+ foreground services are declared in Play Console too. Location is a new data type in the App Store privacy labels, Play Data safety and the privacy policy.
+- **Server:** save it as a normal activity with route, laps and pace (`polyline`, `laps_json`), score it like a synced workout and link it to the planned session. If the same workout also arrives from a watch, keep one.
+- **Don't lose a recording:** write points to the phone as they come in, so a crash or a phone without signal loses nothing, and upload when online.
+- **Open questions:** may a recording be posted to Strava with "Post to Strava"? How much battery does an hour cost? Some Android brands stop background apps, so it needs testing on more than one phone.
+- **Size:** the biggest item on this list, and most of the work is testing outdoors with the screen locked. Release it to a few athletes first.
+
+### 8. Smart trainer control (ERG)
+
+Connect a smart bike trainer over Bluetooth and let rooka set the resistance, so the athlete rides exactly the watts the coach planned.
+
+- **What athletes have today:** planned bike sessions can already be sent to TrainerDay, whose app controls the trainer in ERG mode. This item keeps everything in rooka, and gets the finished ride back in without another app.
+- **How:** most current trainers support the Bluetooth standard for fitness machines (FTMS), which lets an app set a target power. Check the exact commands against the FTMS specification when building. Older trainers with only their own protocol are left out.
+- **Native:** a Bluetooth library with a config plugin. `react-native-ble-plx` is the best known, but its README doesn't mention the new React Native architecture and was last tested with much older Expo versions. Try it in a small test build before planning anything around it. Adds the Bluetooth permissions on both platforms.
+- **App:** find and remember the trainer, then a ride screen with target and actual watts, cadence, heart rate, time left in the step and the next step. Skip a step, pause, make it 5% easier or harder, and switch ERG off. Keep the screen on.
+- **Safety:** build the resistance up gradually, and let go of it when the athlete stops pedalling or the connection drops.
+- **Needs:** the athlete's FTP, because the coach's bike steps are turned into watts, and item 7's recording screen and storage. Indoors it needs no GPS.
+- **Testing:** a real trainer is a must, ideally from two brands.
+- **Order:** after item 7. If 1.2.0 gets too big, move this to 1.3.0.
 
 ## Adding to the list
 
