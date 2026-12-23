@@ -31,10 +31,14 @@ import {
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function PushNotificationListener() {
-  const { isAuthenticated } = useUser();
+  const { isAuthenticated, user } = useUser();
+  // A new athlete is asked at the end of onboarding, where the coach says what for.
+  const onboarded = Boolean(user?.onboarding_completed);
+  useEffect(() => {
+    if (isAuthenticated && onboarded) registerForPushNotificationsAsync();
+  }, [isAuthenticated, onboarded]);
   useEffect(() => {
     if (isAuthenticated) {
-      registerForPushNotificationsAsync();
       const cleanup = setupNotificationListeners((notification) => {
         const data = notification?.request?.content?.data;
         if (

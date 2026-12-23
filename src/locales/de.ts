@@ -229,6 +229,9 @@ export const de: TranslationKeys = {
     ageTitle: 'Dein Alter',
     ageSubtitle: "Dient der Berechnung der Herzfrequenzzonen (220 - Alter). Du kannst es leer lassen und die Zonen später anpassen.",
     ageOutOfRange: "Gib ein Alter zwischen {min} und {max} ein oder lass das Feld leer.",
+    notificationsPrompt: "Dein Plan ist fertig! Soll ich dir eine Mitteilung schicken, mit deiner Morgennachricht und wenn deine neue Woche geplant ist? Du kannst das jederzeit im Profil ausschalten.",
+    notificationsYes: "Ja, halte mich auf dem Laufenden",
+    notificationsLater: "Nicht jetzt",
     ageYears: 'Jahre',
     ageMaxHr: 'Max. HF ≈ {bpm} bpm',
     baselinePlaceholderLabel: 'Bezeichnung (z.B. FTP)',
@@ -2477,8 +2480,6 @@ export const de: TranslationKeys = {
     },
   },
   membership: {
-    welcomePassBadge: "Tag-1-Willkommenspass · heute 10× Coach-Chat",
-    welcomePassBody: "Heute ist der volle rooka+ Coach-Chat freigeschaltet, damit du deinen Plan optimal einrichten kannst. Ab morgen setzt sich dein kostenloses Tageskontingent um Mitternacht zurück.",
     welcomePassMeterPill: "Tag-1-Pass (10×)",
     outOfMessagesTitle: "Kostenloses Tageskontingent aufgebraucht",
     outOfMessagesBody: "Dein kostenloses Tageskontingent wird um Mitternacht zurückgesetzt. Mit rooka+ erhältst du 10× mehr täglichen Coach-Chat.",

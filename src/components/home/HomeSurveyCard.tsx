@@ -18,7 +18,7 @@ const THANKS_MS = 2500;
 
 /**
  * The optional in-app survey on Home (server/services/survey.js). First "How did you
- * first hear about rooka?", one tap, right after onboarding. Once the account is a week
+ * first hear about rooka?", one tap, from the day after sign-up. Once the account is a week
  * old, an invitation to four short questions about the first week, in SurveySheet.
  * Each can be closed for good with the ×. Hidden whenever the server can't be reached.
  */

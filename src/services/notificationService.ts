@@ -119,6 +119,32 @@ export async function registerForPushNotificationsAsync(force = false): Promise<
   return null;
 }
 
+/** Whether the end of onboarding should ask: not on web, not when already allowed, refused for good or switched off. */
+export async function shouldAskForNotifications(): Promise<boolean> {
+  if (Platform.OS === 'web' || !Notifications) return false;
+  try {
+    if ((await AsyncStorage.getItem(PUSH_ENABLED_KEY)) === 'false') return false;
+    const { status, canAskAgain } = await Notifications.getPermissionsAsync();
+    return status !== 'granted' && canAskAgain !== false;
+  } catch (_) {
+    return false;
+  }
+}
+
+/**
+ * The answer given at the end of onboarding. Yes opens the phone's own question. "Not now" (or
+ * no to the phone) is saved as switched off, so the app doesn't ask again at the next start;
+ * the switch in Profile turns it on later.
+ */
+export async function answerNotificationsQuestion(yes: boolean): Promise<void> {
+  if (yes) {
+    await setPushNotificationsEnabled(true);
+    return;
+  }
+  track('notifications_answered', { granted: false });
+  await AsyncStorage.setItem(PUSH_ENABLED_KEY, 'false').catch(() => {});
+}
+
 export async function getPushNotificationsEnabled(): Promise<boolean> {
   if (Platform.OS === 'web' || !Notifications) {
     return false;

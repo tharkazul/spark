@@ -36,7 +36,8 @@ console.log("📋 Running survey tests...\n");
   // --- Pure logic ---
   const day = 86400000;
   const now = Date.parse("2026-12-04T12:00:00Z");
-  assert.deepStrictEqual(dueSurveys({ createdAt: "2026-12-04 08:00:00", done: [], now }), ["source_v1"], "new athlete: only the source question");
+  assert.deepStrictEqual(dueSurveys({ createdAt: "2026-12-04 08:00:00", done: [], now }), [], "first day: no questions yet");
+  assert.deepStrictEqual(dueSurveys({ createdAt: "2026-12-03 11:59:00", done: [], now }), ["source_v1"], "a day in: only the source question");
   assert.deepStrictEqual(dueSurveys({ createdAt: "2026-11-20T10:00:00.000Z", done: [], now }), ["source_v1", "feedback_v1"], "a week in: both");
   assert.deepStrictEqual(dueSurveys({ createdAt: "2026-11-27", done: [], now }), ["source_v1", "feedback_v1"], "a date-only sign-up exactly 7 days ago counts");
   assert.deepStrictEqual(dueSurveys({ createdAt: new Date(now - 6 * day).toISOString(), done: ["source_v1"], now }), [], "six days: nothing yet");

@@ -227,6 +227,9 @@ export const en = {
     ageTitle: 'Your age',
     ageSubtitle: "Used to set your heart-rate zones (220 - age). You can leave it empty and fine-tune the zones later.",
     ageOutOfRange: "Fill in an age between {min} and {max}, or leave it empty.",
+    notificationsPrompt: "Your plan is ready! Shall I send you a notification with your morning message and when your new week is planned? You can turn it off anytime in Profile.",
+    notificationsYes: "Yes, keep me posted",
+    notificationsLater: "Not now",
     ageYears: 'years',
     ageMaxHr: 'Max HR ≈ {bpm} bpm',
     baselinePlaceholderLabel: 'Label (e.g. FTP)',
@@ -2475,8 +2478,6 @@ export const en = {
     },
   },
   membership: {
-    welcomePassBadge: "Day-1 Welcome Pass · 10× coach chat today",
-    welcomePassBody: "Full rooka+ coach chat is unlocked today so you can dial in your plan. From tomorrow, your free daily allowance resets every midnight.",
     welcomePassMeterPill: "Day-1 Pass (10×)",
     outOfMessagesTitle: "Today's free coach allowance used",
     outOfMessagesBody: "Your free daily allowance resets at midnight. Upgrade to rooka+ for 10× more daily coach chat.",

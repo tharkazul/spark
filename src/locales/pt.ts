@@ -230,6 +230,9 @@ export const pt: TranslationKeys = {
     ageTitle: "A tua idade",
     ageSubtitle: "Usada para definir as tuas zonas de frequência cardíaca (220 - idade). Podes deixar em branco e ajustar as zonas mais tarde.",
     ageOutOfRange: "Indica uma idade entre {min} e {max}, ou deixa em branco.",
+    notificationsPrompt: "O teu plano está pronto! Queres receber uma notificação com a tua mensagem da manhã e quando a tua nova semana estiver planeada? Podes desligar quando quiseres no Perfil.",
+    notificationsYes: "Sim, mantém-me a par",
+    notificationsLater: "Agora não",
     ageYears: "anos",
     ageMaxHr: "FC máx. ≈ {bpm} bpm",
     baselinePlaceholderLabel: "Nome (ex. FTP)",
@@ -2478,8 +2481,6 @@ export const pt: TranslationKeys = {
     },
   },
   membership: {
-    welcomePassBadge: "Passe de Boas-Vindas Dia 1 · 10× chat hoje",
-    welcomePassBody: "Hoje tens a conversa completa do rooka+ desbloqueada para afinares o teu plano. A partir de amanhã, o teu limite diário gratuito é reposto à meia-noite.",
     welcomePassMeterPill: "Passe Dia 1 (10×)",
     outOfMessagesTitle: "Limite diário gratuito utilizado",
     outOfMessagesBody: "O teu limite diário gratuito é reposto à meia-noite. Faz upgrade para o rooka+ para teres 10× mais conversa diária com o treinador.",

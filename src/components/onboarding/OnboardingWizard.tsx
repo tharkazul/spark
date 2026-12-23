@@ -33,10 +33,13 @@ import Reanimated, {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useKeyboardMotionContext } from '../../context/KeyboardMotionContext';
 import { dictionaries, useLanguage } from '../../context/LanguageContext';
+import { usePlan } from '../../context/PlanStore';
 import { useUser } from '../../context/UserStore';
 import { apiClient } from '../../services/apiClient';
+import { answerNotificationsQuestion, shouldAskForNotifications } from '../../services/notificationService';
 import { AGE_MAX, AGE_MIN, isUsableAge } from '../../utils/age';
 import { getCoachAvatarSource } from '../../utils/avatarUtils';
+import { TodayActionButton } from '../home/today/TodayControls';
 import { MarkdownText } from '../chat/MarkdownText';
 import { EventDatePickerSheet } from '../ui/EventDatePickerSheet';
 import { calculateTargetCTL } from '../profile/GoalsTab';
@@ -64,6 +67,7 @@ export type ChatItemType =
   | 'card_gender'
   | 'card_context_event'
   | 'card_schedule'
+  | 'card_notifications'
   | 'card_integrations'
   | 'card_paywall';
 
@@ -133,6 +137,7 @@ export default function OnboardingWizard() {
 
   const { user, refreshUser, updateUser } = useUser();
   const { t, language, setLanguage } = useLanguage();
+  const { refreshPlan } = usePlan();
 
   // Onboarding Step Flow (0 = Welcome Hero, 1 = Language, 2 = Persona, 3 = Gender,
   // 4 = Training week (ROO-49), 5 = Goal & Age -> Finalize)
@@ -631,6 +636,30 @@ export default function OnboardingWizard() {
     }
   };
 
+  /** The plan is saved; marks the account as onboarded and opens the chat. */
+  const finishOnboarding = async () => {
+    try {
+      await updateUser({ onboarding_completed: true } as any);
+    } catch (_) {}
+    // The plan was loaded at login, before this wizard made one.
+    await Promise.all([refreshUser(), refreshPlan().catch(() => {})]);
+    router.replace('/(tabs)/coach');
+  };
+
+  const handleNotificationsAnswer = async (yes: boolean) => {
+    if (isStreamingMessage || isSubmitting) return;
+    Haptics.selectionAsync();
+    setIsSubmitting(true);
+    try {
+      await answerNotificationsQuestion(yes);
+      await finishOnboarding();
+    } catch (err) {
+      console.error('Finish onboarding error:', err);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const handleConfirmContextAndEvent = async () => {
     if (isStreamingMessage || isSubmitting || ageInvalid) return;
     await handleCompleteSetup(false);
@@ -705,17 +734,19 @@ export default function OnboardingWizard() {
           target_mode: targetMode,
           target_value: targetValue || undefined,
           target_weight: targetWeight ? parseFloat(targetWeight) : undefined,
-          onboarding_completed: true,
         } as any);
       }
 
-      try {
-        await updateUser({ onboarding_completed: true } as any);
-      } catch (_) {}
-
       track('onboarding_completed', { seconds: Math.round((Date.now() - (onboardingStartedAtRef.current ?? Date.now())) / 1000) });
-      await refreshUser();
-      router.replace('/(tabs)/coach');
+      if (await shouldAskForNotifications()) {
+        appendCoachPromptAndCard(null, t('onboarding.notificationsPrompt'), 'card_notifications', {
+          type: 'card_context_event',
+          key: 'completed',
+          val: true,
+        });
+      } else {
+        await finishOnboarding();
+      }
     } catch (err: any) {
       console.error('Onboarding save error:', err);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
@@ -1424,13 +1455,38 @@ export default function OnboardingWizard() {
                       style={isCompleted || ageInvalid ? { opacity: 0.5 } : undefined}
                       className="w-full py-3.5 bg-theme-accent-strong rounded-xl items-center justify-center shadow-md mt-1"
                     >
-                      {isSubmitting ? (
+                      {isSubmitting && !isCompleted ? (
                         <ActivityIndicator size="small" color="#FFFFFF" />
                       ) : (
                         <Text className="text-white font-bold text-sm">
                           {t('onboarding.buildPlanBtn')}
                         </Text>
                       )}
+                    </Pressable>
+                  </View>
+                );
+              }
+
+              if (node.type === 'card_notifications') {
+                return (
+                  <View
+                    key={node.id}
+                    className="bg-theme-card border border-theme-border rounded-card p-4 mb-5 gap-3 shadow-sm"
+                    style={{ borderColor: accentAlpha(0.5) }}
+                  >
+                    <TodayActionButton
+                      label={t('onboarding.notificationsYes')}
+                      icon="notifications-outline"
+                      loading={isSubmitting}
+                      onPress={() => handleNotificationsAnswer(true)}
+                    />
+                    <Pressable
+                      disabled={isSubmitting}
+                      onPress={() => handleNotificationsAnswer(false)}
+                      accessibilityRole="button"
+                      className="py-2 items-center"
+                    >
+                      <Text className="text-theme-muted font-bold text-sm">{t('onboarding.notificationsLater')}</Text>
                     </Pressable>
                   </View>
                 );

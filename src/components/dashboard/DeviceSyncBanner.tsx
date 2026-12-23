@@ -7,7 +7,10 @@ import { Platform, Pressable, Text, View } from 'react-native';
 
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '@/hooks/use-theme';
+import { useActivities } from '../../context/ActivityStore';
 import { useActivitySources } from '../../hooks/useActivitySources';
+import { useConnectedDevices } from '../../hooks/useConnectedDevices';
+import { useWeek1Setup } from '../../hooks/useWeek1Setup';
 
 const DISMISS_KEY = '@rooka_device_sync_banner_dismissed_until';
 const DISMISS_DURATION_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
@@ -20,6 +23,10 @@ export const DeviceSyncBanner: React.FC<DeviceSyncBannerProps> = ({ className = 
   const theme = useTheme();
   const { t } = useLanguage();
   const { hasActivitySource: isConnected } = useActivitySources();
+  const { hasAnyDevices } = useConnectedDevices();
+  const { activities } = useActivities();
+  // The setup card on Today already asks for this while it is up.
+  const { ready, setupState } = useWeek1Setup({ hasAnyDevices, activityCount: activities.length });
 
   const [isDismissed, setIsDismissed] = useState(true); // default hidden until checked
 
@@ -54,8 +61,7 @@ export const DeviceSyncBanner: React.FC<DeviceSyncBannerProps> = ({ className = 
     } catch (_) {}
   };
 
-  // If already connected or dismissed, do not render
-  if (isConnected || isDismissed) return null;
+  if (isConnected || isDismissed || !ready || setupState.visible) return null;
 
   return (
     <View className={`bg-theme-card border border-theme-border rounded-2xl p-3.5 ${className}`}>

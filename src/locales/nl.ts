@@ -229,6 +229,9 @@ export const nl: TranslationKeys = {
     ageTitle: 'Je leeftijd',
     ageSubtitle: "Wordt gebruikt om hartslagzones in te stellen (220 - leeftijd). Je kunt dit leeg laten en de zones later aanpassen.",
     ageOutOfRange: "Vul een leeftijd tussen {min} en {max} in, of laat het leeg.",
+    notificationsPrompt: "Je schema staat klaar! Zal ik je een melding sturen met je ochtendbericht en als je nieuwe week is gepland? Je zet het altijd weer uit in Profiel.",
+    notificationsYes: "Ja, houd me op de hoogte",
+    notificationsLater: "Niet nu",
     ageYears: 'jaar',
     ageMaxHr: 'Max HF ≈ {bpm} bpm',
     baselinePlaceholderLabel: 'Label (bijv. FTP)',
@@ -2477,8 +2480,6 @@ export const nl: TranslationKeys = {
     },
   },
   membership: {
-    welcomePassBadge: "Dag-1 Welkomstpas · 10× coachchat vandaag",
-    welcomePassBody: "Vandaag heb je volledige rooka+ coachchat om je schema scherp te zetten. Vanaf morgen wordt je gratis daglimiet elke middernacht gereset.",
     welcomePassMeterPill: "Dag-1 Pas (10×)",
     outOfMessagesTitle: "Gratis daglimiet voor vandaag bereikt",
     outOfMessagesBody: "Je gratis dagelijkse coachchat wordt om middernacht gereset. Upgrade naar rooka+ voor 10× meer dagelijkse coachchat.",

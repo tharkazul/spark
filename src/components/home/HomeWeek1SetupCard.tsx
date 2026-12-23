@@ -1,27 +1,17 @@
 import { Ionicons } from '@expo/vector-icons';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AppState, DeviceEventEmitter, Platform, Text, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { Platform, Text, View } from 'react-native';
 import Animated, { LinearTransition, useReducedMotion } from 'react-native-reanimated';
 
 import { SemanticColors } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useLanguage } from '../../context/LanguageContext';
-import { useUser } from '../../context/UserStore';
-import { useActivitySources } from '../../hooks/useActivitySources';
+import { useWeek1Setup } from '../../hooks/useWeek1Setup';
 import { track } from '../../services/analytics';
 import type { WorkoutItem } from '../../types/dashboard';
-import {
-  computeWeek1SetupState,
-  getWeek1AvailabilityConfirmedKey,
-  getWeek1DismissedKey,
-  getWeek1WorkoutDoneKey,
-  pickFirstPlannedWorkout,
-  WEEK1_SETUP_EVENT,
-  Week1SetupStepId,
-} from '../../utils/week1Setup';
+import { pickFirstPlannedWorkout, Week1SetupStepId } from '../../utils/week1Setup';
 import { WeeklyAvailabilityCard } from '../profile/WeeklyAvailabilityCard';
 import { BottomSheetModal } from '../ui/BottomSheetModal';
 import { Card } from '../ui/Card';
@@ -51,95 +41,26 @@ export function HomeWeek1SetupCard({
   const { t } = useLanguage();
   const theme = useTheme();
   const router = useRouter();
-  const { user } = useUser();
-  const { hasActivitySource } = useActivitySources();
   const reducedMotion = useReducedMotion();
-
-  const userId = user?.id;
-
-  const [storageReady, setStorageReady] = useState(false);
-  const [dismissed, setDismissed] = useState(false);
-  const [availabilityConfirmed, setAvailabilityConfirmed] = useState(false);
-  const [workoutActionDone, setWorkoutActionDone] = useState(false);
+  const { ready, setupState, dismiss, completeWorkoutStep, confirmAvailability } = useWeek1Setup({
+    hasAnyDevices,
+    activityCount,
+  });
   const [availabilitySheetOpen, setAvailabilitySheetOpen] = useState(false);
-
-  const reloadFlags = useCallback(async () => {
-    if (!userId) {
-      setStorageReady(false);
-      return;
-    }
-    try {
-      const [dismissVal, availVal, workoutVal] = await AsyncStorage.multiGet([
-        getWeek1DismissedKey(userId),
-        getWeek1AvailabilityConfirmedKey(userId),
-        getWeek1WorkoutDoneKey(userId),
-      ]);
-      setDismissed(dismissVal[1] === '1');
-      setAvailabilityConfirmed(availVal[1] === '1');
-      setWorkoutActionDone(workoutVal[1] === '1');
-    } catch {
-      // Keep safe defaults on storage read failure
-    } finally {
-      setStorageReady(true);
-    }
-  }, [userId]);
-
-  useEffect(() => {
-    reloadFlags();
-  }, [reloadFlags]);
-
-  useEffect(() => {
-    const subSetup = DeviceEventEmitter.addListener(WEEK1_SETUP_EVENT, reloadFlags);
-    const subDevices = DeviceEventEmitter.addListener('connectedDevicesChanged', reloadFlags);
-    const subApp = AppState.addEventListener('change', (next) => {
-      if (next === 'active') reloadFlags();
-    });
-    return () => {
-      subSetup.remove();
-      subDevices.remove();
-      subApp.remove();
-    };
-  }, [reloadFlags]);
-
-  const rawAvailability =
-    (user as any)?.trainingAvailability ?? (user as any)?.training_availability;
-
-  const setupState = useMemo(
-    () =>
-      computeWeek1SetupState({
-        hasActivitySource,
-        hasAnyDevices,
-        rawAvailability,
-        availabilityConfirmed,
-        workoutActionDone,
-        activityCount,
-        dismissed,
-      }),
-    [
-      hasActivitySource,
-      hasAnyDevices,
-      rawAvailability,
-      availabilityConfirmed,
-      workoutActionDone,
-      activityCount,
-      dismissed,
-    ]
-  );
 
   const firstWorkout = useMemo(
     () => pickFirstPlannedWorkout(todayWorkouts, upcomingWeekWorkouts),
     [todayWorkouts, upcomingWeekWorkouts]
   );
 
-  if (!userId || !storageReady || !setupState.visible) {
+  if (!ready || !setupState.visible) {
     return null;
   }
 
   const handleDismiss = async () => {
     Haptics.selectionAsync();
     track('week1_setup_action', { action: 'dismiss' });
-    setDismissed(true);
-    await AsyncStorage.setItem(getWeek1DismissedKey(userId), '1').catch(() => {});
+    await dismiss();
   };
 
   const handleConnectPress = () => {
@@ -154,12 +75,6 @@ export function HomeWeek1SetupCard({
     setAvailabilitySheetOpen(true);
   };
 
-  const markWorkoutStepComplete = async () => {
-    setWorkoutActionDone(true);
-    await AsyncStorage.setItem(getWeek1WorkoutDoneKey(userId), '1').catch(() => {});
-    DeviceEventEmitter.emit(WEEK1_SETUP_EVENT);
-  };
-
   const handleWorkoutPress = async () => {
     Haptics.selectionAsync();
     track('week1_setup_action', { action: 'workout' });
@@ -167,7 +82,7 @@ export function HomeWeek1SetupCard({
     if (hasAnyDevices && firstWorkout) {
       const sent = await onSendToDevice(firstWorkout);
       if (sent !== false) {
-        await markWorkoutStepComplete();
+        await completeWorkoutStep();
       }
       return;
     }
@@ -177,7 +92,7 @@ export function HomeWeek1SetupCard({
     } else {
       onOpenWeekPlan();
     }
-    await markWorkoutStepComplete();
+    await completeWorkoutStep();
   };
 
   const canSendToWatch = Boolean(hasAnyDevices && firstWorkout);
@@ -354,7 +269,7 @@ export function HomeWeek1SetupCard({
         <WeeklyAvailabilityCard
           embedded
           onConfirmed={() => {
-            setAvailabilityConfirmed(true);
+            confirmAvailability();
             setAvailabilitySheetOpen(false);
           }}
         />

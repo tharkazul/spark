@@ -2,8 +2,8 @@
  * The in-app athlete survey: how people found rooka, and what they think after a week.
  *
  * Two surveys, each answered (or closed) once per account:
- *   - source_v1: "How did you first hear about rooka?" Shown on Home right after onboarding,
- *     while people still remember.
+ *   - source_v1: "How did you first hear about rooka?" Shown on Home from the day after
+ *     sign-up: soon enough to remember, and the first day stays about training.
  *   - feedback_v1: four short questions plus "may we contact you", once the account is a
  *     week old, so the athlete has an opinion.
  *
@@ -14,6 +14,7 @@
  * keyed by the same option ids. Keep the ids stable: old answers keep pointing at them.
  */
 
+const SOURCE_AFTER_DAYS = 1;
 const FEEDBACK_AFTER_DAYS = 7;
 const OTHER_TEXT_MAX = 120;
 const FREE_TEXT_MAX = 1000;
@@ -21,6 +22,8 @@ const FREE_TEXT_MAX = 1000;
 const SURVEYS = {
   source_v1: {
     title: "How people found rooka",
+    afterDays: SOURCE_AFTER_DAYS,
+    askWithoutDate: true,
     questions: [
       {
         id: "heard_from",
@@ -155,10 +158,9 @@ function dueSurveys({ createdAt, done, now = Date.now() }) {
   const created = parseServerTime(createdAt);
   return SURVEY_IDS.filter((id) => {
     if (doneSet.has(id)) return false;
-    const afterDays = SURVEYS[id].afterDays;
-    if (!afterDays) return true;
-    // Without a sign-up date, wait rather than ask a brand-new athlete for an opinion.
-    return created !== null && now - created >= afterDays * 86400000;
+    // Without a sign-up date, never ask for an opinion: it could be a brand-new athlete.
+    if (created === null) return Boolean(SURVEYS[id].askWithoutDate);
+    return now - created >= SURVEYS[id].afterDays * 86400000;
   });
 }
 

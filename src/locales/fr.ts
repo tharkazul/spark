@@ -229,6 +229,9 @@ export const fr: TranslationKeys = {
     ageTitle: 'Votre âge',
     ageSubtitle: "Utilisé pour calculer vos zones de FC (220 - âge). Vous pouvez laisser ce champ vide et affiner les zones plus tard.",
     ageOutOfRange: "Indiquez un âge entre {min} et {max}, ou laissez le champ vide.",
+    notificationsPrompt: "Votre plan est prêt ! Voulez-vous une notification avec votre message du matin et quand votre nouvelle semaine est planifiée ? Vous pouvez la désactiver à tout moment dans Profil.",
+    notificationsYes: "Oui, tenez-moi au courant",
+    notificationsLater: "Pas maintenant",
     ageYears: 'ans',
     ageMaxHr: 'FC max ≈ {bpm} bpm',
     baselinePlaceholderLabel: 'Indicateur (ex. FTP)',
@@ -2477,8 +2480,6 @@ export const fr: TranslationKeys = {
     },
   },
   membership: {
-    welcomePassBadge: "Pass Bienvenue Jour 1 · 10× chat aujourd'hui",
-    welcomePassBody: "Le chat complet rooka+ est débloqué aujourd'hui pour peaufiner ton plan. Dès demain, ton quota quotidien gratuit se réinitialise chaque minuit.",
     welcomePassMeterPill: "Pass Jour 1 (10×)",
     outOfMessagesTitle: "Quota gratuit du jour utilisé",
     outOfMessagesBody: "Ton quota quotidien gratuit se réinitialise à minuit. Passe à rooka+ pour 10× plus de chat quotidien avec le coach.",
