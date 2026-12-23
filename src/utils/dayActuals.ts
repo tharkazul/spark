@@ -209,6 +209,17 @@ export function formatActualSummary(act: Activity): ActualSummary {
  * True only when a day was planned as a Rest day, is already over (past and not today),
  * has no planned active workouts, AND has zero logged activities.
  */
+/**
+ * "Tennis skipped: race week": the title of a rest day on which the coach skipped the athlete's
+ * weekly club session, or null. The server stores such a day as rest with source 'recurring'.
+ */
+export function skippedSessionTitle(workouts?: { type?: string; sport?: string; source?: string; title?: string }[]): string | null {
+  const skipped = (workouts || []).find(
+    (w) => w.source === 'recurring' && normalizeSportFamily(w.sport || w.type) === 'REST'
+  );
+  return skipped?.title || null;
+}
+
 export function isRestDayHonored(day: {
   isPast?: boolean;
   isToday?: boolean;

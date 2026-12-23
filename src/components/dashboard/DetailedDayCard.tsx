@@ -9,7 +9,7 @@ import { SportType, WorkoutItem } from '../../types/dashboard';
 import type { Activity } from '../../types/activity';
 import { DayAgenda } from './MicroPlanAgendaCard';
 import { MatchedActualStrip, UnplannedActivityCard } from './ActualActivityStrip';
-import { formatActualSummary, isRestDayHonored } from '../../utils/dayActuals';
+import { formatActualSummary, isRestDayHonored, skippedSessionTitle } from '../../utils/dayActuals';
 import { SemanticColors } from '../../constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
@@ -160,6 +160,7 @@ export function DetailedDayCard({
   const unplannedActivities = day.unplannedActivities || [];
   const hasLoggedActivities = loggedActivities.length > 0;
   const isRestDay = activeWorkouts.length === 0;
+  const skippedTitle = isRestDay ? skippedSessionTitle(day.workouts) : null;
   // A rest day only counts as "honored" once it is over, if the plan actually scheduled
   // rest (a REST entry), AND if no activity was logged on that day.
   const isRestExecuted = isRestDayHonored(day);
@@ -211,7 +212,7 @@ export function DetailedDayCard({
     } else {
       art = getRestArt(scheme);
       title = t('common.restDay', 'Rest Day');
-      meta = null;
+      meta = skippedTitle;
       done = isRestExecuted;
     }
 
@@ -310,6 +311,9 @@ export function DetailedDayCard({
               {isRestExecuted ? <Ionicons name="checkmark-circle" size={20} color={SemanticColors.success.main} /> : null}
               <Text className="text-lg font-extrabold text-theme-text">{t('common.restDay', 'Rest Day')}</Text>
             </View>
+            {skippedTitle ? (
+              <Text className="text-sm font-bold text-theme-text text-center mt-1">{skippedTitle}</Text>
+            ) : null}
             <Text className="text-sm text-theme-muted text-center mt-1 max-w-[280px]">
               {hasLoggedActivities
                 ? t('dashboard.restDayActiveDetails', 'Planned as a rest day — activity logged below.')

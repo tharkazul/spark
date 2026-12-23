@@ -28,6 +28,7 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 import { heroImageFor, restHeroImage } from './heroImages';
 import { TodayActionButton } from './TodayControls';
 import { groupTodaySessions } from './todaySessions';
+import { skippedSessionTitle } from '../../../utils/dayActuals';
 
 interface TodayHeroCardProps {
   today?: DayAgenda;
@@ -112,6 +113,7 @@ export function TodayHeroCard({
   const legs = nextUnit ?? units[units.length - 1] ?? null;
   const lead = legs?.[0];
   const isRestDay = !lead;
+  const skippedTitle = isRestDay ? skippedSessionTitle(today?.workouts) : null;
   const isBrick = Boolean(legs && legs.length > 1);
   const allDone = Boolean(lead) && !nextUnit;
   const otherSessions = units.length - 1;
@@ -311,7 +313,9 @@ export function TodayHeroCard({
           ) : (
             // The left half only: the rest-day art's scene is on the right.
             <Text className="text-sm mt-1.5" style={{ color: P.muted, maxWidth: '45%' }} numberOfLines={4}>
-              {unplanned.length > 0
+              {skippedTitle && unplanned.length === 0
+                ? skippedTitle
+                : unplanned.length > 0
                 ? t('dashboard.restDayActiveDetails', 'Planned as a rest day — activity logged below.')
                 : t('dashboard.restDayTodayDetails', 'Rest today. Aim for good sleep and some gentle mobility.')}
             </Text>

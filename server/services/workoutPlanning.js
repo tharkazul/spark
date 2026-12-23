@@ -17,6 +17,7 @@ const seasonPlan = require("./seasonPlan");
 const coachingTopics = require("./coachingTopics");
 const raceDayWorkout = require("./raceDayWorkout");
 const clubSport = require("./clubSport");
+const weekReconcile = require("./weekReconcile");
 
 /** Per-attempt AI limit for planning a week (the default 90 s is for chat-sized calls). */
 const PLANNER_TIMEOUT_MS = 180000;
@@ -404,8 +405,9 @@ function findAvailabilityViolations(plan, availMap, recurringByDate = {}) {
  * 1. Any workout scheduled on a dedicated REST day is moved to an available day that currently has 'Rest',
  *    or swapped with a lighter session on an available high-capacity day.
  * 2. Dedicated REST days are guaranteed to be "sport": "Rest" with 0 target_rooka.
+ * `keepRestDates`: rest days that stay rest (race week); a workout with nowhere else to go is dropped.
  */
-function repairAvailabilityViolations(plan, availMap, dates, userLang = 'en', lockedDates = new Set(), recurringByDate = {}) {
+function repairAvailabilityViolations(plan, availMap, dates, userLang = 'en', lockedDates = new Set(), recurringByDate = {}, keepRestDates = new Set()) {
   if (!availMap || Object.keys(availMap).length === 0) return plan;
 
   const repairedPlan = plan.map((item) => ({ ...item }));
@@ -475,7 +477,7 @@ function repairAvailabilityViolations(plan, availMap, dates, userLang = 'en', lo
     // Look for an available day in dates that currently has sport === 'Rest'
     const freeSlotIndices = [];
     repairedPlan.forEach((p, idx) => {
-      if (lockedDates.has(p.date) || filledIndices.has(idx)) return;
+      if (lockedDates.has(p.date) || keepRestDates.has(p.date) || filledIndices.has(idx)) return;
       const { dayKey } = getDateDayInfo(p.date);
       const a = availMap[dayKey];
       const isDayAvailable = a ? a.available : true;
@@ -961,6 +963,18 @@ async function generateWeeklyPlanForUser(userId, targetDates = null, options = {
   });
   availabilityText = dailyAvailabilityLines.length > 0 ? dailyAvailabilityLines.join("\n") : "No specific schedule boundaries set.";
 
+  // Race week: the coach may skip a recurring session, as long as it says so (ROO-42).
+  const raceRows = await new Promise((resolve) => {
+    db.all(
+      `SELECT race_date AS date FROM season_meta WHERE user_id = ?
+       UNION SELECT date FROM milestones WHERE user_id = ? AND COALESCE(goal_type, 'race') = 'race'`,
+      [userId, userId],
+      (err, rows) => resolve(err || !rows ? [] : rows)
+    );
+  });
+  const raceWeek = weekReconcile.raceWeekDates(dates, raceRows.map((r) => r.date));
+  const skippableDates = Object.keys(dateToRecurringMap).filter((d) => raceWeek.has(d));
+
   let recurringTrainingsNotice = "";
   if (Object.keys(dateToRecurringMap).length > 0) {
     recurringTrainingsNotice = `\nATHLETE'S RECURRING PERIODICAL SESSIONS (NON-ROOKA TRAININGS - MUST BE INCLUDED ON THE CALENDAR):\n` +
@@ -968,6 +982,11 @@ async function generateWeeklyPlanForUser(userId, targetDates = null, options = {
       Object.entries(dateToRecurringMap).map(([dStr, rts]) => {
         return rts.map(rt => `- ${dStr} (${rt.day_of_week}): "${rt.title}" (Sport: ${rt.sport || 'Other'}, plan it with sport "${plannedSportForRecurring(rt)}", Duration: ${rt.duration_minutes || 60}m, Intensity: ${rt.intensity || 'moderate'}${rt.start_time ? `, Time: ${rt.start_time}` : ''})`).join("\n");
       }).join("\n");
+    if (skippableDates.length > 0) {
+      recurringTrainingsNotice += `\nRACE WEEK EXCEPTION (${skippableDates.join(", ")}): on these dates you decide whether the recurring session helps or hurts the race. ` +
+        `Keep it: output it as above. Skip it: do NOT output the session, output "sport": "Rest" (or one short easy session) for that date, and say in your summary that you skip it and why. ` +
+        `Your summary and the JSON must say the same for every one of these dates.`;
+    }
   }
 
   // Language mapping
@@ -1056,7 +1075,8 @@ ${datesListWithAvailability}
    You MUST strictly adhere to the athlete's daily schedule boundaries:
    ${restDaysDirective}
    Every active session must stay within that day's max duration limit.
-3b. RECURRING NON-ROOKA ACTIVITIES: If any recurring non-Rooka activities are listed in ATHLETE'S RECURRING PERIODICAL SESSIONS above (e.g. hockey, spinning, tennis, club sports), you MUST include a workout entry on that exact day representing this activity. Set 'sport' to the plan sport given for that session (the athlete records it on their watch as that sport), use the exact session name as the description, set an appropriate target_rooka reflecting the duration and intensity (e.g. 40-70), and in 'details' describe the session and coaching notes on how it fits into their weekly athletic development. Balance the athlete's other workouts, intensities, and recovery days around these sessions.
+3b. RECURRING NON-ROOKA ACTIVITIES: If any recurring non-Rooka activities are listed in ATHLETE'S RECURRING PERIODICAL SESSIONS above (e.g. hockey, spinning, tennis, club sports), you MUST include a workout entry on that exact day representing this activity. Set 'sport' to the plan sport given for that session (the athlete records it on their watch as that sport), use the exact session name as the description, set an appropriate target_rooka reflecting the duration and intensity (e.g. 40-70), and in 'details' describe the session and coaching notes on how it fits into their weekly athletic development. Balance the athlete's other workouts, intensities, and recovery days around these sessions. The only exception is a date listed under RACE WEEK EXCEPTION.
+3b-2. SUMMARY = CALENDAR: Every day you describe in your summary must match the JSON for that date. Never call a day a rest day when the JSON has a workout on it, and never mention a session the JSON doesn't have.
 3c. TRAVEL, VACATION, HOLIDAYS & SPECIAL CONSTRAINTS (CRITICAL): Follow HARD TRAINING CONSTRAINTS exactly, then check ATHLETE LIFE CONTEXT & LONG-TERM MEMORY and the recent CONVERSATION. If the athlete is traveling, on holiday, away from home, lacks gym/equipment access, or is recovering from illness/injury in this week, you MUST adapt the entire weekly plan to fit those exact constraints:
    - Do NOT schedule gym/strength workouts with barbells, machines, or heavy weights if they do not have gym access while traveling (prescribe bodyweight mobility or omit strength).
    - Do NOT schedule indoor bike FTP sessions or road bike workouts if they do not have their bike on vacation.
@@ -1173,7 +1193,9 @@ Analyze my current Form (TSB) and muscle readiness. Give me a brief, punchy coac
   const validSports = new Set(['Run', 'Bike', 'Swim', 'Strength', 'Rest']);
   const sanitize = (rawPlan) => rawPlan.map((item, idx) => {
     const assignedDate = dates.includes(item.date) ? item.date : (dates[idx] || dates[0]);
-    const recurring = findRecurringSession({ date: assignedDate, description: item.description }, dateToRecurringMap);
+    // "Rest, no tennis" stays a rest day; settleRecurringSessions decides about the tennis.
+    const skipped = item.sport === 'Rest' && clubSport.namesSkippedSession(item.description);
+    const recurring = skipped ? null : findRecurringSession({ date: assignedDate, description: item.description }, dateToRecurringMap);
     // A "rest day and football" entry is a match day: stored as a run, like the recurring sessions.
     const sport = recurring
       ? plannedSportForRecurring(recurring)
@@ -1264,29 +1286,25 @@ Analyze my current Form (TSB) and muscle readiness. Give me a brief, punchy coac
     }
   }
 
-  // Ensure any recurring trainings for this week are represented in the plan
-  if (typeof dateToRecurringMap === 'object') {
-    Object.entries(dateToRecurringMap).forEach(([dStr, rts]) => {
-      if (lockedDates.has(dStr)) return;
-      rts.forEach((rt) => {
-        const alreadyHas = sanitizedPlan.some(p => p.date === dStr && (
-          p.description?.toLowerCase().includes(rt.title.toLowerCase()) || 
-          p.sport?.toLowerCase() === rt.sport?.toLowerCase()
-        ));
-        if (!alreadyHas) {
-          sanitizedPlan.push({
-            date: dStr,
-            sport: plannedSportForRecurring(rt),
-            description: rt.title,
-            target_rooka: rt.intensity === 'hard' ? 65 : rt.intensity === 'easy' ? 30 : 45,
-            details: `${rt.title} (${rt.duration_minutes} min${rt.start_time ? ` at ${rt.start_time}` : ''}) - Scheduled recurring session.`,
-            steps_json: '[]',
-            source: 'recurring',
-          });
-        }
-      });
-    });
-  }
+  // Every recurring session is planned, skipped for race week, or put back; the coach's message
+  // gets a line for whatever changes here (weekReconcile.js). A backup week has no coach's choice
+  // behind it, so nothing counts as skipped there.
+  const settled = weekReconcile.settleRecurringSessions(sanitizedPlan, {
+    recurringByDate: dateToRecurringMap,
+    skipDates: usedFallback ? new Set() : raceWeek,
+    lockedDates,
+    lang: user.language,
+    buildSession: (rt, date) => ({
+      date,
+      sport: plannedSportForRecurring(rt),
+      description: rt.title,
+      target_rooka: rt.intensity === 'hard' ? 65 : rt.intensity === 'easy' ? 30 : 45,
+      details: (RECURRING_DETAILS[user.language] || RECURRING_DETAILS.en)(rt.title, rt.duration_minutes || 60, rt.start_time),
+      steps_json: '[]',
+      source: 'recurring',
+    }),
+  });
+  sanitizedPlan = settled.plan;
 
   // Guarantee constraints: nothing that breaks a constraint reaches the calendar.
   const { plan: compliantPlan, changes: constraintChanges } = constraintsService.repairPlan(sanitizedPlan, constraints, user.language);
@@ -1296,7 +1314,12 @@ Analyze my current Form (TSB) and muscle readiness. Give me a brief, punchy coac
   sanitizedPlan = compliantPlan;
 
   // Final guarantee: dedicated rest days are NEVER violated; workouts on rest days are moved to available days
-  sanitizedPlan = repairAvailabilityViolations(sanitizedPlan, availMap, dates, user.language, lockedDates, dateToRecurringMap);
+  // (in race week not to a day the coach chose for rest).
+  const beforeRestRepair = sanitizedPlan;
+  sanitizedPlan = repairAvailabilityViolations(sanitizedPlan, availMap, dates, user.language, lockedDates, dateToRecurringMap, raceWeek);
+  const planChanges = usedFallback
+    ? []
+    : [...settled.changes, ...weekReconcile.describeMoves(beforeRestRepair, sanitizedPlan)];
 
   const unlockedList = [...unlockSet].filter((d) => replaceDates.includes(d));
   const unlockSql = unlockedList.length > 0 ? ` OR date IN (${unlockedList.map(() => '?').join(',')})` : '';
@@ -1390,6 +1413,8 @@ Analyze my current Form (TSB) and muscle readiness. Give me a brief, punchy coac
       ? `Preparei o teu plano de treino para a próxima semana (de segunda ${dates[0]} a domingo ${dates[6]}). Vê o teu painel e vamos dar tudo!`
       : `I've just built and pushed your training schedule for the coming week (Monday ${dates[0]} to Sunday ${dates[6]}). Check your calendar—let's make it a great week!`;
   }
+  const changeLines = weekReconcile.changesForChat(planChanges, user.language);
+  if (changeLines) coachNote += `\n\n${changeLines}`;
   if (constraintChanges.length > 0) {
     coachNote += `\n\n${constraintsService.describeChangesForChat(constraintChanges, user.language)}`;
   }

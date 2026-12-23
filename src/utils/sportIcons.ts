@@ -2,6 +2,7 @@ import { ComponentProps } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import type { ImageSourcePropType } from 'react-native';
 import { sportColor } from '../constants/theme';
+import { detectSubSport, SubSport } from './disciplineConfig';
 
 export type IoniconsName = ComponentProps<typeof Ionicons>['name'];
 
@@ -394,17 +395,32 @@ const SPORT_ART: Record<ArtScheme, Record<string, ImageSourcePropType>> = {
  */
 export const SPORT_ART_FOCUS = { left: '70%', top: '35%' } as const;
 
-/**
- * The art for a sport in the app's light or dark mode: the Today card's background and the
- * activity detail when there is no route. Hikes have their own art, though their icon and
- * label are WALK's.
- */
 /** The rest-day art: the Today card and the Week list on a day without sessions. */
 export function getRestArt(scheme: ArtScheme): ImageSourcePropType {
   return SPORT_ART[scheme].REST;
 }
 
+/** Ball and racket sports are planned as a run; the ones without their own art get DEFAULT, not the runner. */
+const SUB_SPORT_ART: Record<SubSport, string> = {
+  TENNIS: 'RACQUET',
+  PADEL: 'RACQUET',
+  FOOTBALL: 'SOCCER',
+  BASKETBALL: 'BASKETBALL',
+  GOLF: 'GOLF',
+  HOCKEY: 'DEFAULT',
+  VOLLEYBALL: 'DEFAULT',
+  RUGBY: 'DEFAULT',
+};
+
+/**
+ * The art for a sport in the app's light or dark mode: the Today card's background and the
+ * activity detail when there is no route. A ball or racket sport comes from the title, as on
+ * the week strip ("Tennis training", planned as a run). Hikes have their own art, though their
+ * icon and label are WALK's.
+ */
 export function getSportArt(sportType: string | undefined, activityName: string | undefined, scheme: ArtScheme): ImageSourcePropType {
+  const sub = detectSubSport(sportType, activityName);
+  if (sub) return SPORT_ART[scheme][SUB_SPORT_ART[sub]];
   const { label } = getSportIconConfig(sportType, activityName);
   const key = label === 'WALK' && /hik/i.test(`${sportType || ''} ${activityName || ''}`) ? 'HIKE' : label;
   const art = SPORT_ART[scheme];

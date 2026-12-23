@@ -15,7 +15,11 @@ ok("Club sports are recognised in titles, also in Dutch");
 assert.strictEqual(planEntrySport("Rest", "Rustdag en voetbal"), "Run");
 assert.strictEqual(planEntrySport("Rest", "Rustdag"), "Rest");
 assert.strictEqual(planEntrySport("Strength", "Core voor hockey"), "Strength");
-ok("A rest day with a match is stored as a session");
+for (const title of ["Rustdag, geen tennis", "Tennis overgeslagen: wedstrijdweek", "Rest day (tennis skipped)", "Kein Hockey heute", "Tennis fällt aus: Wettkampfwoche", "Tenis en pausa: semana de carrera", "Repos, pas de foot ni tennis", "Ténis em pausa: semana de prova"]) {
+  assert.strictEqual(planEntrySport("Rest", title), "Rest", title);
+}
+assert.strictEqual(planEntrySport("Rest", "Rustdag en tennis"), "Run");
+ok("A rest day with a match is stored as a session; one that skips it stays rest");
 
 const day = [
   { sport: "Run", description: "Aerobe duurloop", details: "" },

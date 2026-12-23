@@ -56,6 +56,51 @@ const messages = {
     "RACE DAY": { en: "race day", nl: "wedstrijddag", de: "Wettkampftag", es: "día de carrera", fr: "jour de course" },
   },
   // Sessions rewritten by services/athleteConstraints.js when a plan breaks a dated constraint.
+  // Weekly plan: what code changed after the coach wrote its message (services/weekReconcile.js).
+  weekPlan: {
+    skippedTitle: {
+      en: "{title} skipped: race week",
+      nl: "{title} overgeslagen: wedstrijdweek",
+      de: "{title} fällt aus: Wettkampfwoche",
+      es: "{title} en pausa: semana de carrera",
+      fr: "{title} en pause : semaine de course",
+    },
+    skippedDetails: {
+      en: "Rest today, so you start your race fresh. {title} is back next week.",
+      nl: "Vandaag rust, zodat je fris aan de start staat. Volgende week staat {title} er weer.",
+      de: "Heute Ruhe, damit du frisch an den Start gehst. Nächste Woche steht {title} wieder an.",
+      es: "Hoy descanso, para que llegues con las piernas frescas a la carrera. {title} vuelve la próxima semana.",
+      fr: "Repos aujourd'hui, pour prendre le départ en pleine forme. {title} revient la semaine prochaine.",
+    },
+    skippedNote: {
+      en: "On your calendar: {title} on {day} is skipped for race week.",
+      nl: "In je agenda: {title} op {day} slaan we over vanwege je wedstrijdweek.",
+      de: "In deinem Kalender: {title} am {day} fällt wegen der Wettkampfwoche aus.",
+      es: "En tu calendario: {title} del {day} queda en pausa por la semana de carrera.",
+      fr: "Dans ton calendrier : {title} du {day} est en pause pour la semaine de course.",
+    },
+    addedNote: {
+      en: "On your calendar: your regular {title} on {day}.",
+      nl: "In je agenda: je vaste {title} op {day}.",
+      de: "In deinem Kalender: {title} am {day}, wie jede Woche.",
+      es: "En tu calendario: {title} el {day}, como cada semana.",
+      fr: "Dans ton calendrier : {title} le {day}, comme chaque semaine.",
+    },
+    movedNote: {
+      en: "I moved \"{title}\" from {day} to {to}, because {day} is a rest day in your schedule.",
+      nl: "Ik heb \"{title}\" verplaatst van {day} naar {to}, want {day} is een rustdag in je planning.",
+      de: "Ich habe \"{title}\" von {day} auf {to} verschoben, denn {day} ist ein Ruhetag in deinem Zeitplan.",
+      es: "He movido \"{title}\" del {day} al {to}, porque el {day} es día de descanso en tu agenda.",
+      fr: "J'ai déplacé \"{title}\" du {day} au {to}, car le {day} est un jour de repos dans ton planning.",
+    },
+    droppedNote: {
+      en: "I left out \"{title}\" on {day}, because that is a rest day in your schedule.",
+      nl: "Ik heb \"{title}\" op {day} weggelaten, want dat is een rustdag in je planning.",
+      de: "Ich habe \"{title}\" am {day} gestrichen, denn das ist ein Ruhetag in deinem Zeitplan.",
+      es: "He quitado \"{title}\" del {day}, porque es día de descanso en tu agenda.",
+      fr: "J'ai retiré \"{title}\" du {day}, car c'est un jour de repos dans ton planning.",
+    },
+  },
   constraints: {
     kinds: {
       travel: { en: "your trip", nl: "je reis", de: "deine Reise", es: "tu viaje", fr: "ton voyage" },

@@ -41,13 +41,33 @@ function planClubSport(entry) {
   return detectClubSport(entry.description);
 }
 
+// "Tennis skipped: race week", "Rustdag, geen tennis", "Kein Hockey heute" (ROO-42).
+const SKIPPED = new RegExp(
+  "(^|[^\\p{L}])(" +
+    [
+      "skip(ped|ping)?", "no", "without", "cancel+ed", // en
+      "geen", "zonder", "overgeslagen", "overslaan", // nl
+      "kein(e|en)?", "ohne", "fällt aus", // de
+      "sin", "en pausa", // es
+      "pas de", "sans", "en pause", // fr
+      "sem", "em pausa", // pt
+    ].join("|") +
+    ")(?!\\p{L})",
+  "iu"
+);
+
+/** Whether a rest day's title says a session is left out, rather than that it takes place. */
+function namesSkippedSession(text) {
+  return SKIPPED.test(String(text || ""));
+}
+
 /**
  * The sport to store for a plan entry. A "rest day and football" entry is a match day, not a
  * rest day: it's stored as a run (what the watch records) so the app shows the match and the
- * synced activity finds it. Everything else keeps its sport.
+ * synced activity finds it. "Rest day, no tennis" stays rest. Everything else keeps its sport.
  */
 function planEntrySport(sport, description) {
-  if (String(sport || "").toLowerCase() === "rest" && detectClubSport(description)) return "Run";
+  if (String(sport || "").toLowerCase() === "rest" && detectClubSport(description) && !namesSkippedSession(description)) return "Run";
   return sport;
 }
 
@@ -77,4 +97,4 @@ function pickPlanForActivity(entries, { rookaSport, rawSport, name }) {
   return { plan, clubSport: plan ? planClubSport(plan) : null };
 }
 
-module.exports = { detectClubSport, planClubSport, planEntrySport, pickPlanForActivity };
+module.exports = { detectClubSport, planClubSport, planEntrySport, namesSkippedSession, pickPlanForActivity };

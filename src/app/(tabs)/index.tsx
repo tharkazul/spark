@@ -491,6 +491,7 @@ export default function PlanningHomeScreen() {
             notes: w.details,
             isCoachCreated: w.source !== 'user' && w.source !== 'template',
             isTemplate: w.source === 'template',
+            source: w.source,
             method: w.method || undefined,
             coachNote:
               w.source !== 'user' && w.source !== 'template' && w.details && w.details.trim().length > 0
