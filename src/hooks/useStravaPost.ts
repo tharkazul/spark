@@ -43,7 +43,7 @@ export function useStravaPost() {
       await stravaPostApi.connect(code, state);
       await refreshUser();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert(t('stravaPost.connectedTitle'), t('stravaPost.connectedBody'));
+      Alert.alert(t('stravaPost.connectedTitle'), t('stravaPost.connectedBody', { activity: t('quickActions.activity') }));
     } catch (err: any) {
       track('integration_failed', { service: 'strava' });
       showError(err);

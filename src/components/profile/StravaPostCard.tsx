@@ -61,6 +61,10 @@ export function StravaPostCard() {
       {!connected || showManage ? (
         <View className="mt-3 pt-3 border-t border-theme-border/50 gap-y-3">
           <Text className="text-xs text-theme-muted leading-4">{t('stravaPost.what')}</Text>
+          <Text className="text-xs font-semibold text-theme-text leading-4">
+            {t('stravaPost.how', { activity: t('quickActions.activity') })}
+          </Text>
+          <Text className="text-xs text-theme-muted leading-4">{t('stravaPost.coach')}</Text>
           <Text className="text-xs text-theme-muted leading-4">{t('stravaPost.keeps')}</Text>
           {connected ? (
             <TouchableOpacity

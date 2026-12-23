@@ -524,9 +524,12 @@ export const ActivityDetailView: React.FC<ActivityDetailViewProps> = ({
   };
 
   const handleShare = async () => {
+    const name = activity?.name || t('activityDetail.workout');
     try {
       await Share.share({
-        message: t('activityDetail.shareMessage', { name: activity?.name || t('activityDetail.workout'), km: distanceKmStr }),
+        message: hasDistance
+          ? t('activityDetail.shareMessage', { name, km: distanceKmStr })
+          : t('activityDetail.shareMessageTime', { name, time: formatDuration(durationMins) }),
       });
     } catch (e) {
       console.log('Share error:', e);
@@ -801,6 +804,8 @@ export const ActivityDetailView: React.FC<ActivityDetailViewProps> = ({
 
   // Accurate distance, speed, and pace calculations using exact seconds
   const distanceKm = typeof activity?.distance_km === 'number' ? activity.distance_km : 0;
+  // While it loads there is nothing to go by, so keep the usual layout.
+  const hasDistance = !activity || (!isStrength && distanceKm >= 0.05);
   const distanceKmStr = formatNumber(distanceKm, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
   const avgSpeedKmh =
@@ -854,6 +859,36 @@ export const ActivityDetailView: React.FC<ActivityDetailViewProps> = ({
       : movingTimeSec;
 
   const hasSignificantElapsedDiff = Math.abs(elapsedSec - movingTimeSec) >= 30;
+
+  // Gym work and anything else without a distance leads with its time, and shows only the stats it has.
+  const caloriesStr = calculatedCalories > 0 ? `${calculatedCalories} kcal` : null;
+  const elevationStr = elevation && elevation > 0 ? `+${elevation}\u00A0m` : null;
+  const statTiles: { label: string; value: string }[] = hasDistance
+    ? [
+        {
+          label: isCycling ? t('activityDetail.avgSpeed') : t('activityDetail.avgPace'),
+          value: isCycling ? `${avgSpeedKmh} km/h` : isSwim ? avgPaceSwim : avgPaceRun,
+        },
+        { label: t('activityDetail.movingTime'), value: formatClock(movingTimeSec) },
+        avgHeartRate
+          ? { label: t('activityDetail.avgHr'), value: `${avgHeartRate} bpm` }
+          : { label: t('activityDetail.avgPower'), value: avgPower ? `${avgPower} W` : '--' },
+        { label: t('activityDetail.elevation'), value: elevationStr ?? '—' },
+        { label: t('activityDetail.calories'), value: caloriesStr ?? '--' },
+        hasSignificantElapsedDiff
+          ? { label: t('activityDetail.elapsed'), value: formatClock(elapsedSec) }
+          : maxHr
+          ? { label: t('activityDetail.maxHr'), value: `${maxHr} bpm` }
+          : { label: t('activityDetail.power'), value: avgPower ? `${avgPower} W` : '--' },
+      ]
+    : [
+        { label: t('activityDetail.calories'), value: caloriesStr },
+        { label: t('activityDetail.avgHr'), value: avgHeartRate ? `${avgHeartRate} bpm` : null },
+        { label: t('activityDetail.maxHr'), value: maxHr ? `${maxHr} bpm` : null },
+        { label: t('activityDetail.avgPower'), value: avgPower ? `${avgPower} W` : null },
+        { label: t('activityDetail.elapsed'), value: hasSignificantElapsedDiff ? formatClock(elapsedSec) : null },
+        { label: t('activityDetail.elevation'), value: elevationStr },
+      ].filter((tile): tile is { label: string; value: string } => tile.value !== null);
 
   // Heart Rate Zones: Only show if the activity contains real, measured zone telemetry
   const hrZones = useMemo(() => {
@@ -1111,17 +1146,17 @@ export const ActivityDetailView: React.FC<ActivityDetailViewProps> = ({
         >
           {/* PAGE 1: DETAILS */}
           <View style={{ width: SCREEN_WIDTH }} className="px-5 gap-y-4">
-            {/* HERO STATS CARD: Distance in stat-xl Rajdhani + Effort badge */}
+            {/* HERO STATS CARD: distance (or the time, without one) in stat-xl Rajdhani + Effort badge */}
             <Card variant="default" padding={16} className="flex-row justify-between items-center">
               <View className="flex-1">
                 <Text className="text-[11px] font-semibold text-theme-muted uppercase tracking-wider">
-                  {t('activityDetail.distance')}
+                  {hasDistance ? t('activityDetail.distance') : t('activityDetail.movingTime')}
                 </Text>
                 <View className="flex-row items-baseline mt-1">
                   <Text className="text-4xl font-bold font-rajdhani text-theme-text tabular-nums">
-                    {distanceKmStr}
+                    {hasDistance ? distanceKmStr : formatClock(movingTimeSec)}
                   </Text>
-                  <Text className="text-sm font-medium text-theme-muted ml-1.5">km</Text>
+                  {hasDistance ? <Text className="text-sm font-medium text-theme-muted ml-1.5">km</Text> : null}
                 </View>
               </View>
 
@@ -1141,104 +1176,32 @@ export const ActivityDetailView: React.FC<ActivityDetailViewProps> = ({
             </Card>
 
             {/* 3-COLUMN STAT GRID CARD */}
+            {statTiles.length > 0 || (hasHrData && hrZones.length > 0) ? (
             <Card variant="default" padding={16}>
-              {/* Row 1 */}
-              <View className="flex-row justify-between items-center">
-                <View className="w-1/3">
-                  <Text className="text-[11px] font-semibold text-theme-muted uppercase tracking-wider">
-                    {isCycling ? t('activityDetail.avgSpeed') : t('activityDetail.avgPace')}
-                  </Text>
-                  <Text
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.8}
-                    className="text-lg font-bold font-rajdhani text-theme-text mt-0.5 tabular-nums"
-                  >
-                    {isCycling ? `${avgSpeedKmh} km/h` : isSwim ? avgPaceSwim : avgPaceRun}
-                  </Text>
-                </View>
-
-                <View className="w-1/3 items-center">
-                  <Text className="text-[11px] font-semibold text-theme-muted uppercase tracking-wider">
-                    {t('activityDetail.movingTime')}
-                  </Text>
-                  <Text
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.8}
-                    className="text-lg font-bold font-rajdhani text-theme-text mt-0.5 tabular-nums"
-                  >
-                    {formatClock(movingTimeSec)}
-                  </Text>
-                </View>
-
-                <View className="w-1/3 items-end">
-                  <Text className="text-[11px] font-semibold text-theme-muted uppercase tracking-wider">
-                    {avgHeartRate ? t('activityDetail.avgHr') : t('activityDetail.avgPower')}
-                  </Text>
-                  <Text
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.8}
-                    className="text-lg font-bold font-rajdhani text-theme-text mt-0.5 tabular-nums"
-                  >
-                    {avgHeartRate ? `${avgHeartRate} bpm` : avgPower ? `${avgPower} W` : '--'}
-                  </Text>
-                </View>
-              </View>
-
-              <View className="h-px bg-theme-border my-4" />
-
-              {/* Row 2 */}
-              <View className="flex-row justify-between items-center">
-                <View className="w-1/3">
-                  <Text className="text-[11px] font-semibold text-theme-muted uppercase tracking-wider">
-                    {t('activityDetail.elevation')}
-                  </Text>
-                  <Text
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.8}
-                    className="text-lg font-bold font-rajdhani text-theme-text mt-0.5 tabular-nums"
-                  >
-                    {elevation && elevation > 0 ? `+${elevation}\u00A0m` : '—'}
-                  </Text>
-                </View>
-
-                <View className="w-1/3 items-center">
-                  <Text className="text-[11px] font-semibold text-theme-muted uppercase tracking-wider">
-                    {t('activityDetail.calories')}
-                  </Text>
-                  <Text
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.8}
-                    className="text-lg font-bold font-rajdhani text-theme-text mt-0.5 tabular-nums"
-                  >
-                    {calculatedCalories > 0 ? `${calculatedCalories} kcal` : '--'}
-                  </Text>
-                </View>
-
-                <View className="w-1/3 items-end">
-                  <Text className="text-[11px] font-semibold text-theme-muted uppercase tracking-wider">
-                    {hasSignificantElapsedDiff ? t('activityDetail.elapsed') : maxHr ? t('activityDetail.maxHr') : t('activityDetail.power')}
-                  </Text>
-                  <Text
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.8}
-                    className="text-lg font-bold font-rajdhani text-theme-text mt-0.5 tabular-nums"
-                  >
-                    {hasSignificantElapsedDiff
-                      ? formatClock(elapsedSec)
-                      : maxHr
-                      ? `${maxHr} bpm`
-                      : avgPower
-                      ? `${avgPower} W`
-                      : '--'}
-                  </Text>
-                </View>
-              </View>
+              {[statTiles.slice(0, 3), statTiles.slice(3, 6)].map((row, rowIdx) =>
+                row.length > 0 ? (
+                  <View key={`stat-row-${rowIdx}`}>
+                    {rowIdx > 0 ? <View className="h-px bg-theme-border my-4" /> : null}
+                    <View className="flex-row items-center">
+                      {row.map((tile, col) => (
+                        <View key={tile.label} className={`w-1/3 ${col === 1 ? 'items-center' : col === 2 ? 'items-end' : ''}`}>
+                          <Text className="text-[11px] font-semibold text-theme-muted uppercase tracking-wider">
+                            {tile.label}
+                          </Text>
+                          <Text
+                            numberOfLines={1}
+                            adjustsFontSizeToFit
+                            minimumFontScale={0.8}
+                            className="text-lg font-bold font-rajdhani text-theme-text mt-0.5 tabular-nums"
+                          >
+                            {tile.value}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  </View>
+                ) : null
+              )}
 
               {/* 5-Zone HR Distribution Bar (P2) */}
               {hasHrData && hrZones.length > 0 && (
@@ -1277,6 +1240,7 @@ export const ActivityDetailView: React.FC<ActivityDetailViewProps> = ({
                 </View>
               )}
             </Card>
+            ) : null}
 
             {/* SOCIAL ROW: Ghost buttons matching feed footer */}
             <View className="flex-row items-center justify-between py-2 border-t border-b border-theme-border">
