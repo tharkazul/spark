@@ -18,10 +18,13 @@ function resolveCoachName(user) {
 }
 
 /**
- * Added to every coach prompt: athletes see plain words, never training-science abbreviations.
+ * Added to every coach prompt: athletes see plain words, never training-science abbreviations,
+ * and no coach, however dry, uses suicide or self-harm as a figure of speech.
  */
 const PLAIN_LANGUAGE_RULE =
   'When writing to the athlete, never use the abbreviations CTL, ATL, TSB, PMC or HRV. ' +
-  'Say "fitness" (instead of CTL), "fatigue" (instead of ATL), "form" (instead of TSB) and "heart rate variability" (instead of HRV).';
+  'Say "fitness" (instead of CTL), "fatigue" (instead of ATL), "form" (instead of TSB) and "heart rate variability" (instead of HRV). ' +
+  'Never use suicide, self-harm or killing yourself as a joke or a figure of speech, in any language ' +
+  '(not "suicide pace", "suicide pact" or "physiological suicide"), whatever your tone.';
 
 module.exports = { resolveCoachName, PLAIN_LANGUAGE_RULE };

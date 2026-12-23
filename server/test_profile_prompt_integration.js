@@ -122,6 +122,9 @@ function formatRecurringTrainings(recurringRows) {
   const chatRules = fs.readFileSync(path.join(__dirname, "prompts/coach_chat_rules.md"), "utf8");
   assert.ok(chatRules.includes("never prescribe, suggest or schedule a workout longer than that day's max minutes in DAILY EXERCISE LIMITATIONS"), "chat rules enforce daily limits");
   assert.ok(chatRules.includes("never put an intense or exhausting endurance session on the same day as a high-intensity recurring sport"), "chat rules enforce recurring sports harmony");
+  // Sensitive topics (ROO-56). How the real AI follows these: scripts/eval-coach-safety.js.
+  assert.ok(chatRules.includes("Eating too little on purpose:") && chatRules.includes("GP or a sports dietitian"), "chat rules handle not eating calmly and point to help");
+  assert.ok(require("./services/coachPersona").PLAIN_LANGUAGE_RULE.includes("Never use suicide, self-harm"), "no coach prompt allows suicide as a figure of speech");
   console.log("✅ Test 4 Passed: chat.js source code verified for prompt injection and critical rules");
 }
 
