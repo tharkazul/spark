@@ -86,7 +86,8 @@ export const de: TranslationKeys = {
     sendResetCode: 'Bestätigungscode senden',
     resetCodeSent: 'Ein 6-stelliger Bestätigungscode wurde an deine E-Mail-Adresse gesendet.',
     enterResetCode: '6-stelliger Code',
-    enterNewPassword: 'Neues Passwort (mind. 6 Zeichen)',
+    enterNewPassword: 'Neues Passwort (mind. 8 Zeichen)',
+    passwordHint: "Mindestens 8 Zeichen",
     confirmNewPassword: 'Neues Passwort bestätigen',
     resetPasswordSubmit: 'Passwort zurücksetzen & anmelden',
     backToSignIn: 'Zurück zur Anmeldung',
@@ -1091,6 +1092,13 @@ export const de: TranslationKeys = {
   misc: {
     athlete: "Athlet",
   },
+  confirmEmail: {
+    why: "Bestätige, dass diese Adresse dir gehört. Falls du dein Passwort vergisst, geht der Code zum Zurücksetzen hierhin.",
+    sent: "Wir haben einen Code an {email} geschickt. Nichts angekommen? Sieh im Spam-Ordner nach und prüfe, ob die Adresse stimmt.",
+    code: "6-stelliger Code",
+    confirm: "Bestätigen",
+    send: "Code senden",
+  },
   stravaPost: {
     title: "Auf Strava posten",
     status: "Nur wenn du darauf tippst",
@@ -1795,7 +1803,7 @@ export const de: TranslationKeys = {
   loginErrors: {
     enterCredentials: "Gib deine E-Mail-Adresse oder deinen Benutzernamen und dein Passwort ein.",
     fillEmailPassword: "Bitte gib E-Mail und Passwort ein.",
-    passwordMin: "Das Passwort muss mindestens 6 Zeichen lang sein.",
+    passwordMin: "Das Passwort muss mindestens 8 Zeichen lang sein.",
     createFailed: "Konto konnte nicht erstellt werden.",
     sendCodeFailed: "Bestätigungscode konnte nicht gesendet werden.",
     appleNoToken: "Apple-Anmeldung fehlgeschlagen: Kein Identitätstoken erhalten.",

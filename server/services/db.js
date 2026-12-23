@@ -220,6 +220,9 @@ db.serialize(() => {
   db.run(`ALTER TABLE users ADD COLUMN deleted_at TEXT`, (err) => {});
   db.run(`ALTER TABLE users ADD COLUMN language TEXT DEFAULT 'en'`, (err) => {});
   db.run(`ALTER TABLE users ADD COLUMN email TEXT`, (err) => {});
+  // 1 = typed in at sign-up or in the settings, but never confirmed with a code (ROO-45).
+  // Accounts from before this column count as confirmed.
+  db.run(`ALTER TABLE users ADD COLUMN email_unverified INTEGER DEFAULT 0`, () => {});
   db.run(`ALTER TABLE users ADD COLUMN public_description TEXT`, (err) => {});
   db.run(`ALTER TABLE users ADD COLUMN created_at DATETIME`, (err) => {});
   db.run(`ALTER TABLE users ADD COLUMN last_active_at DATETIME`, (err) => {});
@@ -1318,7 +1321,7 @@ db.serialize(() => {
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY(user_id) REFERENCES users(id)
     )`);
-  // NULL = a password reset code; 'delete_account' = the code that confirms deleting the account.
+  // NULL = a password reset code; 'delete_account' and 'verify_email' = see services/oneTimeCodes.js.
   db.run(`ALTER TABLE password_resets ADD COLUMN purpose TEXT`, () => {});
 
   // Feedback athletes send from the chat. Also emailed; kept here so nothing is

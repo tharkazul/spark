@@ -8,6 +8,21 @@ const { authLimits } = require("../services/rateLimit");
 const { signToken, revokeTokens } = require("../services/auth");
 
 const { usernameError, generateHandle } = require("../services/usernames");
+const { normalizeEmail, isEmail, emailOwner } = require("../services/emails");
+const { issueCode, redeemCode } = require("../services/oneTimeCodes");
+
+const MIN_PASSWORD = 8;
+const passwordTooShort = (password) => typeof password !== "string" || password.length < MIN_PASSWORD;
+
+// Every failed login gets this answer, so it doesn't tell which addresses have an account.
+const WRONG_LOGIN = { error: "Wrong email or password.", code: "LOGIN_FAILED" };
+const NO_ACCOUNT_HASH = bcrypt.hashSync(crypto.randomBytes(16).toString("hex"), 10);
+
+const EMAIL_TAKEN = {
+  // Older app versions look for "already exist" and then try to log in with what was typed.
+  error: "An account with this email address already exists. Log in, or reset your password.",
+  code: "EMAIL_TAKEN",
+};
 
 // Register a new friend
 router.post("/register", ...authLimits.register, async (req, res) => {
@@ -15,37 +30,45 @@ router.post("/register", ...authLimits.register, async (req, res) => {
 
   const typedUsername = String(username || "").trim();
   // Older app versions put the email in the username field when it was left empty.
-  const typedEmail = String(email || "").trim().toLowerCase() || (typedUsername.includes("@") ? typedUsername.toLowerCase() : "");
+  const typedEmail = normalizeEmail(email) || (typedUsername.includes("@") ? typedUsername.toLowerCase() : "");
   const chosenUsername = typedUsername && typedUsername.toLowerCase() !== typedEmail ? typedUsername : "";
-  if (!chosenUsername && !typedEmail) {
+  if (!typedEmail) {
     return res.status(400).json({ error: "Please enter your email address." });
+  }
+  if (!isEmail(typedEmail)) {
+    return res.status(400).json({ error: "That doesn't look like an email address." });
   }
   if (chosenUsername) {
     const nameError = usernameError(chosenUsername);
     if (nameError) return res.status(400).json({ error: nameError });
   }
-  if (typeof password !== "string" || password.length < 6 || password.length > 200) {
-    return res.status(400).json({ error: "Password must be at least 6 characters long." });
+  if (passwordTooShort(password) || password.length > 200) {
+    return res.status(400).json({ error: "Password must be at least 8 characters long." });
   }
 
   try {
+    if (await emailOwner(db, typedEmail)) return res.status(409).json(EMAIL_TAKEN);
     const hashedPassword = await bcrypt.hash(password, 10);
     const nowIso = new Date().toISOString();
-    const cleanEmail = typedEmail || null;
     // Without a chosen username the athlete gets a handle like "sam-4821", never the email:
     // usernames are shown to other athletes.
-    const cleanUsername = chosenUsername || (await generateHandle(db, cleanEmail));
+    const cleanUsername = chosenUsername || (await generateHandle(db, typedEmail));
 
     db.run(
       // coach_name is set explicitly: older databases still default this column
       // to the pre-rename value 'Spark'.
-      `INSERT INTO users (username, email, password_hash, athlete_context, rooka_start_date, coach_name) VALUES (?, ?, ?, ?, ?, ?)`,
-      [cleanUsername, cleanEmail, hashedPassword, context || "", nowIso, "Rooka"],
+      // email_unverified: nobody has shown yet that this address is theirs.
+      `INSERT INTO users (username, email, email_unverified, password_hash, athlete_context, rooka_start_date, coach_name) VALUES (?, ?, 1, ?, ?, ?, ?)`,
+      [cleanUsername, typedEmail, hashedPassword, context || "", nowIso, "Rooka"],
       function (err) {
-        if (err)
-          return res
-            .status(400)
-            .json({ error: "Username or email might already exist." });
+        if (err) {
+          if (/unique_email/.test(err.message)) return res.status(409).json(EMAIL_TAKEN);
+          if (/users\.username/.test(err.message)) {
+            return res.status(409).json({ error: "That username is taken. Please choose another one.", code: "USERNAME_TAKEN" });
+          }
+          console.error("[Auth] Registration failed:", err.message);
+          return res.status(500).json({ error: "Registration failed." });
+        }
         res
           .status(201)
           .json({
@@ -62,9 +85,9 @@ router.post("/register", ...authLimits.register, async (req, res) => {
 // Login and get a token
 router.post("/login", ...authLimits.login, (req, res) => {
   const { username, password } = req.body;
-  const identifier = (username || "").trim().toLowerCase();
+  const identifier = normalizeEmail(username);
 
-  if (!identifier || !password) {
+  if (!identifier || typeof password !== "string" || !password) {
     return res.status(400).json({ error: "Please enter your username/email and password." });
   }
 
@@ -77,11 +100,15 @@ router.post("/login", ...authLimits.login, (req, res) => {
      ORDER BY (LOWER(TRIM(username)) = ?) DESC, id ASC`,
     [identifier, identifier, identifier],
     async (err, candidates) => {
-      if (err || !candidates || candidates.length === 0)
-        return res.status(400).json({
-          error: "No account found with that email or username.",
-          code: "ACCOUNT_NOT_FOUND",
-        });
+      if (err) {
+        console.error("[Auth] Login lookup failed:", err.message);
+        return res.status(500).json({ error: "Unable to process request right now." });
+      }
+      if (candidates.length === 0) {
+        // Takes as long as a wrong password, so the timing doesn't tell either.
+        await bcrypt.compare(password, NO_ACCOUNT_HASH);
+        return res.status(401).json(WRONG_LOGIN);
+      }
 
       // Email isn't unique and a username may itself be an email address, so one address can
       // answer for several accounts. Taking the first one meant "Incorrect password" whenever
@@ -104,11 +131,38 @@ router.post("/login", ...authLimits.login, (req, res) => {
         ]);
         res.json({ token, message: "Welcome to Rooka HQ" });
       } else {
-        res.status(401).json({ error: "Incorrect password." });
+        res.status(401).json(WRONG_LOGIN);
       }
     },
   );
 });
+
+/**
+ * Apple or Google proved the address of an account that had only been typed in. When that account
+ * wasn't linked to this Apple or Google login, someone else may have made it: their password and
+ * sessions stop working. Resolves with the account to sign in to.
+ */
+async function claimProvenEmail(user, provenEmail, alreadyLinked) {
+  if (!user.email_unverified || !provenEmail || provenEmail !== normalizeEmail(user.email)) return user;
+  const run = (sql, params) => new Promise((resolve, reject) => db.run(sql, params, (e) => (e ? reject(e) : resolve())));
+  if (alreadyLinked) {
+    await run(`UPDATE users SET email_unverified = 0 WHERE id = ?`, [user.id]);
+    return user;
+  }
+  const randomHash = await bcrypt.hash(crypto.randomBytes(32).toString("hex"), 10);
+  await run(`UPDATE users SET email_unverified = 0, password_hash = ? WHERE id = ?`, [randomHash, user.id]);
+  return { ...user, token_version: await revokeTokens(user.id) };
+}
+
+/** Fills in the address of an account without one, unless another account has it. */
+function adoptEmail(userId, email) {
+  db.run(
+    `UPDATE users SET email = ? WHERE id = ?
+        AND NOT EXISTS (SELECT 1 FROM users WHERE LOWER(TRIM(email)) = ? AND deleted_at IS NULL)`,
+    [email, userId, email],
+    (err) => err && console.error(`[Auth] Saving the email of user ${userId} failed:`, err.message),
+  );
+}
 
 // Sign In with Apple
 router.post("/apple", ...authLimits.oauth, async (req, res) => {
@@ -144,15 +198,23 @@ router.post("/apple", ...authLimits.oauth, async (req, res) => {
     // Check if user already exists by apple_id or verified email
     db.get(
       `SELECT * FROM users 
-       WHERE (apple_id = ? OR (? IS NOT NULL AND email IS NOT NULL AND LOWER(email) = ?)) 
+       WHERE (apple_id = ? OR (? IS NOT NULL AND email IS NOT NULL AND LOWER(TRIM(email)) = ?)) 
          AND deleted_at IS NULL 
-       ORDER BY (apple_id = ?) DESC, id ASC
+       ORDER BY (apple_id = ?) DESC, COALESCE(email_unverified, 0) ASC, id ASC
        LIMIT 1`,
       [sub, cleanEmail, cleanEmail, sub],
-      async (err, existingUser) => {
+      async (err, foundUser) => {
         if (err) {
           console.error("Apple auth lookup error:", err);
           return res.status(500).json({ error: "Database error during Apple authentication." });
+        }
+
+        let existingUser = foundUser;
+        try {
+          if (foundUser) existingUser = await claimProvenEmail(foundUser, cleanEmail, foundUser.apple_id === sub);
+        } catch (claimErr) {
+          console.error("Apple auth: claiming the account failed:", claimErr.message);
+          return res.status(500).json({ error: "Apple authentication failed." });
         }
 
         if (existingUser) {
@@ -167,7 +229,7 @@ router.post("/apple", ...authLimits.oauth, async (req, res) => {
             }
           }
           if (!existingUser.email && cleanEmail) {
-            db.run(`UPDATE users SET email = ? WHERE id = ?`, [cleanEmail, existingUser.id]);
+            adoptEmail(existingUser.id, cleanEmail);
           }
 
           db.run(`UPDATE users SET login_count = login_count + 1, last_active_at = CURRENT_TIMESTAMP WHERE id = ?`, [
@@ -310,15 +372,23 @@ router.post("/google", ...authLimits.oauth, async (req, res) => {
     // Check if user already exists by google_id or verified email
     db.get(
       `SELECT * FROM users 
-       WHERE (google_id = ? OR (? IS NOT NULL AND email IS NOT NULL AND LOWER(email) = ?)) 
+       WHERE (google_id = ? OR (? IS NOT NULL AND email IS NOT NULL AND LOWER(TRIM(email)) = ?)) 
          AND deleted_at IS NULL 
-       ORDER BY (google_id = ?) DESC, id ASC
+       ORDER BY (google_id = ?) DESC, COALESCE(email_unverified, 0) ASC, id ASC
        LIMIT 1`,
       [sub, cleanEmail, cleanEmail, sub],
-      async (err, existingUser) => {
+      async (err, foundUser) => {
         if (err) {
           console.error("Google auth lookup error:", err);
           return res.status(500).json({ error: "Database error during Google authentication." });
+        }
+
+        let existingUser = foundUser;
+        try {
+          if (foundUser) existingUser = await claimProvenEmail(foundUser, cleanEmail, foundUser.google_id === sub);
+        } catch (claimErr) {
+          console.error("Google auth: claiming the account failed:", claimErr.message);
+          return res.status(500).json({ error: "Google authentication failed." });
         }
 
         if (existingUser) {
@@ -332,7 +402,7 @@ router.post("/google", ...authLimits.oauth, async (req, res) => {
             }
           }
           if (!existingUser.email && cleanEmail) {
-            db.run(`UPDATE users SET email = ? WHERE id = ?`, [cleanEmail, existingUser.id]);
+            adoptEmail(existingUser.id, cleanEmail);
           }
           if (!existingUser.profile_picture_url && pictureUrl) {
             db.run(`UPDATE users SET profile_picture_url = ? WHERE id = ?`, [pictureUrl, existingUser.id]);
@@ -452,185 +522,127 @@ router.post("/waitlist", ...authLimits.waitlist, (req, res) => {
   );
 });
 
-// Forgot Password - Send 6-digit OTP to user's email
-router.post("/forgot-password", ...authLimits.forgotPassword, (req, res) => {
-  const { email, username } = req.body;
-  const rawIdentifier = (email || username || "").trim().toLowerCase();
+/** The accounts an email address or username stands for. Old accounts can share an address. */
+function accountsFor(identifier) {
+  return new Promise((resolve, reject) =>
+    db.all(
+      `SELECT * FROM users
+        WHERE (LOWER(TRIM(email)) = ? OR LOWER(TRIM(username)) = ?) AND deleted_at IS NULL
+        ORDER BY id LIMIT 5`,
+      [identifier, identifier],
+      (err, rows) => (err ? reject(err) : resolve(rows)),
+    ),
+  );
+}
 
-  if (!rawIdentifier) {
+// Forgot Password: emails a 6-digit code. When several accounts share the address, one email
+// carries a code for each, and /reset-password opens the account the code belongs to.
+router.post("/forgot-password", ...authLimits.forgotPassword, async (req, res) => {
+  const { email, username } = req.body;
+  const identifier = normalizeEmail(email || username);
+  if (!identifier) {
     return res.status(400).json({ error: "Please enter your email address or username." });
   }
 
-  db.get(
-    `SELECT * FROM users 
-     WHERE (LOWER(email) = ? OR LOWER(username) = ?) 
-       AND deleted_at IS NULL 
-     LIMIT 1`,
-    [rawIdentifier, rawIdentifier],
-    async (err, user) => {
-      if (err) {
-        console.error("Forgot-password lookup error:", err);
-        return res.status(500).json({ error: "Unable to process request right now." });
-      }
+  // The same answer whether or not there is an account.
+  const genericSuccess = {
+    success: true,
+    message: "If an account exists with that email address, a verification code has been sent.",
+  };
 
-      // Generic response message to prevent email enumeration
-      const genericSuccess = {
-        success: true,
-        message: "If an account exists with that email address, a verification code has been sent.",
-      };
+  let users;
+  try {
+    users = await accountsFor(identifier);
+  } catch (err) {
+    console.error("Forgot-password lookup error:", err.message);
+    return res.status(500).json({ error: "Unable to process request right now." });
+  }
 
-      if (!user) {
-        return res.json(genericSuccess);
-      }
-
-      // Determine recipient email address
-      const targetEmail = (user.email || (rawIdentifier.includes("@") ? rawIdentifier : null));
-      if (!targetEmail) {
-        console.warn(`User ${user.username} has no email address configured for password reset.`);
-        return res.json(genericSuccess);
-      }
-
-      try {
-        // Generate a 6-digit cryptographic random OTP
-        const resetCode = crypto.randomInt(100000, 1000000).toString();
-        const codeHash = await bcrypt.hash(resetCode, 10);
-
-        // Invalidate older unused reset codes for this user
-        db.run(
-          `UPDATE password_resets SET used_at = CURRENT_TIMESTAMP WHERE user_id = ? AND used_at IS NULL AND purpose IS NULL`,
-          [user.id],
-          (updateErr) => {
-            if (updateErr) {
-              console.error("Error clearing old reset codes:", updateErr);
-            }
-
-            // Insert new reset record valid for 15 minutes
-            db.run(
-              `INSERT INTO password_resets (user_id, code_hash, expires_at) VALUES (?, ?, datetime('now', '+15 minutes'))`,
-              [user.id, codeHash],
-              async function (insertErr) {
-                if (insertErr) {
-                  console.error("Error inserting password reset record:", insertErr);
-                  return res.status(500).json({ error: "Unable to process request." });
-                }
-
-                try {
-                  await sendPasswordResetEmail({
-                    toEmail: targetEmail,
-                    username: user.username,
-                    resetCode,
-                    language: req.headers["x-app-language"] || user.language,
-                  });
-                  console.log(`✉️ Password reset OTP sent to ${targetEmail} (user: ${user.username})`);
-                  return res.json(genericSuccess);
-                } catch (emailErr) {
-                  console.error("Failed to send password reset email:", emailErr);
-                  return res.status(500).json({
-                    error: "Failed to send email. Please check your email configuration or try again later.",
-                  });
-                }
-              }
-            );
-          }
-        );
-      } catch (genErr) {
-        console.error("Error generating reset code:", genErr);
-        res.status(500).json({ error: "An unexpected error occurred." });
-      }
+  const byAddress = new Map();
+  for (const user of users) {
+    const address = normalizeEmail(user.email) || identifier;
+    if (!isEmail(address)) {
+      console.warn(`[Auth] User ${user.id} has no working email address for a password reset.`);
+      continue;
     }
-  );
+    byAddress.set(address, [...(byAddress.get(address) || []), user]);
+  }
+
+  try {
+    for (const [toEmail, accounts] of byAddress) {
+      const codes = [];
+      for (const account of accounts) codes.push({ username: account.username, code: await issueCode(account.id) });
+      await sendPasswordResetEmail({
+        toEmail,
+        username: accounts[0].username,
+        resetCode: codes[0].code,
+        accounts: codes,
+        language: req.headers["x-app-language"] || accounts[0].language,
+      });
+      console.log(`✉️ Password reset code sent for user(s) ${accounts.map((a) => a.id).join(", ")}`);
+    }
+    res.json(genericSuccess);
+  } catch (err) {
+    console.error("Failed to send password reset email:", err);
+    res.status(500).json({
+      error: "Failed to send email. Please check your email configuration or try again later.",
+    });
+  }
 });
 
-// Reset Password - Verify OTP & update password
-router.post("/reset-password", ...authLimits.resetPassword, (req, res) => {
+// Reset Password: checks the code and sets the new password.
+router.post("/reset-password", ...authLimits.resetPassword, async (req, res) => {
   const { email, username, code, newPassword } = req.body;
-  const rawIdentifier = (email || username || "").trim().toLowerCase();
-  const cleanCode = (code || "").trim();
+  const identifier = normalizeEmail(email || username);
+  const cleanCode = String(code || "").trim();
 
-  if (!rawIdentifier || !cleanCode || !newPassword) {
+  if (!identifier || !cleanCode || !newPassword) {
     return res.status(400).json({ error: "Email, reset code, and new password are required." });
   }
-
-  if (newPassword.length < 6) {
-    return res.status(400).json({ error: "New password must be at least 6 characters." });
+  if (passwordTooShort(newPassword) || newPassword.length > 200) {
+    return res.status(400).json({ error: "New password must be at least 8 characters." });
   }
 
-  db.get(
-    `SELECT * FROM users 
-     WHERE (LOWER(email) = ? OR LOWER(username) = ?) 
-       AND deleted_at IS NULL 
-     LIMIT 1`,
-    [rawIdentifier, rawIdentifier],
-    (err, user) => {
-      if (err || !user) {
-        return res.status(400).json({ error: "Invalid or expired verification code." });
+  try {
+    let user = null;
+    const results = [];
+    for (const account of await accountsFor(identifier)) {
+      const result = await redeemCode(account.id, null, cleanCode);
+      results.push(result);
+      if (result === "ok") {
+        user = account;
+        break;
       }
-
-      // Find the latest active, non-expired reset code for this user
-      db.get(
-        `SELECT * FROM password_resets 
-         WHERE user_id = ? 
-           AND purpose IS NULL
-           AND used_at IS NULL 
-           AND datetime(expires_at) > datetime('now') 
-         ORDER BY id DESC 
-         LIMIT 1`,
-        [user.id],
-        async (resetErr, resetRecord) => {
-          if (resetErr || !resetRecord) {
-            return res.status(400).json({
-              error: "Verification code has expired or is invalid. Please request a new code.",
-            });
-          }
-
-          if (resetRecord.attempts >= 5) {
-            return res.status(400).json({
-              error: "Too many failed attempts with this code. Please request a new code.",
-            });
-          }
-
-          try {
-            const isMatch = await bcrypt.compare(cleanCode, resetRecord.code_hash);
-            if (!isMatch) {
-              db.run(`UPDATE password_resets SET attempts = attempts + 1 WHERE id = ?`, [
-                resetRecord.id,
-              ]);
-              return res.status(400).json({ error: "Incorrect verification code." });
-            }
-
-            // Code is valid! Hash new password and update user record
-            const newPasswordHash = await bcrypt.hash(newPassword, 10);
-
-            db.serialize(() => {
-              db.run(`UPDATE users SET password_hash = ? WHERE id = ?`, [
-                newPasswordHash,
-                user.id,
-              ]);
-              db.run(`UPDATE password_resets SET used_at = CURRENT_TIMESTAMP WHERE id = ?`, [
-                resetRecord.id,
-              ]);
-            });
-
-            // A new password ends every other session (a stolen token stops working), and
-            // this device gets a fresh token for the new version.
-            const tokenVersion = await revokeTokens(user.id);
-            const token = signToken({ ...user, token_version: tokenVersion });
-
-            console.log(`🔑 Password successfully reset for user: ${user.username}`);
-            res.json({
-              success: true,
-              token,
-              message: "Password reset successfully!",
-            });
-          } catch (compErr) {
-            console.error("Password reset error:", compErr);
-            res.status(500).json({ error: "Failed to reset password." });
-          }
-        }
-      );
     }
-  );
+    if (!user) {
+      return res.status(400).json({
+        error: results.includes("wrong")
+          ? "Incorrect verification code."
+          : results.includes("locked")
+            ? "Too many failed attempts with this code. Please request a new code."
+            : "Verification code has expired or is invalid. Please request a new code.",
+      });
+    }
+
+    // The code came by email, so the address is theirs too.
+    const newPasswordHash = await bcrypt.hash(newPassword, 10);
+    await new Promise((resolve, reject) =>
+      db.run(`UPDATE users SET password_hash = ?, email_unverified = 0 WHERE id = ?`, [newPasswordHash, user.id], (err) =>
+        err ? reject(err) : resolve(),
+      ),
+    );
+
+    // A new password ends every other session (a stolen token stops working), and
+    // this device gets a fresh token for the new version.
+    const tokenVersion = await revokeTokens(user.id);
+    const token = signToken({ ...user, token_version: tokenVersion });
+
+    console.log(`🔑 Password reset for user ${user.id}`);
+    res.json({ success: true, token, message: "Password reset successfully!" });
+  } catch (err) {
+    console.error("Password reset error:", err);
+    res.status(500).json({ error: "Failed to reset password." });
+  }
 });
 
 module.exports = router;
-

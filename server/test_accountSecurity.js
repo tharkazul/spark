@@ -106,19 +106,19 @@ console.log("🔐 Running account security tests...\n");
   console.log("  ✓ a confirmed entitlement upgrades to rooka_plus");
 
   // --- 2. /register username validation --------------------------------------
-  r = await call("POST", "/api/auth/register", null, { username: "<img src=x onerror=alert(1)>", password: "pw123456" });
+  r = await call("POST", "/api/auth/register", null, { username: "<img src=x onerror=alert(1)>", email: "new1@example.com", password: "pw123456" });
   assert.strictEqual(r.status, 400, "HTML in a username is refused");
-  r = await call("POST", "/api/auth/register", null, { username: "o'brien", password: "pw123456" });
+  r = await call("POST", "/api/auth/register", null, { username: "o'brien", email: "new2@example.com", password: "pw123456" });
   assert.strictEqual(r.status, 400, "quotes are refused");
-  r = await call("POST", "/api/auth/register", null, { username: "ab", password: "pw123456" });
+  r = await call("POST", "/api/auth/register", null, { username: "ab", email: "new3@example.com", password: "pw123456" });
   assert.strictEqual(r.status, 400, "too short");
-  r = await call("POST", "/api/auth/register", null, { username: "x".repeat(41), password: "pw123456" });
+  r = await call("POST", "/api/auth/register", null, { username: "x".repeat(41), email: "new4@example.com", password: "pw123456" });
   assert.strictEqual(r.status, 400, "too long");
-  r = await call("POST", "/api/auth/register", null, { username: "validname", password: "" });
+  r = await call("POST", "/api/auth/register", null, { username: "validname", email: "new5@example.com", password: "" });
   assert.strictEqual(r.status, 400, "empty password refused");
-  r = await call("POST", "/api/auth/register", null, { username: "validname2", password: "123" });
+  r = await call("POST", "/api/auth/register", null, { username: "validname2", email: "new6@example.com", password: "1234567" });
   assert.strictEqual(r.status, 400, "short password refused");
-  r = await call("POST", "/api/auth/register", null, { username: "  Jürgen Müller  ", password: "pw123456" });
+  r = await call("POST", "/api/auth/register", null, { username: "  Jürgen Müller  ", email: "juergen@example.com", password: "pw123456" });
   assert.strictEqual(r.status, 201, "unicode letters and spaces are fine");
   // Usernames are public, so an email is never one (ROO-44): it becomes the login email and
   // the athlete gets a handle.

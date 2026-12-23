@@ -86,7 +86,8 @@ export const fr: TranslationKeys = {
     sendResetCode: 'Envoyer le code de vérification',
     resetCodeSent: 'Un code de vérification à 6 chiffres a été envoyé sur votre e-mail.',
     enterResetCode: 'Code à 6 chiffres',
-    enterNewPassword: 'Nouveau mot de passe (min 6 caractères)',
+    enterNewPassword: 'Nouveau mot de passe (min 8 caractères)',
+    passwordHint: "Au moins 8 caractères",
     confirmNewPassword: 'Confirmer le nouveau mot de passe',
     resetPasswordSubmit: 'Réinitialiser et se connecter',
     backToSignIn: 'Retour à la connexion',
@@ -1091,6 +1092,13 @@ export const fr: TranslationKeys = {
   misc: {
     athlete: "Athlète",
   },
+  confirmEmail: {
+    why: "Confirme que cette adresse est la tienne. Si tu oublies ton mot de passe, le code pour le réinitialiser y sera envoyé.",
+    sent: "Nous avons envoyé un code à {email}. Rien reçu ? Regarde dans tes spams et vérifie que l'adresse est correcte.",
+    code: "Code à 6 chiffres",
+    confirm: "Confirmer",
+    send: "Envoyer un code",
+  },
   stravaPost: {
     title: "Publier sur Strava",
     status: "Seulement quand tu le demandes",
@@ -1795,7 +1803,7 @@ export const fr: TranslationKeys = {
   loginErrors: {
     enterCredentials: "Saisissez votre e-mail ou nom d'utilisateur et votre mot de passe.",
     fillEmailPassword: "Veuillez saisir l'e-mail et le mot de passe.",
-    passwordMin: "Le mot de passe doit contenir au moins 6 caractères.",
+    passwordMin: "Le mot de passe doit contenir au moins 8 caractères.",
     createFailed: "Impossible de créer le compte.",
     sendCodeFailed: "Impossible d'envoyer le code de vérification.",
     appleNoToken: "Échec de la connexion Apple : aucun jeton reçu.",

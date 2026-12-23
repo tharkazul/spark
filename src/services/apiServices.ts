@@ -132,6 +132,10 @@ export const userApi = {
       method: 'POST',
       body: JSON.stringify(data),
     }),
+  /** Emails a 6-digit code to the account's address; `verified` when it needs none. */
+  sendEmailCode: () => apiClient<{ success: boolean; verified?: boolean }>('/api/user/email/code', { method: 'POST' }),
+  confirmEmail: (code: string) =>
+    apiClient<{ success: boolean }>('/api/user/email/confirm', { method: 'POST', body: JSON.stringify({ code }) }),
   syncSubscription: (hasActiveEntitlement: boolean) =>
     apiClient<{ success: boolean; tier?: string }>('/api/user/sync-subscription', {
       method: 'POST',

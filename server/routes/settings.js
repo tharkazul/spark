@@ -9,7 +9,8 @@ const multer = require("multer");
 const { imageUploadOptions, verifyUploadedImage } = require("../services/imageUpload");
 const db = require("../services/db");
 const { authenticateToken, revokeTokens } = require("../services/auth");
-const crypto = require("crypto");
+const { normalizeEmail, isEmail, emailOwner } = require("../services/emails");
+const { issueCode, redeemCode, voidCodes } = require("../services/oneTimeCodes");
 const bcrypt = require("bcrypt");
 const { userLimits } = require("../services/rateLimit");
 const { sendPasswordResetEmail } = require("../services/emailService");
@@ -192,7 +193,7 @@ router.post(
 
 router.get("/api/user/settings", authenticateToken, (req, res) => {
   db.get(
-    `SELECT id, username, email, strava_refresh_token, coach_tone, coach_name, coach_context, coach_avatar_neutral, coach_avatar_hype, coach_avatar_disappointed, athlete_context, gender, language, last_cycle_start, average_cycle_length, search_privacy, profile_picture_url, training_availability, total_rooka, daily_token_usage, daily_token_limit, token_bonus, token_bonus_until, subscription_tier, rooka_start_date, created_at, last_token_reset_date, onboarding_completed, ai_consent, usage_stats_enabled, morning_message_time, detail_level, home_place FROM users WHERE id = ?`,
+    `SELECT id, username, email, email_unverified, strava_refresh_token, coach_tone, coach_name, coach_context, coach_avatar_neutral, coach_avatar_hype, coach_avatar_disappointed, athlete_context, gender, language, last_cycle_start, average_cycle_length, search_privacy, profile_picture_url, training_availability, total_rooka, daily_token_usage, daily_token_limit, token_bonus, token_bonus_until, subscription_tier, rooka_start_date, created_at, last_token_reset_date, onboarding_completed, ai_consent, usage_stats_enabled, morning_message_time, detail_level, home_place FROM users WHERE id = ?`,
     [req.user.id],
     (err, row) => {
       if (err || !row) return res.status(500).json({ error: "DB Error" });
@@ -247,6 +248,7 @@ router.get("/api/user/settings", authenticateToken, (req, res) => {
             id: row.id,
             username: row.username,
             email: row.email,
+            emailUnverified: Boolean(row.email && row.email_unverified),
             hasStrava: stravaEnabled() && !!row.strava_refresh_token,
             hasGarmin: garminStatus.connected,
             // 'official' (Garmin's API) or null; older app builds also knew 'legacy'
@@ -432,46 +434,76 @@ router.post("/api/user/zones/reset", authenticateToken, async (req, res) => {
 });
 
 
-router.post("/api/user/settings/account", authenticateToken, (req, res) => {
-  const { email } = req.body;
-  // Note: we can also add username here later if we want to allow username changes, but that requires checking for uniqueness.
-  
-  if (email !== undefined) {
-    // Stored the way login compares it. The iOS keyboard's email suggestion adds a trailing
-    // space, and an email saved with it could no longer be used to log in.
-    const cleanEmail = String(email || "").trim().toLowerCase() || null;
-    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      return res.status(400).json({ error: "That doesn't look like an email address." });
-    }
-    // The column has no unique constraint, so check by hand: a second account answering to
-    // the same address makes logging in with it ambiguous.
-    db.get(
-      `SELECT id FROM users WHERE id != ? AND deleted_at IS NULL AND (LOWER(TRIM(email)) = ? OR LOWER(TRIM(username)) = ?) LIMIT 1`,
-      [req.user.id, cleanEmail, cleanEmail],
-      (lookupErr, taken) => {
-        if (lookupErr) return res.status(500).json({ error: "Failed to update account details." });
-        if (cleanEmail && taken) return res.status(400).json({ error: "Email is already in use by another account." });
-        saveEmail(cleanEmail);
-      },
-    );
-  } else {
-    res.status(400).json({ error: "No fields to update." });
+router.post("/api/user/settings/account", authenticateToken, async (req, res) => {
+  if (req.body.email === undefined) return res.status(400).json({ error: "No fields to update." });
+  const cleanEmail = normalizeEmail(req.body.email) || null;
+  if (cleanEmail && !isEmail(cleanEmail)) {
+    return res.status(400).json({ error: "That doesn't look like an email address." });
   }
-
-  function saveEmail(cleanEmail) {
-    db.run(
-      `UPDATE users SET email = ? WHERE id = ?`,
-      [cleanEmail, req.user.id],
-      function (err) {
-        if (err) {
-          if (err.message.includes('UNIQUE constraint failed')) {
-            return res.status(400).json({ error: "Email is already in use by another account." });
-          }
-          return res.status(500).json({ error: "Failed to update account details." });
-        }
-        res.json({ success: true, message: "Account updated successfully" });
-      }
+  try {
+    if (cleanEmail && (await emailOwner(db, cleanEmail, req.user.id))) {
+      return res.status(400).json({ error: "Email is already in use by another account." });
+    }
+    // Codes went to the old address, and the new one still has to be confirmed.
+    await voidCodes(req.user.id);
+    await dbRun(
+      `UPDATE users
+          SET email_unverified = CASE WHEN LOWER(TRIM(COALESCE(email, ''))) = ? THEN email_unverified ELSE 1 END,
+              email = ?
+        WHERE id = ?`,
+      [cleanEmail || "", cleanEmail, req.user.id],
     );
+    res.json({ success: true, message: "Account updated successfully" });
+  } catch (err) {
+    if (/UNIQUE constraint failed/.test(err.message)) {
+      return res.status(400).json({ error: "Email is already in use by another account." });
+    }
+    console.error(`[Account] Changing the email of user ${req.user.id} failed:`, err.message);
+    res.status(500).json({ error: "Failed to update account details." });
+  }
+});
+
+// Confirming the address on the account with a code sent to it (ROO-45).
+const EMAIL_CODE_PURPOSE = "verify_email";
+
+router.post("/api/user/email/code", authenticateToken, userLimits.emailCode, async (req, res) => {
+  try {
+    const user = await dbGet(`SELECT id, username, email, email_unverified, language FROM users WHERE id = ?`, [req.user.id]);
+    const toEmail = normalizeEmail(user && user.email);
+    if (!isEmail(toEmail)) return res.status(400).json({ error: "That doesn't look like an email address." });
+    if (!user.email_unverified) return res.json({ success: true, verified: true });
+    await sendPasswordResetEmail({
+      toEmail,
+      username: user.username,
+      resetCode: await issueCode(user.id, EMAIL_CODE_PURPOSE),
+      language: req.headers["x-app-language"] || user.language,
+      purpose: "verify",
+    });
+    res.json({ success: true, message: "Code sent." });
+  } catch (e) {
+    console.error(`[Account] Email code for user ${req.user.id} failed:`, e.message);
+    res.status(500).json({ error: "Failed to send email. Please check your email configuration or try again later." });
+  }
+});
+
+router.post("/api/user/email/confirm", authenticateToken, userLimits.emailConfirm, async (req, res) => {
+  try {
+    const result = await redeemCode(req.user.id, EMAIL_CODE_PURPOSE, req.body && req.body.code);
+    if (result === "ok") {
+      await dbRun(`UPDATE users SET email_unverified = 0 WHERE id = ?`, [req.user.id]);
+      return res.json({ success: true });
+    }
+    res.status(400).json({
+      error:
+        result === "wrong"
+          ? "Incorrect verification code."
+          : result === "locked"
+            ? "Too many failed attempts with this code. Please request a new code."
+            : "Verification code has expired or is invalid. Please request a new code.",
+    });
+  } catch (e) {
+    console.error(`[Account] Confirming the email of user ${req.user.id} failed:`, e.message);
+    res.status(500).json({ error: "Database error." });
   }
 });
 
@@ -619,7 +651,7 @@ router.post('/api/track-spark-plus-click', authenticateToken, (req, res) => {
 const DATA_REQUEST_REPEAT_MS = 24 * 3600 * 1000;
 router.post('/api/request-account-data', authenticateToken, (req, res) => {
     const userId = req.user.id;
-    db.get(`SELECT id, username, email, language, data_requested_at FROM users WHERE id = ?`, [userId], (getErr, athlete) => {
+    db.get(`SELECT id, username, email, email_unverified, language, data_requested_at FROM users WHERE id = ?`, [userId], (getErr, athlete) => {
         if (getErr || !athlete) return res.status(500).json({ error: 'Database error' });
         const last = athlete.data_requested_at ? Date.parse(athlete.data_requested_at) : NaN;
         const isRepeat = !isNaN(last) && Date.now() - last < DATA_REQUEST_REPEAT_MS;
@@ -678,17 +710,10 @@ router.post('/api/user/account/delete-code', authenticateToken, userLimits.delet
             return res.status(400).json({ error: "This account has no email address. Confirm with your password." });
         }
         try {
-            const code = crypto.randomInt(100000, 1000000).toString();
-            const codeHash = await bcrypt.hash(code, 10);
-            await dbRun(`UPDATE password_resets SET used_at = CURRENT_TIMESTAMP WHERE user_id = ? AND purpose = ? AND used_at IS NULL`, [user.id, DELETE_CODE_PURPOSE]);
-            await dbRun(
-                `INSERT INTO password_resets (user_id, code_hash, expires_at, purpose) VALUES (?, ?, datetime('now', '+15 minutes'), ?)`,
-                [user.id, codeHash, DELETE_CODE_PURPOSE],
-            );
             await sendPasswordResetEmail({
                 toEmail,
                 username: user.username,
-                resetCode: code,
+                resetCode: await issueCode(user.id, DELETE_CODE_PURPOSE),
                 language: req.headers["x-app-language"] || user.language,
                 purpose: "delete",
             });
@@ -715,19 +740,7 @@ async function confirmsDeletion(user, password, code) {
     }
     const cleanCode = String(code || "").trim();
     if (!/^\d{6}$/.test(cleanCode)) return false;
-    const record = await dbGet(
-        `SELECT * FROM password_resets
-          WHERE user_id = ? AND purpose = ? AND used_at IS NULL AND datetime(expires_at) > datetime('now')
-          ORDER BY id DESC LIMIT 1`,
-        [user.id, DELETE_CODE_PURPOSE],
-    );
-    if (!record || record.attempts >= 5) return false;
-    if (await bcrypt.compare(cleanCode, record.code_hash)) {
-        await dbRun(`UPDATE password_resets SET used_at = CURRENT_TIMESTAMP WHERE id = ?`, [record.id]);
-        return true;
-    }
-    await dbRun(`UPDATE password_resets SET attempts = attempts + 1 WHERE id = ?`, [record.id]);
-    return false;
+    return (await redeemCode(user.id, DELETE_CODE_PURPOSE, cleanCode)) === "ok";
 }
 
 router.delete('/api/user/account', authenticateToken, userLimits.deleteAttempt, async (req, res) => {

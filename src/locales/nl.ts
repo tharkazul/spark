@@ -86,7 +86,8 @@ export const nl: TranslationKeys = {
     sendResetCode: 'Stuur Verificatiecode',
     resetCodeSent: 'Er is een 6-cijferige verificatiecode naar je e-mail gestuurd.',
     enterResetCode: '6-Cijferige Code',
-    enterNewPassword: 'Nieuw Wachtwoord (min 6 tekens)',
+    enterNewPassword: 'Nieuw Wachtwoord (min 8 tekens)',
+    passwordHint: "Minstens 8 tekens",
     confirmNewPassword: 'Bevestig Nieuw Wachtwoord',
     resetPasswordSubmit: 'Wachtwoord Wijzigen & Inloggen',
     backToSignIn: 'Terug naar Inloggen',
@@ -1091,6 +1092,13 @@ export const nl: TranslationKeys = {
   misc: {
     athlete: "Atleet",
   },
+  confirmEmail: {
+    why: "Bevestig dat dit adres van jou is. Vergeet je ooit je wachtwoord, dan sturen we de code om het te resetten hierheen.",
+    sent: "We hebben een code naar {email} gestuurd. Niets ontvangen? Kijk in je spammap en controleer of het adres klopt.",
+    code: "6-cijferige code",
+    confirm: "Bevestigen",
+    send: "Stuur me een code",
+  },
   stravaPost: {
     title: "Op Strava zetten",
     status: "Alleen als je erop tikt",
@@ -1795,7 +1803,7 @@ export const nl: TranslationKeys = {
   loginErrors: {
     enterCredentials: "Vul je e-mailadres of gebruikersnaam en je wachtwoord in.",
     fillEmailPassword: "Vul zowel je e-mailadres als je wachtwoord in.",
-    passwordMin: "Je wachtwoord moet minstens 6 tekens hebben.",
+    passwordMin: "Je wachtwoord moet minstens 8 tekens hebben.",
     createFailed: "Account aanmaken is mislukt.",
     sendCodeFailed: "Verificatiecode versturen is mislukt.",
     appleNoToken: "Inloggen met Apple mislukt: geen identiteitstoken ontvangen.",

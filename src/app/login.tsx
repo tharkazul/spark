@@ -44,6 +44,9 @@ function GoogleIcon({ size = 20 }: { size?: number }) {
   );
 }
 
+/** The server's rule (server/routes/auth.js). */
+const MIN_PASSWORD = 8;
+
 export default function LoginScreen() {
   const theme = useTheme();
   const colorScheme = useColorScheme();
@@ -118,7 +121,7 @@ export default function LoginScreen() {
         setErrorMessage(t('loginErrors.fillEmailPassword'));
         return;
       }
-      if (password.length < 6) {
+      if (password.length < MIN_PASSWORD) {
         setErrorMessage(t('loginErrors.passwordMin'));
         return;
       }
@@ -164,7 +167,7 @@ export default function LoginScreen() {
       setErrorMessage(t('auth.enterCodeAndPassword'));
       return;
     }
-    if (newPassword.length < 6) {
+    if (newPassword.length < MIN_PASSWORD) {
       setErrorMessage(t('loginErrors.passwordMin'));
       return;
     }
@@ -437,6 +440,7 @@ export default function LoginScreen() {
                     />
                   </TouchableOpacity>
                 </View>
+                {mode === 'register' && <Text className="text-xs text-theme-muted mt-2">{t('auth.passwordHint')}</Text>}
               </View>
 
               {/* Forgot password trigger in login mode */}

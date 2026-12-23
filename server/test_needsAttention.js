@@ -172,6 +172,7 @@ console.log("🚨 Running Needs Attention triage tests (ROO-3)...\n");
   assert.deepStrictEqual(defaultBody.stuckSignups.map((u) => u.username), ["stalled_real"]);
   assert.deepStrictEqual(defaultBody.silentAthletes.map((u) => u.username), ["silent_real"]);
   assert.deepStrictEqual(defaultBody.outOfMessages.map((u) => u.username), ["stalled_real"]);
+  assert.deepStrictEqual(defaultBody.sharedEmails, [], "nobody shares an email address");
 
   // Admin with includeTest=1 returns test accounts flagged for client toggle
   const allRes = await fetch(`${baseUrl}/api/admin/needs-attention?includeTest=1`, {
@@ -181,6 +182,14 @@ console.log("🚨 Running Needs Attention triage tests (ROO-3)...\n");
   const allBody = await allRes.json();
   assert.strictEqual(allBody.stuckSignups.length, 2);
   assert.ok(allBody.stuckSignups.some((u) => u.username === "stalled_tester" && u.is_test_account === 1));
+  // Accounts that share an email address (ROO-45)
+  await new Promise((resolve, reject) =>
+    db.run(`INSERT INTO users (id, username, email) VALUES (801, 'twin_a', 'twin@example.com'), (802, 'twin_b', ' Twin@Example.com')`, (e) => (e ? reject(e) : resolve())),
+  );
+  const { sharedEmails } = await (
+    await fetch(`${baseUrl}/api/admin/needs-attention`, { headers: { Authorization: `Bearer ${adminToken}` } })
+  ).json();
+  assert.deepStrictEqual(sharedEmails.map((x) => [x.email, x.accounts.map((a) => a.username)]), [["twin@example.com", ["twin_a", "twin_b"]]]);
   console.log("  ✓ GET /api/admin/needs-attention enforces admin auth and honors includeTest");
 
   server.close();

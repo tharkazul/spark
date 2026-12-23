@@ -1212,6 +1212,27 @@ const TRIAGE_CONNECTIONS = [
   ["apple_watch_connected", "Apple Watch"],
 ];
 
+/** Accounts that share an email address (possible until ROO-45): log in and reset can't tell them apart. */
+function sharedEmails(userRows) {
+  const byEmail = new Map();
+  for (const u of userRows || []) {
+    const email = String(u.email || "").trim().toLowerCase();
+    if (!email || u.deleted_at) continue;
+    byEmail.set(email, [...(byEmail.get(email) || []), u]);
+  }
+  return [...byEmail]
+    .filter(([, users]) => users.length > 1)
+    .map(([email, users]) => ({
+      email,
+      accounts: users.map((u) => ({
+        id: Number(u.id),
+        username: u.username,
+        activities_count: Number(u.activities_count) || 0,
+        last_active_at: u.last_active_at || null,
+      })),
+    }));
+}
+
 function computeNeedsAttention(userRows = [], outOfMessageEvents = [], options = {}) {
   const now = typeof options.now === "number" ? options.now : Date.now();
   const includeTest = !!options.includeTest;
@@ -1432,7 +1453,7 @@ router.get("/api/admin/needs-attention", authenticateToken, async (req, res) => 
           ORDER BY created_at DESC`,
       ),
     ]);
-    res.json(computeNeedsAttention(users, oomEvents, { includeTest }));
+    res.json({ ...computeNeedsAttention(users, oomEvents, { includeTest }), sharedEmails: sharedEmails(users) });
   } catch (e) {
     console.error("[Admin] needs-attention failed:", e);
     res.status(500).json({ error: "Database error" });

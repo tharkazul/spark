@@ -145,7 +145,8 @@ function renderNeedsAttention() {
         testNote.textContent = hideTestUsers && hiddenTotal ? `${hiddenTotal} test hidden` : '';
     }
 
-    const uniqueIds = new Set([...stuck.map((x) => x.id), ...silent.map((x) => x.id), ...oom.map((x) => x.id)]);
+    const sharing = (triageData.sharedEmails || []).flatMap((x) => x.accounts.map((a) => a.id));
+    const uniqueIds = new Set([...stuck.map((x) => x.id), ...silent.map((x) => x.id), ...oom.map((x) => x.id), ...sharing]);
     const totalUnique = uniqueIds.size;
 
     if (totalUnique === 0) {
@@ -275,7 +276,20 @@ function renderNeedsAttention() {
             </table>
         </div>` : '<p class="text-xs text-gray-400 py-2">No free athletes hit the Day-2+ message limit in the last 14 days.</p>';
 
+    // Only shown while there are any: new sign-ups can't share an address any more.
+    const shared = triageData.sharedEmails || [];
+    const sharedTable = `
+        <p class="text-xs text-gray-500 py-2">Decide with the athlete which account stays, then change the email of the other one or delete it. The next server start after that locks this for good.</p>
+        <ul class="divide-y divide-gray-100 text-sm">
+            ${shared.map((s) => `
+                <li class="py-2.5">
+                    <div class="font-medium text-gray-900 break-all">${esc(s.email)}</div>
+                    ${s.accounts.map((a) => `<div class="text-gray-600">${userLink(a.id, a.username)} · id ${esc(a.id)} · ${esc(a.activities_count)} workouts · last active ${esc(agoText(a.last_active_at))}</div>`).join('')}
+                </li>`).join('')}
+        </ul>`;
+
     body.innerHTML = [
+        shared.length ? bucketDisclosure('shared', 'Accounts sharing an email address', 'Password reset sends a code for each of them', shared.length, 'bg-red-100 text-red-800', sharedTable) : '',
         bucketDisclosure('stuck', 'Stuck signups (>48h)', 'No watch connected or 0 workouts logged', stuck.length, 'bg-red-100 text-red-800', stuckTable),
         bucketDisclosure('silent', 'Silent active athletes (>7d)', 'Previously trained or chatted, unseen for over a week', silent.length, 'bg-amber-100 text-amber-900', silentTable),
         bucketDisclosure('oom', 'Free users hitting message limit (Day 2+)', 'Saw out_of_messages_shown in the last 14 days', oom.length, 'bg-purple-100 text-purple-800', oomTable),

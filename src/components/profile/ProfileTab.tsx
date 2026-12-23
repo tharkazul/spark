@@ -30,6 +30,7 @@ import { confirmEnableAi, confirmDisableAi } from '../../utils/aiConsent';
 import { getPushNotificationsEnabled, setPushNotificationsEnabled } from '../../services/notificationService';
 import { HomeTownSheet } from './HomeTownSheet';
 import { DeleteAccountSheet } from './DeleteAccountSheet';
+import { ConfirmEmail } from './ConfirmEmail';
 import { AchievementsCard } from '../social/AchievementsCard';
 import { DiscountCodeCard } from '../subscription/DiscountCodeCard';
 import { RookaPlusComparisonCard } from './RookaPlusComparisonCard';
@@ -773,6 +774,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                 </ScalePressable>
               )}
             </View>
+            {user?.email_unverified && email === user.email ? <ConfirmEmail key={user.email} /> : null}
           </View>
 
           {Platform.OS === 'ios' && (

@@ -91,6 +91,9 @@ const userLimits = {
   // Confirming an account deletion: a code email, and password/code guesses.
   deleteCode: userLimiter({ windowMs: 60 * MINUTE, limit: 5, error: tooManyAttempts }),
   deleteAttempt: userLimiter({ windowMs: 15 * MINUTE, limit: 10, error: tooManyAttempts }),
+  // Confirming the account's email address: the same two.
+  emailCode: userLimiter({ windowMs: 60 * MINUTE, limit: 5, error: tooManyAttempts }),
+  emailConfirm: userLimiter({ windowMs: 15 * MINUTE, limit: 10, error: tooManyAttempts }),
 };
 
 // Guessing discount codes (ROO-47). Only refused codes count, over checking and applying together:

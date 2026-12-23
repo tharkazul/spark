@@ -39,17 +39,24 @@ async function verifyEmailConnection() {
 /**
  * Sends a branded password reset email with a 6-digit OTP code using rooka's orange brand identity
  */
-async function sendPasswordResetEmail({ toEmail, username, resetCode, language, purpose = "reset" }) {
+/**
+ * A 6-digit code by email. `purpose` picks the texts: reset, delete or verify. `accounts`
+ * ([{ username, code }]) is for a reset when several accounts share the address: a code for each.
+ */
+async function sendPasswordResetEmail({ toEmail, username, resetCode, language, purpose = "reset", accounts = [] }) {
   const { t: translate, normalizeLang } = require("./i18n");
-  // The same mail carries the code to delete the account (purpose "delete"): only the texts differ.
   const t = (l, key, params) =>
-    translate(l, purpose === "delete" ? key.replace(/^email\.reset(?!Expires)/, "email.delete") : key, params);
+    translate(l, purpose === "reset" ? key : key.replace(/^email\.reset(?!Expires)/, `email.${purpose}`), params);
   const lang = normalizeLang(language);
   const transporter = getTransporter();
   const from = process.env.EMAIL_FROM || `rooka <${process.env.SMTP_USER || "no-reply@rooka.io"}>`;
   const athleteName = username ? username : t(lang, "common.athlete");
   const escapeHtml = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const nameHtml = `<strong style="color: #F5F5F7;">${escapeHtml(athleteName)}</strong>`;
+
+  const several = accounts.length > 1;
+  const severalNote = several ? t(lang, "email.severalAccounts", { count: accounts.length }) : "";
+  const codeRows = several ? accounts : [{ code: resetCode }];
 
   // Check for local logo asset
   const logoPath = path.join(__dirname, "../public/logo-mark.png");
@@ -67,8 +74,10 @@ async function sendPasswordResetEmail({ toEmail, username, resetCode, language, 
   const mailOptions = {
     from,
     to: toEmail,
-    subject: t(lang, "email.resetSubject", { code: resetCode }),
-    text: t(lang, "email.resetText", { name: athleteName, code: resetCode }),
+    subject: several ? t(lang, "email.resetHtmlTitle") : t(lang, "email.resetSubject", { code: resetCode }),
+    text:
+      t(lang, "email.resetText", { name: athleteName, code: several ? accounts.map((a) => `\n${a.username}: ${a.code}`).join("") : resetCode }) +
+      (several ? `\n\n${severalNote}` : ""),
     attachments,
     html: `
       <!DOCTYPE html>
@@ -105,19 +114,22 @@ async function sendPasswordResetEmail({ toEmail, username, resetCode, language, 
                       <p style="margin: 0; font-size: 14px; line-height: 22px; color: #9A9AA2;">
                         ${escapeHtml(t(lang, "email.resetIntro", { name: "__NAME__" })).replace("__NAME__", nameHtml)}
                       </p>
+                      ${several ? `<p style="margin: 12px 0 0 0; font-size: 14px; line-height: 22px; color: #9A9AA2;">${escapeHtml(severalNote)}</p>` : ""}
                     </td>
                   </tr>
 
                   <!-- OTP Code Box with rooka Orange Brand Accent -->
+                  ${codeRows.map((row) => `
                   <tr>
                     <td align="center" style="padding: 12px 0 24px 0;">
+                      ${row.username ? `<p style="margin: 0 0 8px 0; font-size: 14px; font-weight: 700; color: #F5F5F7;">${escapeHtml(row.username)}</p>` : ""}
                       <div style="background-color: #17171A; border: 1.5px solid #FF5F3B; border-radius: 16px; padding: 18px 24px; display: inline-block; box-shadow: 0 0 24px rgba(255, 95, 59, 0.15);">
                         <span style="font-size: 34px; font-weight: 800; letter-spacing: 8px; color: #FF5F3B; font-family: 'SF Mono', Consolas, Monaco, monospace; display: block; margin-left: 8px;">
-                          ${resetCode}
+                          ${row.code}
                         </span>
                       </div>
                     </td>
-                  </tr>
+                  </tr>`).join("")}
 
                   <!-- Expiration notice -->
                   <tr>
@@ -270,6 +282,7 @@ async function sendDataRequestEmail({ athlete, zipPath, sizeBytes, counts, photo
     `${name} (id ${athlete.id}) asked for a copy of their data in the app (GDPR). Answer by ${deadline}.`,
     "",
     `Send it to the address on their account, and only that one: ${athlete.email || "NO EMAIL ON FILE: ask them in the chat first"}`,
+    athlete.email && athlete.email_unverified ? "They never confirmed this address, so check with them in the app that it's theirs before you send anything." : "",
     `Language: ${athlete.language || "en"}`,
     zipPath
       ? `Export: ${Object.entries(counts || {}).map(([k, v]) => `${k} ${v}`).join(", ")}; ${photos || 0} photos; ${sizeMb} MB.`

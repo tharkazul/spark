@@ -116,6 +116,7 @@ const normalizeProfile = (data: any, prev?: UserProfile | null): UserProfile => 
     garmin_connection: data?.garminConnection ?? data?.garmin_connection ?? null,
     garmin_takes_workouts: data?.garminTakesWorkouts ?? data?.garmin_takes_workouts,
     strava_connected: data?.hasStrava ?? data?.strava_connected ?? false,
+    email_unverified: data?.emailUnverified ?? data?.email_unverified ?? false,
     strava_post_available: data?.stravaPost?.available ?? data?.strava_post_available ?? false,
     strava_post_connected: data?.stravaPost?.connected ?? data?.strava_post_connected ?? false,
     suunto_connected: data?.hasSuunto ?? data?.suunto_connected ?? false,
@@ -274,15 +275,14 @@ export const UserStore: React.FC<{ children: ReactNode }> = ({ children }) => {
     const cleanEmail = email.trim().toLowerCase();
     // Left blank, the server makes a handle: usernames are shown to other athletes, emails never.
     const cleanUsername = (username || '').trim();
+    let emailTaken: Error | null = null;
     try {
       await authApi.register({ username: cleanUsername, email: cleanEmail, password });
     } catch (err: any) {
-      // Only an existing username falls through to sign-in. A network failure
-      // must surface as a failed registration rather than silently attempting a
-      // login against an account that may never have been created.
-      const rawRegisterError = String(err?.data?.error_en || err?.message || '');
-      if (rawRegisterError.toLowerCase().includes('already exist')) {
-        console.log('Register notice, account exists — proceeding to sign in...');
+      // An address that already has an account falls through to sign-in, for an athlete who
+      // tapped Register by mistake. Anything else is a failed registration.
+      if (err?.data?.code === 'EMAIL_TAKEN') {
+        emailTaken = err;
       } else {
         setError(err.message || tr('authErrors.registrationFailed'));
         setLoading(false);
@@ -293,8 +293,10 @@ export const UserStore: React.FC<{ children: ReactNode }> = ({ children }) => {
     try {
       await login(cleanEmail || cleanUsername, password);
     } catch (loginErr: any) {
-      setError(loginErr.message || tr('authErrors.autoLoginFailed'));
-      throw loginErr;
+      // "Wrong password" would puzzle someone who is signing up: say the address is taken.
+      const shown = emailTaken ?? loginErr;
+      setError(shown.message || tr('authErrors.autoLoginFailed'));
+      throw shown;
     } finally {
       setLoading(false);
     }

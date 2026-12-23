@@ -4,6 +4,8 @@ export interface UserProfile {
   id: number;
   username: string;
   email?: string;
+  /** The address was typed in but never confirmed with a code. */
+  email_unverified?: boolean;
   subscription_tier: SubscriptionTier;
   total_rooka: number;
   level: number;

@@ -84,7 +84,8 @@ export const en = {
     sendResetCode: 'Send Verification Code',
     resetCodeSent: 'A 6-digit verification code has been sent to your email.',
     enterResetCode: '6-Digit Code',
-    enterNewPassword: 'New Password (min 6 chars)',
+    enterNewPassword: 'New Password (min 8 chars)',
+    passwordHint: "At least 8 characters",
     confirmNewPassword: 'Confirm New Password',
     resetPasswordSubmit: 'Reset Password & Sign In',
     backToSignIn: 'Back to Sign In',
@@ -1089,6 +1090,13 @@ export const en = {
   misc: {
     athlete: "Athlete",
   },
+  confirmEmail: {
+    why: "Confirm that this address is yours. If you ever forget your password, the code to reset it goes here.",
+    sent: "We sent a code to {email}. No email? Check your spam folder, and that the address is spelled right.",
+    code: "6-digit code",
+    confirm: "Confirm",
+    send: "Send me a code",
+  },
   stravaPost: {
     title: "Post to Strava",
     status: "Only when you tap it",
@@ -1793,7 +1801,7 @@ export const en = {
   loginErrors: {
     enterCredentials: "Enter your email or username, and your password.",
     fillEmailPassword: "Please fill in both email and password.",
-    passwordMin: "Password must be at least 6 characters.",
+    passwordMin: "Password must be at least 8 characters.",
     createFailed: "Failed to create account.",
     sendCodeFailed: "Failed to send verification code.",
     appleNoToken: "Apple Sign-In failed: no identity token received.",
