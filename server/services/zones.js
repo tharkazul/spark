@@ -44,6 +44,15 @@ const POWER_DEFAULT_BANDS = [
   { zone: 7, lo: 1.5, hi: 99 },
 ];
 
+/** Ages an athlete can give at onboarding. Same limits as the app (src/utils/age.ts). */
+const AGE_MIN = 10;
+const AGE_MAX = 100;
+
+function isUsableAge(age) {
+  const n = Number(age);
+  return Number.isInteger(n) && n >= AGE_MIN && n <= AGE_MAX;
+}
+
 /** 220 - age. Coarse, but it is the standard field athletes can actually answer. */
 function maxHrFromAge(age) {
   const a = Number(age);
@@ -267,6 +276,9 @@ module.exports = {
   POWER_ZONE_MULTIPLIER,
   HR_DEFAULT_BANDS,
   POWER_DEFAULT_BANDS,
+  AGE_MIN,
+  AGE_MAX,
+  isUsableAge,
   maxHrFromAge,
   ageFromDateOfBirth,
   buildHrZones,

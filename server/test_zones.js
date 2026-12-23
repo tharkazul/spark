@@ -4,6 +4,15 @@ const utils = require("./services/utils");
 
 console.log("🏊🏋️ Running Zone & Sport Density Scoring unit tests...\n");
 
+// Ages an athlete can give at onboarding (the app has the same limits in src/utils/age.ts)
+{
+  for (const ok of [10, 35, "35", 100]) assert.strictEqual(zoneModel.isUsableAge(ok), true, `${ok} is usable`);
+  for (const bad of [9, 101, 325, "325", 0, -5, 35.5, "", null, undefined, "abc"]) {
+    assert.strictEqual(zoneModel.isUsableAge(bad), false, `${bad} is not usable`);
+  }
+  console.log("✅ Impossible ages are never used for heart-rate zones");
+}
+
 // Test 1: sportDensityMultiplier values
 {
   assert.strictEqual(zoneModel.sportDensityMultiplier("Swim"), 1.5);

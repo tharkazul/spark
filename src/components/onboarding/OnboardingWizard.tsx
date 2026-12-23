@@ -35,6 +35,7 @@ import { useKeyboardMotionContext } from '../../context/KeyboardMotionContext';
 import { dictionaries, useLanguage } from '../../context/LanguageContext';
 import { useUser } from '../../context/UserStore';
 import { apiClient } from '../../services/apiClient';
+import { AGE_MAX, AGE_MIN, isUsableAge } from '../../utils/age';
 import { getCoachAvatarSource } from '../../utils/avatarUtils';
 import { MarkdownText } from '../chat/MarkdownText';
 import { EventDatePickerSheet } from '../ui/EventDatePickerSheet';
@@ -349,6 +350,10 @@ export default function OnboardingWizard() {
   // Age drives max HR (220 - age) and therefore the whole heart-rate zone
   // table, which is what every rooka score is now weighted by.
   const [age, setAge] = useState('');
+  const [ageTouched, setAgeTouched] = useState(false);
+  const ageInvalid = age !== '' && !isUsableAge(age);
+  // "3" is on its way to "35": wait for a second digit, or for the athlete to leave the field.
+  const showAgeError = ageInvalid && (age.length > 1 || ageTouched);
 
   const formatDateDisplay = (dateStr: string) => {
     if (!dateStr) return t('onboarding.raceDatePlaceholder') || 'Select Date';
@@ -627,7 +632,7 @@ export default function OnboardingWizard() {
   };
 
   const handleConfirmContextAndEvent = async () => {
-    if (isStreamingMessage || isSubmitting) return;
+    if (isStreamingMessage || isSubmitting || ageInvalid) return;
     await handleCompleteSetup(false);
   };
 
@@ -1154,9 +1159,9 @@ export default function OnboardingWizard() {
                       <View className="flex-row items-center gap-2">
                         <TextInput
                           editable={!isStreamingMessage}
-                          placeholder="35"
-                          placeholderTextColor={theme.textSecondary}
                           value={age}
+                          accessibilityLabel={t('onboarding.ageTitle')}
+                          onBlur={() => setAgeTouched(true)}
                           onChangeText={(v) => setAge(v.replace(/[^0-9]/g, '').slice(0, 3))}
                           keyboardType="number-pad"
                           style={{ color: theme.tint }}
@@ -1165,12 +1170,17 @@ export default function OnboardingWizard() {
                         <Text className="text-theme-muted text-sm">
                           {t('onboarding.ageYears')}
                         </Text>
-                        {age && Number(age) > 0 && Number(age) < 120 ? (
+                        {isUsableAge(age) ? (
                           <Text className="text-theme-muted text-xs ml-1">
                             {t('onboarding.ageMaxHr', { bpm: String(220 - Number(age)) })}
                           </Text>
                         ) : null}
                       </View>
+                      {showAgeError ? (
+                        <Text className="text-semantic-error text-xs font-semibold" accessibilityLiveRegion="polite">
+                          {t('onboarding.ageOutOfRange', { min: String(AGE_MIN), max: String(AGE_MAX) })}
+                        </Text>
+                      ) : null}
                     </View>
 
                     {/* Main Goal & Target Setup */}
@@ -1407,8 +1417,11 @@ export default function OnboardingWizard() {
                     </View>
 
                     <Pressable
-                      disabled={isStreamingMessage || isSubmitting}
+                      disabled={isCompleted || isStreamingMessage || isSubmitting || ageInvalid}
                       onPress={handleConfirmContextAndEvent}
+                      accessibilityRole="button"
+                      accessibilityState={{ disabled: isCompleted || ageInvalid }}
+                      style={isCompleted || ageInvalid ? { opacity: 0.5 } : undefined}
                       className="w-full py-3.5 bg-theme-accent-strong rounded-xl items-center justify-center shadow-md mt-1"
                     >
                       {isSubmitting ? (

@@ -464,7 +464,9 @@ router.post('/finalize', authenticateToken, async (req, res) => {
         );
       }
 
-      const resolvedAge = age ? Number(age) : zoneModel.ageFromDateOfBirth(dateOfBirth);
+      // An impossible age is left out, not refused: app versions that still send one treat an
+      // error here as "done" and would leave the athlete without a plan.
+      const resolvedAge = zoneModel.isUsableAge(age) ? Number(age) : zoneModel.ageFromDateOfBirth(dateOfBirth);
       const maxHr = zoneModel.maxHrFromAge(resolvedAge);
       if (maxHr) {
         await new Promise((resolve) =>
