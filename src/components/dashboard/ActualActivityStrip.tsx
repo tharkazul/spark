@@ -5,7 +5,7 @@ import * as Haptics from 'expo-haptics';
 
 import { Activity } from '../../types/activity';
 import { Chip } from '../ui/Chip';
-import { SportMedallion } from '../ui/SportMedallion';
+import { SportArtThumb } from '../ui/SportArtThumb';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '@/hooks/use-theme';
 import { formatActualSummary } from '../../utils/dayActuals';
@@ -108,7 +108,7 @@ export function UnplannedActivityCard({ activity, compact = false, onPress }: Un
         compact ? 'px-2.5 py-2' : 'px-3 py-2.5'
       }`}
     >
-      <SportMedallion sport={sport} title={activity.name} size={compact ? 34 : 38} />
+      <SportArtThumb sport={sport} title={activity.name} size={compact ? 38 : 44} radius={10} />
       <View className="flex-1 min-w-0">
         <View className="flex-row items-center gap-1.5">
           <Text
