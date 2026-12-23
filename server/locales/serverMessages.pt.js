@@ -172,6 +172,7 @@ const api = {
   "AI failed to respond.": "A IA não respondeu.",
   "Rate limit or token limit reached. Please try again later.": "Limite de pedidos ou de tokens atingido. Tenta novamente mais tarde.",
   "Username or email might already exist.": "O nome de utilizador ou o email podem já existir.",
+  "Too many codes tried. Please try again in an hour.": "Experimentaste demasiados códigos. Tenta novamente daqui a uma hora.",
   "Athlete registered successfully!": "Atleta registado com sucesso!",
   "Registration failed.": "O registo falhou.",
   "Confirm with your password or the code we emailed you.": "Confirma com a tua palavra-passe ou com o código que te enviámos por email.",

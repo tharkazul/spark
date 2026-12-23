@@ -19,7 +19,8 @@ interface DiscountCodeFieldProps {
   initialValue?: string;
 }
 
-const DEBOUNCE_MS = 400;
+// Every wrong code the server sees counts towards its limit, half-typed ones too.
+const DEBOUNCE_MS = 800;
 
 /**
  * A discount code input that checks the code as it is typed and hands the
@@ -76,12 +77,13 @@ export function DiscountCodeField({
         if (res.valid) {
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         }
-      } catch {
+      } catch (err: any) {
         if (seq !== requestSeq.current) return;
         // Not reaching the server is not the same as the code being rejected:
-        // say so plainly and leave the prices as they were.
+        // say so plainly and leave the prices as they were. After too many wrong
+        // codes (429) the server's own message says to wait.
         setResult(null);
-        setNetworkError(t('discountFmt.checkFailed'));
+        setNetworkError(err?.status === 429 ? err.message : t('discountFmt.checkFailed'));
         onResultRef.current(null);
       } finally {
         if (seq === requestSeq.current) setChecking(false);

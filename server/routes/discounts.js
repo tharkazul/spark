@@ -2,6 +2,7 @@ const express = require("express");
 const router = express.Router();
 const db = require("../services/db");
 const { authenticateToken } = require("../services/auth");
+const { discountCodeLimits } = require("../services/rateLimit");
 const pricing = require("../services/pricing");
 const revenuecat = require("../services/revenuecat");
 const { upgradeToRookaPlus } = require("../services/subscriptionTier");
@@ -190,7 +191,7 @@ router.get("/api/discounts/mine", authenticateToken, async (req, res) => {
 });
 
 // POST /api/discounts/validate { code } — preview, no side effects.
-router.post("/api/discounts/validate", authenticateToken, async (req, res) => {
+router.post("/api/discounts/validate", authenticateToken, ...discountCodeLimits, async (req, res) => {
   const raw = pricing.normalizeCode(req.body && req.body.code);
   if (!raw) {
     return res.json({
@@ -204,6 +205,7 @@ router.post("/api/discounts/validate", authenticateToken, async (req, res) => {
   try {
     const check = await checkCode(raw, req.user.id, req);
     if (!check.ok) {
+      res.locals.codeRefused = true; // counts towards discountCodeLimits
       return res.json({
         valid: false,
         reason: check.reason,
@@ -223,7 +225,7 @@ router.post("/api/discounts/validate", authenticateToken, async (req, res) => {
 });
 
 // POST /api/discounts/apply { code } — attach the code to this athlete.
-router.post("/api/discounts/apply", authenticateToken, async (req, res) => {
+router.post("/api/discounts/apply", authenticateToken, ...discountCodeLimits, async (req, res) => {
   const userId = req.user.id;
   const raw = pricing.normalizeCode(req.body && req.body.code);
   if (!raw) return res.status(400).json({ error: "Missing code" });
@@ -238,6 +240,7 @@ router.post("/api/discounts/apply", authenticateToken, async (req, res) => {
     }
     const check = await checkCode(raw, userId, req);
     if (!check.ok) {
+      res.locals.codeRefused = true; // counts towards discountCodeLimits
       return res.status(check.reason === "not_found" ? 404 : 409).json({
         error: pricing.availabilityMessage(check.reason),
         reason: check.reason,

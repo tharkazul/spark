@@ -259,6 +259,31 @@ console.log("🏷️  Running discount code tests...\n");
   assert.strictEqual(r.status, 200, "an ended free period can be removed");
   console.log("  ✓ ended free periods go back to free unless the athlete subscribed, once per athlete");
 
+  // --- Guessing (ROO-47): the codes above that were refused count for their own athlete only ---
+  await dbRun(`INSERT INTO users (id, username) VALUES (91, 'guesser'), (92, 'honest')`);
+  await call("POST", "/api/admin/discounts", admin, { code: "works", discountType: "store_offer", offeringId: "club20_3m" });
+  const tryCode = (id, code, route = "validate") => call("POST", `/api/discounts/${route}`, { id }, { code });
+  for (let i = 0; i < 25; i++) await tryCode(92, "WORKS");
+  assert.strictEqual((await tryCode(92, "WORKS")).status, 200, "checking a working code is never limited");
+  const statuses = [];
+  for (let i = 0; i < 20; i++) statuses.push((await tryCode(91, `GUESS${i}`, i % 2 ? "apply" : "validate")).status);
+  assert.ok(!statuses.includes(429), "20 wrong codes an hour are allowed");
+  r = await tryCode(91, "GUESS-AGAIN");
+  assert.strictEqual(r.status, 429);
+  assert.strictEqual(r.body.code, "RATE_LIMITED");
+  assert.strictEqual((await tryCode(91, "WORKS")).status, 429, "a right guess after that isn't given away");
+  assert.strictEqual((await tryCode(91, "WORKS", "apply")).status, 429, "nor by applying it");
+  assert.strictEqual((await tryCode(92, "WORKS")).status, 200, "another athlete isn't affected");
+  let guesses = 0;
+  for (let id = 100; id < 110 && guesses >= 0; id++) {
+    for (let i = 0; i < 10; i++) {
+      if ((await tryCode(id, `MORE${i}`)).status === 429) { guesses = -1; break; }
+      guesses++;
+    }
+  }
+  assert.strictEqual(guesses, -1, "more accounts on one address don't buy more guesses");
+  console.log("  ✓ wrong codes are limited per athlete and per address, working ones are not");
+
   server.close();
   console.log("\n✅ Discount code tests passed");
   process.exit(0);

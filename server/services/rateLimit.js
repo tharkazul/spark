@@ -93,4 +93,27 @@ const userLimits = {
   deleteAttempt: userLimiter({ windowMs: 15 * MINUTE, limit: 10, error: tooManyAttempts }),
 };
 
-module.exports = { authLimits, apiLimit, userLimits };
+// Guessing discount codes (ROO-47). Only refused codes count, over checking and applying together:
+// the app checks a code while it is being typed, so an honest athlete uses up a few as well.
+// Per IP too, so more accounts don't buy more guesses.
+const tooManyCodes = "Too many codes tried. Please try again in an hour.";
+const refusedCodeLimiter = (limit, keyGenerator) =>
+  rateLimit({
+    windowMs: 60 * MINUTE,
+    limit,
+    standardHeaders: false,
+    legacyHeaders: false,
+    keyGenerator,
+    skipSuccessfulRequests: true,
+    requestWasSuccessful: (req, res) => !res.locals.codeRefused,
+    handler: (req, res, next, options) => {
+      console.warn(`[Discounts] User ${req.user.id} tried too many wrong codes.`);
+      res.status(options.statusCode).json({ error: tooManyCodes, code: "RATE_LIMITED" });
+    },
+  });
+const discountCodeLimits = [
+  refusedCodeLimiter(20, (req) => `user:${req.user.id}`),
+  refusedCodeLimiter(60, (req) => ipKeyGenerator(req.ip)),
+];
+
+module.exports = { authLimits, apiLimit, userLimits, discountCodeLimits };
