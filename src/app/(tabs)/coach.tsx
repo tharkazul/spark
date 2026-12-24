@@ -72,6 +72,7 @@ import { audioRecordingService } from '../../services/audioRecordingService';
 const VOICE_NOTES_ENABLED = false;
 import { confirmFeedback, looksLikeFeedback, submitFeedback } from '../../utils/feedback';
 import { isSelfHarmCrisisMessage } from '../../utils/crisisDetection';
+import { getCrisisHelpline, HELPLINE_DIRECTORY_URL, phoneTimeZone, telUrl } from '../../utils/crisisHelplines';
 import { ChatMessage, ProposedWorkoutItem, ReplyReference } from '../../types/chat';
 import { getCoachAvatarSource, getCoachDisplayName, resolveChatImageUrl } from '../../utils/avatarUtils';
 import { canAccessQuests, hasSubscriptionTier } from '../../utils/permissions';
@@ -821,13 +822,23 @@ export default function CoachScreen() {
 
   const checkSelfHarmCrisis = (text: string): boolean => {
     if (isSelfHarmCrisisMessage(text)) {
+      const line = getCrisisHelpline(phoneTimeZone(), language);
+      const open = (url: string) => () => {
+        // No phone app (a tablet): the number is in the text as well
+        Linking.openURL(url).catch(() => {});
+      };
       Alert.alert(
         t('coachExtra.crisisTitle'),
-        t('coachExtra.crisisBody'),
+        line ? t('coachExtra.crisisBody', { ...line }) : t('coachExtra.crisisBodyElsewhere'),
         [
-          { text: t('coachExtra.crisisCallUs'), onPress: () => Linking.openURL("tel:988") },
-          { text: t('coachExtra.crisisCallNl'), onPress: () => Linking.openURL("tel:113") },
-          { text: t('common.close'), style: "cancel" }
+          // Android shows three buttons at most
+          ...(line
+            ? [line.number, line.emergency].map((number) => ({
+                text: t('coachExtra.crisisCall', { number }),
+                onPress: open(telUrl(number)),
+              }))
+            : [{ text: t('coachExtra.crisisFindHelpline'), onPress: open(HELPLINE_DIRECTORY_URL) }]),
+          { text: t('common.close'), style: 'cancel' as const },
         ]
       );
       return true;
