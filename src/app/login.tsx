@@ -59,6 +59,7 @@ export default function LoginScreen() {
     resetPassword,
     loading: storeLoading,
     error: sessionError,
+    clearError,
   } = useUser();
   const { t } = useLanguage();
 
@@ -297,6 +298,7 @@ export default function LoginScreen() {
                 onPress={() => {
                   setMode('login');
                   setErrorMessage(null);
+                  clearError();
                   setSuccessMessage(null);
                 }}
                 className={`flex-1 py-3 rounded-lg items-center ${
@@ -316,6 +318,7 @@ export default function LoginScreen() {
                 onPress={() => {
                   setMode('register');
                   setErrorMessage(null);
+                  clearError();
                   setSuccessMessage(null);
                 }}
                 className={`flex-1 py-3 rounded-lg items-center ${
@@ -450,6 +453,7 @@ export default function LoginScreen() {
                     setResetEmail(email);
                     setForgotStep(1);
                     setErrorMessage(null);
+                    clearError();
                     setSuccessMessage(null);
                     setMode('forgot');
                   }}
@@ -658,6 +662,7 @@ export default function LoginScreen() {
                   setMode('login');
                   setForgotStep(1);
                   setErrorMessage(null);
+                  clearError();
                   setSuccessMessage(null);
                 }}
                 className="items-center py-3 mt-2"

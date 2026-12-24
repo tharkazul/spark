@@ -8,6 +8,28 @@ import { Niggle } from '../types/health';
 
 const TOKEN_KEY = 'rooka_auth_token';
 
+const INSTALL_KEY = 'rooka_installed';
+let installCheck: Promise<void> | null = null;
+
+/**
+ * The iOS keychain outlives the app, so a new install can find the login of an earlier one.
+ * On the first launch after an install this clears it, before the token is first read.
+ * An update of an app already in use has no flag yet either, but it does have a saved
+ * profile or language, and keeps its login.
+ */
+async function forgetLoginOfEarlierInstall(): Promise<void> {
+  if (Platform.OS === 'web') return;
+  try {
+    const saved = await AsyncStorage.multiGet([INSTALL_KEY, PROFILE_KEY, LANG_KEY, TOKEN_KEY]);
+    if (saved.find(([key]) => key === INSTALL_KEY)?.[1]) return;
+    if (saved.every(([, value]) => !value)) await SecureStore.deleteItemAsync(TOKEN_KEY);
+    await AsyncStorage.setItem(INSTALL_KEY, '1');
+  } catch (error) {
+    // Unsure whether this is a new install: keep the login
+    console.error('Error checking for a new install:', error);
+  }
+}
+
 export const tokenStorage = {
   async getToken(): Promise<string | null> {
     try {
@@ -17,6 +39,7 @@ export const tokenStorage = {
         }
         return null;
       }
+      await (installCheck ??= forgetLoginOfEarlierInstall());
       // Prefer encrypted SecureStore; seamlessly migrate any existing plaintext AsyncStorage token
       let token = await SecureStore.getItemAsync(TOKEN_KEY).catch(() => null);
       if (!token) {

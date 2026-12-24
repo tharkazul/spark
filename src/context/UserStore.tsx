@@ -31,6 +31,8 @@ interface UserContextType {
   isAuthenticated: boolean;
   loading: boolean;
   error: string | null;
+  /** Takes the message off the login screen (another tab was opened). */
+  clearError: () => void;
   login: (emailOrUsername: string, password: string) => Promise<void>;
   register: (email: string, password: string, username?: string) => Promise<void>;
   loginWithToken: (token: string) => Promise<void>;
@@ -662,7 +664,7 @@ export const UserStore: React.FC<{ children: ReactNode }> = ({ children }) => {
   }, [isAuthenticated]);
 
   // One object per change of the data, not per render (see useStableFns).
-  const stableFns = useStableFns({ login, register, loginWithToken, loginWithApple, loginWithGoogle, resetPassword, logout, refreshUser, updateUser, trackRookaPlus, setAiConsent, setUsageStats, setMorningMessageTime });
+  const stableFns = useStableFns({ login, register, loginWithToken, loginWithApple, loginWithGoogle, resetPassword, logout, refreshUser, updateUser, trackRookaPlus, setAiConsent, setUsageStats, setMorningMessageTime, clearError: () => setError(null) });
   const contextValue = useMemo(
     () => ({ user, isAuthenticated, loading, error, ...stableFns }),
     [user, isAuthenticated, loading, error, stableFns]
