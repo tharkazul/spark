@@ -3,7 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useFocusEffect } from 'expo-router/react-navigation';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { track, trackOnce } from '../../services/analytics';
@@ -449,6 +449,15 @@ export default function CoachScreen() {
   }, [authToken]);
 
   const [inputText, setInputText] = useState('');
+  // A question another screen prepared ("Can you add a workout on Saturday?"): it goes in the
+  // message box, not sent, and never over something the athlete was already typing.
+  const { draft } = useLocalSearchParams<{ draft?: string }>();
+  useEffect(() => {
+    if (!draft) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- runs once per question: the param is cleared below
+    setInputText((prev) => (prev.trim() ? prev : draft));
+    router.setParams({ draft: undefined });
+  }, [draft, router]);
   // When a message was just sent. iOS can commit an autocorrection a moment after
   // the box is cleared, which put the sent text back into it.
   const sentAtRef = useRef(0);

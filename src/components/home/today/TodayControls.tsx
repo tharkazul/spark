@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
-import { ActivityIndicator, Pressable, Text, TouchableOpacity } from 'react-native';
+import { ActivityIndicator, Pressable, Text, TouchableOpacity, View } from 'react-native';
 
 import { BrandColors, SemanticColors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -71,7 +71,14 @@ export function TodayActionButton({
       ) : (
         <>
           <Ionicons name={icon} size={20} color={glyphColor} />
-          <Text className="text-base font-extrabold" style={{ color: labelColor }} numberOfLines={1}>
+          <Text
+            className="text-base font-extrabold shrink"
+            style={{ color: labelColor }}
+            numberOfLines={1}
+            // Beside two icon buttons, a long label shrinks a little before it's cut off.
+            adjustsFontSizeToFit
+            minimumFontScale={0.8}
+          >
             {label}
           </Text>
         </>
@@ -90,6 +97,7 @@ export function TodayIconButton({
   onPress,
   loading = false,
   done = false,
+  locked = false,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   /** Read out by screen readers; the button shows no text. */
@@ -97,6 +105,8 @@ export function TodayIconButton({
   onPress: () => void;
   loading?: boolean;
   done?: boolean;
+  /** Needs rooka+: a small lock on the icon, and the tap opens the paywall. */
+  locked?: boolean;
 }) {
   const theme = useTheme();
   return (
@@ -106,7 +116,7 @@ export function TodayIconButton({
       activeOpacity={0.85}
       accessibilityRole="button"
       accessibilityState={{ disabled: loading || done, busy: loading }}
-      accessibilityLabel={label}
+      accessibilityLabel={locked ? `${label}, rooka+` : label}
       className={`w-[52px] h-[52px] items-center justify-center rounded-control ${done ? '' : 'bg-theme-inset'}`}
       style={done ? { backgroundColor: 'rgba(47, 182, 115, 0.18)', borderWidth: 1, borderColor: 'rgba(47, 182, 115, 0.45)' } : undefined}
     >
@@ -115,6 +125,11 @@ export function TodayIconButton({
       ) : (
         <Ionicons name={done ? 'checkmark-circle' : icon} size={22} color={done ? SemanticColors.success.main : theme.text} />
       )}
+      {locked ? (
+        <View className="absolute top-1.5 right-1.5">
+          <Ionicons name="lock-closed" size={11} color={theme.tint} />
+        </View>
+      ) : null}
     </TouchableOpacity>
   );
 }

@@ -74,6 +74,8 @@ interface DetailedDayCardProps {
   onSendWorkoutToTrainerDay?: (workout: WorkoutItem) => void;
   canEdit?: boolean;
   onUpgradePress?: () => void;
+  /** Without rooka+, the add button asks the coach instead of opening the editor. */
+  onAskCoachToAdd?: (day: DayAgenda) => void;
   /** A session earlier this week was missed, so today's rest can't be called "on track". */
   weekHasMissed?: boolean;
 }
@@ -90,17 +92,6 @@ function workoutMeta(workout: WorkoutItem) {
   const mins = calculateWorkoutDurationMinutes(workout);
   const points = Math.round(workout.rookaPoints || 0);
   return [mins > 0 ? formatDuration(mins) : null, points > 0 ? `+${points} rooka` : null].filter(Boolean).join(' · ');
-}
-
-/** Small "🔒 ROOKA+" pill shown on actions that need a Rooka+ subscription (tapping opens the paywall). */
-function RookaPlusBadge() {
-  const theme = useTheme();
-  return (
-    <View className="flex-row items-center gap-1 bg-theme-accent/15 px-1.5 py-0.5 rounded-full ml-1">
-      <Ionicons name="lock-closed" size={9} color={theme.tint} />
-      <Text className="text-[9px] font-bold text-theme-accent">ROOKA+</Text>
-    </View>
-  );
 }
 
 /** The green check on a finished day's thumbnail or rest moon, ringed in the card colour. */
@@ -144,6 +135,7 @@ export function DetailedDayCard({
   onSendWorkoutToTrainerDay,
   canEdit = true,
   onUpgradePress,
+  onAskCoachToAdd,
   weekHasMissed = false,
 }: DetailedDayCardProps) {
   const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
@@ -341,6 +333,13 @@ export function DetailedDayCard({
             Haptics.selectionAsync();
             onSelectWorkout(workout);
           };
+          const sendToDevice =
+            hasAnyDevices && onSendWorkoutToDevice
+              ? async () => {
+                  const ok = await onSendWorkoutToDevice(workout);
+                  if (ok !== false) setLocalSyncedIds((prev) => ({ ...prev, [workout.id]: true }));
+                }
+              : null;
 
           return (
             <View key={workout.id} className="rounded-card overflow-hidden bg-theme-card border border-theme-border">
@@ -428,31 +427,44 @@ export function DetailedDayCard({
                 </TouchableOpacity>
 
                 <View className="flex-row items-center gap-2">
-                  <TodayActionButton
-                    className="flex-1"
-                    label={t('dashboard.weekEditWorkout', 'Edit workout')}
-                    // A lock instead of the ROOKA+ pill, as on the old Edit button.
-                    icon={canEdit ? 'create-outline' : 'lock-closed-outline'}
-                    onPress={() => {
-                      if (!canEdit) {
-                        onUpgradePress?.();
-                      } else {
-                        onSelectWorkout(workout, { edit: true });
-                      }
-                    }}
-                  />
-                  {hasAnyDevices && onSendWorkoutToDevice ? (
+                  {/* The big button is one every athlete can use: Edit with rooka+, otherwise
+                      Send or View, as on the Today card, with Edit as a small locked one. */}
+                  {canEdit ? (
+                    <TodayActionButton
+                      className="flex-1"
+                      label={t('dashboard.weekEditWorkout', 'Edit workout')}
+                      icon="create-outline"
+                      onPress={() => onSelectWorkout(workout, { edit: true })}
+                    />
+                  ) : sendToDevice && !workout.isCompleted ? (
+                    <TodayActionButton
+                      className="flex-1"
+                      label={isWorkoutSynced ? t('dashboard.onDevice', 'On device ✓').replace('✓', '').trim() : t('dashboard.sendToDeviceShort')}
+                      icon={isWorkoutSynced ? 'checkmark-circle' : 'watch-outline'}
+                      loading={syncingWorkoutId === workout.id}
+                      done={isWorkoutSynced}
+                      onPress={sendToDevice}
+                    />
+                  ) : (
+                    <TodayActionButton className="flex-1" label={t('home.viewWorkout')} icon="document-text-outline" onPress={open} />
+                  )}
+                  {canEdit && sendToDevice ? (
                     <TodayIconButton
                       icon="watch-outline"
                       label={isWorkoutSynced ? t('dashboard.onDevice', 'On device ✓') : t('dashboard.sendToDevice', 'Send to device')}
                       loading={syncingWorkoutId === workout.id}
                       done={isWorkoutSynced}
-                      onPress={async () => {
-                        const ok = await onSendWorkoutToDevice(workout);
-                        if (ok !== false) setLocalSyncedIds((prev) => ({ ...prev, [workout.id]: true }));
-                      }}
+                      onPress={sendToDevice}
                     />
                   ) : null}
+                  {canEdit ? null : (
+                    <TodayIconButton
+                      icon="create-outline"
+                      locked
+                      label={t('dashboard.weekEditWorkout', 'Edit workout')}
+                      onPress={() => onUpgradePress?.()}
+                    />
+                  )}
                   <TodayIconButton
                     icon="person-add-outline"
                     label={t('common.invite', 'Invite')}
@@ -474,21 +486,25 @@ export function DetailedDayCard({
         </View>
       ) : null}
 
-      <TouchableOpacity
-        onPress={() => {
-          Haptics.selectionAsync();
-          addWorkout();
-        }}
-        activeOpacity={0.75}
-        accessibilityRole="button"
-        className="h-[52px] flex-row items-center justify-center gap-2 rounded-control border border-dashed border-theme-border"
-      >
-        <Ionicons name="add" size={20} color={theme.tint} />
-        <Text className="text-base font-bold" style={{ color: theme.tint }}>
-          {t('dashboard.menuAddWorkout', 'Add workout')}
-        </Text>
-        {!canEdit ? <RookaPlusBadge /> : null}
-      </TouchableOpacity>
+      {/* With rooka+ the editor; without it the coach, who can add a workout for anyone. Asking
+          for one on a day that's over makes no sense, so there the button is left out. */}
+      {canEdit || !day.isPast || day.isToday ? (
+        <TouchableOpacity
+          onPress={() => {
+            Haptics.selectionAsync();
+            if (canEdit) addWorkout();
+            else onAskCoachToAdd?.(day);
+          }}
+          activeOpacity={0.75}
+          accessibilityRole="button"
+          className="h-[52px] flex-row items-center justify-center gap-2 px-3 rounded-control border border-dashed border-theme-border"
+        >
+          <Ionicons name={canEdit ? 'add' : 'chatbubble-ellipses-outline'} size={20} color={theme.tint} />
+          <Text className="text-base font-bold" style={{ color: theme.tint, flexShrink: 1 }} numberOfLines={1}>
+            {canEdit ? t('dashboard.menuAddWorkout', 'Add workout') : t('dashboard.askCoachToAdd')}
+          </Text>
+        </TouchableOpacity>
+      ) : null}
 
       {/* Overflow Menu Modal */}
       {activeMenuWorkout && (

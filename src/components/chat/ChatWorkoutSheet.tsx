@@ -212,16 +212,19 @@ export function ChatWorkoutSheet({
               {planWorkout ? (
                 <>
                   <View className="flex-row items-center gap-2">
+                    {/* The big button is one every athlete can use; without rooka+, Edit is a small locked one. */}
                     <TodayActionButton
                       className="flex-1"
-                      label={t('dashboard.weekEditWorkout', 'Edit workout')}
-                      // A lock without rooka+, as on the Week page.
-                      icon={canEdit ? 'create-outline' : 'lock-closed-outline'}
-                      onPress={() => (canEdit ? onEdit(planWorkout) : onUpgrade())}
+                      label={canEdit ? t('dashboard.weekEditWorkout', 'Edit workout') : t('coach.viewPlanShort')}
+                      icon={canEdit ? 'create-outline' : 'calendar-outline'}
+                      onPress={() => (canEdit ? onEdit(planWorkout) : onViewPlan())}
                     />
+                    {canEdit ? null : (
+                      <TodayIconButton icon="create-outline" locked label={t('dashboard.weekEditWorkout', 'Edit workout')} onPress={onUpgrade} />
+                    )}
                     <TodayIconButton icon="person-add-outline" label={t('common.invite', 'Invite')} onPress={() => onInvite(planWorkout)} />
                   </View>
-                  {viewPlanLink}
+                  {canEdit ? viewPlanLink : null}
                 </>
               ) : (
                 <TodayActionButton label={t('coach.viewFullPlan', 'View full plan')} icon="calendar-outline" onPress={onViewPlan} />

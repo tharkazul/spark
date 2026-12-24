@@ -605,6 +605,13 @@ export default function PlanningHomeScreen() {
     setIsAddModalOpen(true);
   };
 
+  /** Free athletes add a workout through the coach: the question is ready in the chat, not sent. */
+  const handleAskCoachToAdd = (day: DayAgenda) => {
+    const date = new Date(`${day.fullDate || todayYYYYMMDD}T12:00:00`);
+    const label = date.toLocaleDateString(getLocaleTag(language), { weekday: 'long', day: 'numeric', month: 'long' });
+    router.push({ pathname: '/(tabs)/coach', params: { draft: t('dashboard.askCoachToAddDraft', { day: label }) } });
+  };
+
   const openAdapt = () => {
     track('adapt_opened');
     setIsAdaptModalOpen(true);
@@ -1168,6 +1175,7 @@ export default function PlanningHomeScreen() {
                         onSendWorkoutToTrainerDay={handleSendToTrainerDay}
                         canEdit={canEdit}
                         onUpgradePress={() => presentPaywall('planning')}
+                        onAskCoachToAdd={handleAskCoachToAdd}
                         weekHasMissed={weekHasMissed}
                       />
                     );
