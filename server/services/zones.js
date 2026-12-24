@@ -255,9 +255,11 @@ function scoreSteps(steps, { sport = null, powerZones = null } = {}) {
  *
  * Prefers the structured steps, because that is the only number derived from
  * anything real. `fallback` (whatever the plan generator wrote) is used only
- * when there are no steps to score.
+ * when there are no steps to score. A rest day is worth nothing, whatever
+ * stretching its steps suggest.
  */
 function planDayTargetRooka(day, powerZones = null) {
+  if (String((day && day.sport) || "").toLowerCase() === "rest") return 0;
   let steps = day && (day.steps_json ?? day.steps);
   if (typeof steps === "string") {
     try { steps = JSON.parse(steps); } catch (_) { steps = null; }

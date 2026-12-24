@@ -1329,7 +1329,7 @@ export default function CoachScreen() {
                     }`
                   : t('common.restDay', 'Rest Day')}
               </Text>
-              {primaryWorkout?.target_rooka ? (
+              {primaryWorkout?.target_rooka && primaryWorkout.sport?.toUpperCase() !== 'REST' ? (
                 <RookaPoints value={Math.round(primaryWorkout.target_rooka)} />
               ) : null}
             </TouchableOpacity>

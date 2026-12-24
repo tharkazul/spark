@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
 import { BottomSheetModal } from '../ui/BottomSheetModal';
-import { TodayActionButton, TodayCloseButton, TodayIconButton } from '../home/today/TodayControls';
+import { TodayActionButton, TodayIconButton } from '../home/today/TodayControls';
 import { WorkoutStructureBar } from '../dashboard/WorkoutStructureBar';
 import { useLanguage } from '../../context/LanguageContext';
 import { getLocaleTag } from '../../locales/i18n';
@@ -13,7 +13,7 @@ import { ProposedWorkoutItem } from '../../types/chat';
 import { PlannedWorkout } from '../../types/plan';
 import { WorkoutStep } from '../../types/dashboard';
 import { calculateWorkoutDurationMinutes, formatDuration } from '../../utils/format';
-import { getSportArt, SPORT_ART_FOCUS } from '../../utils/sportIcons';
+import { getRestArt, getSportArt, SPORT_ART_FOCUS } from '../../utils/sportIcons';
 import { summarizeSteps } from '../../utils/stepSummary';
 
 interface ChatWorkoutSheetProps {
@@ -122,16 +122,11 @@ export function ChatWorkoutSheet({
     </TouchableOpacity>
   );
 
-  const header = isRest ? (
-    <View className="flex-row items-center justify-between mb-2">
-      <Text className="text-2xl font-extrabold text-theme-text">{t('common.restDay', 'Rest Day')}</Text>
-      <TodayCloseButton onPress={onClose} label={t('common.close', 'Close')} />
-    </View>
-  ) : (
+  const header = (
     <View className="mb-1">
       <View className="rounded-card overflow-hidden bg-theme-inset" style={{ aspectRatio: 2.6 }}>
         <Image
-          source={getSportArt(sport, workout?.description, scheme)}
+          source={isRest ? getRestArt(scheme) : getSportArt(sport, workout?.description, scheme)}
           contentFit="cover"
           contentPosition={SPORT_ART_FOCUS}
           transition={150}
@@ -156,15 +151,14 @@ export function ChatWorkoutSheet({
     <BottomSheetModal visible={visible} onClose={onClose} onHidden={onHidden} showHandle header={header}>
       <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} showsVerticalScrollIndicator={false} bounces={false}>
         {isRest ? (
-          <View className="items-center pt-2">
-            <View style={{ width: 64, height: 64, borderRadius: 32 }} className="bg-theme-inset items-center justify-center">
-              <Ionicons name="moon" size={28} color={theme.textSecondary} />
-            </View>
-            <Text className="text-base text-theme-muted text-center mt-3 mb-5">
+          <View className="pt-3">
+            <Text className="text-sm font-medium text-theme-muted">{dateLabel}</Text>
+            <Text className="text-2xl font-extrabold text-theme-text mt-0.5">{t('common.restDay', 'Rest Day')}</Text>
+            <Text className="text-base text-theme-muted mt-2 mb-5">
               {/* A rest day can be any day of the plan; only an empty pill is about today */}
               {workout ? t('dashboard.restDayDetails') : t('coach.noWorkoutScheduled', 'No structured workout scheduled for today.')}
             </Text>
-            <TodayActionButton className="self-stretch" label={t('coach.viewFullPlan', 'View full plan')} icon="calendar-outline" onPress={onViewPlan} />
+            <TodayActionButton label={t('coach.viewFullPlan', 'View full plan')} icon="calendar-outline" onPress={onViewPlan} />
           </View>
         ) : (
           <View className="pt-3">

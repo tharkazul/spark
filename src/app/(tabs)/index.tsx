@@ -481,7 +481,7 @@ export default function PlanningHomeScreen() {
             sport: (w.sport as any) || 'RUN',
             title: w.title || w.description || t('planningExtra.plannedWorkout'),
             duration: durStr,
-            rookaPoints: w.target_rooka || 0,
+            rookaPoints: String(w.sport).toUpperCase() === 'REST' ? 0 : w.target_rooka || 0,
             sparkPoints: w.target_spark || 0,
             isStructured: parsedSteps.length > 0,
             isCompleted: Boolean(w.isCompleted),
@@ -869,7 +869,7 @@ export default function PlanningHomeScreen() {
         {/* Same two lines on both pages, so the header keeps its height while swiping */}
         <ScreenHeaderTitleRow unreadCount={unreadCount} onCoachPress={() => router.push('/(tabs)/coach')}>
           <Text className="text-3xl font-extrabold text-theme-text tracking-tight" numberOfLines={1}>
-            {pageIndex === 0 ? t('home.segmentToday') : t('tabs.planning', 'Planning')}
+            {pageIndex === 0 ? t('home.segmentToday') : t('home.segmentWeek')}
           </Text>
           {pageIndex === 0 ? (
             <View className="flex-row items-center gap-1.5 mt-0.5">
@@ -1047,7 +1047,7 @@ export default function PlanningHomeScreen() {
         {/* PAGE 1: WEEK */}
         <View style={{ width: SCREEN_WIDTH }} className="flex-1">
           <View className="bg-theme-bg px-4 pt-3 pb-2 z-10 gap-y-4">
-          <TodayWeekStrip week={weeklyAgenda} selectedIndex={selectedDayIndex} labelsAbove onPressDay={handleSelectDay} />
+          <TodayWeekStrip week={weeklyAgenda} selectedIndex={selectedDayIndex} onPressDay={handleSelectDay} />
 
           <WeekProgressSummary
             workouts={allActiveWorkouts}

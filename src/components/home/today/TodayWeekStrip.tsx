@@ -17,8 +17,6 @@ interface TodayWeekStripProps {
   onPressDay: (index: number) => void;
   /** The Week page's open day: it gets the ring instead of today. */
   selectedIndex?: number;
-  /** Day letters above the circles (Week page) instead of below (Today). */
-  labelsAbove?: boolean;
 }
 
 /** "#RRGGBB" + two-digit hex alpha. */
@@ -48,7 +46,7 @@ function summarizeDay(day: DayAgenda) {
  * run right, like the old week hero's two-part capsule. Tapping a day opens it in the
  * Week view. The Week page uses the same strip with the ring on its open day.
  */
-export function TodayWeekStrip({ week, onPressDay, selectedIndex, labelsAbove = false }: TodayWeekStripProps) {
+export function TodayWeekStrip({ week, onPressDay, selectedIndex }: TodayWeekStripProps) {
   const { t } = useLanguage();
   const theme = useTheme();
   const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
@@ -95,7 +93,6 @@ export function TodayWeekStrip({ week, onPressDay, selectedIndex, labelsAbove = 
             className="items-center gap-1.5"
             style={{ width: ring }}
           >
-            {labelsAbove ? label : null}
             <View
               style={{
                 width: ring,
@@ -168,7 +165,7 @@ export function TodayWeekStrip({ week, onPressDay, selectedIndex, labelsAbove = 
                 </View>
               ) : null}
             </View>
-            {labelsAbove ? null : label}
+            {label}
           </TouchableOpacity>
         );
       })}

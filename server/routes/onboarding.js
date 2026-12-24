@@ -382,7 +382,7 @@ Example format:
           day.date,
           day.sport || 'Run',
           day.description || 'Workout',
-          require('../services/zones').planDayTargetRooka(require('../services/stepUnits').normalizePlanDay(day)) || 40,
+          require('../services/zones').planDayTargetRooka(require('../services/stepUnits').normalizePlanDay(day)) || (day.sport === 'Rest' ? 0 : 40),
           day.details || '',
           Array.isArray(day.steps) ? JSON.stringify(day.steps) : typeof day.steps_json === 'object' ? JSON.stringify(day.steps_json) : (day.steps_json || '[]')
         );
@@ -786,7 +786,7 @@ router.post('/finalize', authenticateToken, async (req, res) => {
         day.date,
         day.sport || 'Run',
         day.description || 'Workout',
-        require('../services/zones').planDayTargetRooka(require('../services/stepUnits').normalizePlanDay(day)) || 40,
+        require('../services/zones').planDayTargetRooka(require('../services/stepUnits').normalizePlanDay(day)) || (day.sport === 'Rest' ? 0 : 40),
         day.details || '',
         Array.isArray(day.steps) ? JSON.stringify(day.steps) : typeof day.steps_json === 'object' ? JSON.stringify(day.steps_json) : (day.steps_json || '[]')
       );

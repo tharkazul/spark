@@ -26,7 +26,7 @@ export const WorkoutPill: React.FC<WorkoutPillProps> = ({ workout, onPress }) =>
   const isCompleted = Boolean((workout as any)?.is_completed || (workout as any)?.completed);
   const isMissed = Boolean((workout as any)?.is_missed);
 
-  const points = Math.round(workout?.target_rooka || (workout as any)?.rookaPoints || 0);
+  const points = workout?.sport?.toUpperCase() === 'REST' ? 0 : Math.round(workout?.target_rooka || (workout as any)?.rookaPoints || 0);
 
   return (
     <TouchableOpacity

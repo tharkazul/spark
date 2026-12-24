@@ -28,7 +28,7 @@ const daysUntil = (date: string) =>
   Math.round((new Date(String(date).slice(0, 10) + 'T12:00:00').getTime() - new Date().setHours(12, 0, 0, 0)) / 86400000);
 
 /**
- * The bottom of the Today screen: tomorrow in one line, and the goal countdown. When the
+ * The bottom of the Today screen: tomorrow's session with its duration, and the goal countdown. When the
  * race is tomorrow the two are one row ("Tomorrow: Gouda 5k") with the finish flag.
  */
 export function TodayUpcomingRows({ tomorrow, season, bodyGoal, onOpenTomorrow, onOpenGoal }: TodayUpcomingRowsProps) {
@@ -45,15 +45,17 @@ export function TodayUpcomingRows({ tomorrow, season, bodyGoal, onOpenTomorrow, 
   const sessions = (tomorrow?.workouts || []).filter((w) => !isRest(w.type));
   const first = sessions[0];
   const firstDuration = first ? formatDuration(calculateWorkoutDurationMinutes(first)) : '';
-  const tomorrowSummary = first
+  const firstMeta = first
     ? [
-        first.title,
         // Plan titles often already lead with it ("40 min Easy Run").
         (first.title || '').includes(firstDuration) ? null : firstDuration,
         sessions.length > 1 ? t('home.tomorrowMore', { count: sessions.length - 1 }) : null,
       ]
         .filter(Boolean)
         .join(' · ')
+    : '';
+  const tomorrowSummary = first
+    ? first.title
     : (tomorrow?.workouts || []).length > 0
     ? t('home.tomorrowRest')
     : // Nothing at all, not even a Rest entry: not planned yet. On Sunday that's next
@@ -85,7 +87,7 @@ export function TodayUpcomingRows({ tomorrow, season, bodyGoal, onOpenTomorrow, 
         <Row
           icon={tomorrowIcon}
           title={t('home.tomorrowLine', { what: raceTomorrow ? goalName ?? '' : tomorrowSummary })}
-          subtitle={raceTomorrow && first && first.title !== goalName ? tomorrowSummary : null}
+          subtitle={[raceTomorrow && first && first.title !== goalName ? first.title : null, firstMeta].filter(Boolean).join(' · ') || null}
           onPress={onOpenTomorrow}
         />
       ) : null}
@@ -130,7 +132,7 @@ function Row({
     >
       <View className="w-8 items-center">{icon}</View>
       <View className="flex-1">
-        <Text className="text-base font-bold text-theme-text" numberOfLines={1}>
+        <Text className="text-base font-bold text-theme-text" numberOfLines={2}>
           {title}
         </Text>
         {subtitle ? (

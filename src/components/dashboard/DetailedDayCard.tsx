@@ -306,15 +306,15 @@ export function DetailedDayCard({
               style={StyleSheet.absoluteFill}
             />
           </View>
-          <View className="px-5 pb-6 items-center">
+          <View className="px-4 pb-4">
             <View className="flex-row items-center gap-x-1.5">
               {isRestExecuted ? <Ionicons name="checkmark-circle" size={20} color={SemanticColors.success.main} /> : null}
               <Text className="text-lg font-extrabold text-theme-text">{t('common.restDay', 'Rest Day')}</Text>
             </View>
             {skippedTitle ? (
-              <Text className="text-sm font-bold text-theme-text text-center mt-1">{skippedTitle}</Text>
+              <Text className="text-sm font-bold text-theme-text mt-1">{skippedTitle}</Text>
             ) : null}
-            <Text className="text-sm text-theme-muted text-center mt-1 max-w-[280px]">
+            <Text className="text-sm text-theme-muted mt-1">
               {hasLoggedActivities
                 ? t('dashboard.restDayActiveDetails', 'Planned as a rest day — activity logged below.')
                 : isRestExecuted
@@ -324,7 +324,7 @@ export function DetailedDayCard({
                 : t('dashboard.restDayDetails', 'Aim for 8 hours of sleep and adequate hydration to prepare for upcoming workouts.')}
             </Text>
             {loggedActivities.length > 0 ? (
-              <View className="self-stretch mt-4 gap-y-2">
+              <View className="mt-4 gap-y-2">
                 {loggedActivities.map((act) => (
                   <UnplannedActivityCard key={String(act.id)} activity={act} onPress={onSelectActivity} />
                 ))}

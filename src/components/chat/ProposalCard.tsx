@@ -45,7 +45,7 @@ export const ProposalCard: React.FC<ProposalCardProps> = ({
               <Text className="text-theme-accent font-bold text-xs">{item.date} • {t(`sports.${String(item.sport || '').toLowerCase()}`, item.sport).toUpperCase()}</Text>
               <Text className="text-theme-text text-xs font-medium" numberOfLines={1}>{item.description}</Text>
             </View>
-            {item.target_rooka ? (
+            {item.target_rooka && String(item.sport).toUpperCase() !== 'REST' ? (
               <Chip
                 variant="points"
                 size="sm"

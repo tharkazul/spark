@@ -150,6 +150,10 @@ console.log("🏊🏋️ Running Zone & Sport Density Scoring unit tests...\n");
   const strengthPlanTarget = zoneModel.planDayTargetRooka(strengthDay);
   assert.strictEqual(strengthPlanTarget, 30, `Expected 30 for planned 40m strength day, got ${strengthPlanTarget}`);
 
+  // A rest day earns nothing, also with stretching steps or a leftover target
+  const restDay = { sport: "Rest", target_rooka: 40, steps: [{ type: "interval", condition_type: "time", condition_value: 20, target_type: "no.target" }] };
+  assert.strictEqual(zoneModel.planDayTargetRooka(restDay), 0, "A rest day should be worth 0 rooka");
+
   console.log("✅ Test 4 Passed: planDayTargetRooka synchronizes planned targets with density multipliers");
 }
 
