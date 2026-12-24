@@ -81,3 +81,12 @@ export function translateFor(
 export function translate(path: string, fallbackOrParams?: string | Params, paramsObj?: Params): string {
   return translateFor(currentLanguage, path, fallbackOrParams, paramsObj);
 }
+
+/** The first of these locale tags ("nl-NL", "pt_BR") that rooka speaks. */
+export function pickLanguage(tags: unknown[]): Language | null {
+  for (const tag of tags) {
+    const code = typeof tag === 'string' ? tag.toLowerCase().split(/[-_]/)[0] : '';
+    if (isLanguage(code)) return code;
+  }
+  return null;
+}

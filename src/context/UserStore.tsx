@@ -161,18 +161,22 @@ export const UserStore: React.FC<{ children: ReactNode }> = ({ children }) => {
   // device) unless the athlete already picked a language on this device. In that case the
   // device choice wins and the account is brought in line, since the server writes plans,
   // coach messages and pushes in the account's language.
+  // A new account starts as English on the server whatever the phone speaks, so its language
+  // counts only after onboarding, where the athlete confirms it.
   const serverLanguage = (user as any)?.language;
+  const isNewAccount = !!user && !user.onboarding_completed;
   useEffect(() => {
     if (!isLanguage(serverLanguage) || serverLanguage === language) return;
     (async () => {
       const saved = await languageStorage.getLanguage();
+      if (!saved && isNewAccount) return;
       if (!saved) await setLanguage(serverLanguage);
       else if (isLanguage(saved) && saved !== serverLanguage) {
         await userApi.updateLanguage(saved).catch(() => {});
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [serverLanguage]);
+  }, [serverLanguage, isNewAccount]);
 
   useEffect(() => {
     try {

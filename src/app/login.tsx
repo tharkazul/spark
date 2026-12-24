@@ -402,7 +402,7 @@ export default function LoginScreen() {
                     placeholder={
                       mode === 'login'
                         ? t('auth.signInIdentifierPlaceholder')
-                        : 'athlete@rooka.com'
+                        : t('auth.emailPlaceholder')
                     }
                     placeholderTextColor={theme.textSecondary}
                     value={email}
@@ -532,7 +532,7 @@ export default function LoginScreen() {
                     <View className="flex-row items-center bg-theme-card rounded-control px-4 min-h-[56px]">
                       <Ionicons name="mail-outline" size={20} color={theme.textSecondary} />
                       <TextInput
-                        placeholder="athlete@rooka.com"
+                        placeholder={t('auth.emailPlaceholder')}
                         placeholderTextColor={theme.textSecondary}
                         value={resetEmail}
                         onChangeText={setResetEmail}

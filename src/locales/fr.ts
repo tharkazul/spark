@@ -68,13 +68,14 @@ export const fr: TranslationKeys = {
     connect: "Connecter",
   },
   auth: {
-    subtitle: 'Votre coach d’endurance propulsé par l’IA',
+    subtitle: "Coach IA pour sportifs d’endurance et hybrides",
     signIn: 'Se connecter',
     register: 'Créer un compte',
     chooseUsername: 'Choisir un identifiant',
     enterEmail: 'Adresse e-mail',
+    emailPlaceholder: "vous@example.com",
     signInIdentifier: 'E-mail ou nom d’utilisateur',
-    signInIdentifierPlaceholder: 'athlete@rooka.com ou Athlète',
+    signInIdentifierPlaceholder: "vous@example.com ou nom d’utilisateur",
     usernameOptionalHint: "Facultatif. Les autres athlètes voient ce nom. Laissez vide et nous en créerons un pour vous ; vous vous connectez avec votre e-mail.",
     enterPassword: 'Mot de passe',
     needAccount: 'Pas encore de compte ? Inscrivez-vous.',
@@ -158,7 +159,7 @@ export const fr: TranslationKeys = {
   onboarding: {
     title: 'Assistant de configuration',
     stepOf: 'Étape {current} sur {total}',
-    welcomeMessage: 'Bonjour ! Bienvenue sur rooka. Je suis votre coach d’endurance par IA. Je suis là pour concevoir une expérience d’entraînement sur mesure adaptée à votre vie, vos objectifs et votre emploi du temps. Bâtissons de grandes choses ensemble !',
+    welcomeMessage: "Bonjour et bienvenue sur rooka ! Je suis {coach}, l’un des coachs IA. Nous construisons votre entraînement autour de votre vie, de vos objectifs et de votre emploi du temps.",
     meetCoachBegin: 'Rencontrer votre coach & débuter',
     agreeToTerms: 'En continuant, vous acceptez les',
     termsOfService: 'Conditions d’utilisation',
@@ -167,18 +168,17 @@ export const fr: TranslationKeys = {
     termsDisclaimer: ', y compris la collecte des données d’entraînement et physiologiques pour le coaching par IA.',
 
     // Step 1: Language
-    selectLanguagePrompt: 'Veuillez choisir votre langue préférée :',
+    selectLanguagePrompt: "Je vous parlerai en français. Préférez-vous une autre langue ?",
+    languageContinueBtn: "Continuer en français",
     selectedLanguageUser: 'Langue : {lang}',
-    selectLanguageTitle: 'Sélectionnez votre langue préférée',
-    moreSoon: 'Bientôt plus',
     updatedLanguageUser: 'Langue mise à jour : {lang}',
     updatedLanguageAck: 'Bien reçu ! Votre langue préférée est maintenant {lang}.',
 
     // Step 2: Persona / Tone
-    coachLanguageAck: 'Merci ! Je communiquerai désormais avec vous en {lang}. Tout d’abord, comment souhaitez-vous que je m’adresse à vous pendant les séances et dans le chat ?',
-    selectedPersonaUser: 'Ton du coach : {tone}',
-    chooseToneTitle: 'Choisissez le ton de coaching de rooka',
-    toneEmpatheticTitle: 'Benjamin · Enthousiaste & ambitieux (Par défaut)',
+    coachLanguageAck: "Très bien. Qui d’entre nous voulez-vous comme coach ?",
+    selectedPersonaUser: "Mon coach : {tone}",
+    chooseToneTitle: "Choisissez votre coach",
+    toneEmpatheticTitle: "Benjamin · Enthousiaste & ambitieux (par défaut)",
     toneEmpatheticShort: 'Benjamin · Enthousiaste & ambitieux',
     toneEmpatheticDesc: 'Attentes élevées, bienveillance et guidage basé sur les données.',
     toneStrictTitle: 'Leon · Axé sur les données, humour pince-sans-rire',
@@ -187,11 +187,13 @@ export const fr: TranslationKeys = {
     toneCheerleaderTitle: 'Elyanna · Encourageante & positive',
     toneCheerleaderShort: 'Elyanna · Encourageante & positive',
     toneCheerleaderDesc: 'Toujours motivant, axé sur la régularité plutôt que la perfection.',
-    updatedPersonaUser: 'Ton du coach mis à jour : {tone}',
-    updatedPersonaAck: 'Bien reçu ! Votre préférence de ton a été mise à jour vers {tone}.',
+    updatedPersonaUser: "Nouveau coach : {tone}",
+    updatedPersonaAck: "Bien reçu. Ici {coach}, je vous coache à partir de maintenant.",
 
     // Step 3: Gender / Physiology
-    genderPrompt: 'Excellent choix ! Pour affiner les calculs de récupération et de charge, veuillez sélectionner votre profil biologique :',
+    genderPrompt: "Bon choix, je me réjouis de commencer ! Quel est votre genre ? Cela m’aide à adapter votre récupération et mes conseils.",
+    genderPromptLeon: "Bien, parlons chiffres. Quel est votre genre ? Les calculs de récupération y tiennent.",
+    genderPromptElyanna: "Quelle joie que vous m’ayez choisie ! Quel est votre genre ? Cela m’aide à bien veiller sur votre récupération.",
     selectedGenderUser: 'Genre : {gender}',
     genderTitle: 'Sélectionnez votre profil biologique',
     genderSubtitle: 'Cela aide votre coach IA à adapter la charge d’entraînement et le suivi hormonal.',
@@ -206,6 +208,8 @@ export const fr: TranslationKeys = {
 
     // Step 4: Training week (ROO-49)
     availabilityPrompt: "Bien noté. Combien de temps avez-vous pour vous entraîner ? Je ne prévoirai jamais plus que cela.",
+    availabilityPromptLeon: "C’est noté. Combien de temps pouvez-vous vraiment vous entraîner ? Des chiffres honnêtes, s’il vous plaît. Je ne prévoirai jamais plus que cela.",
+    availabilityPromptElyanna: "Merci ! Combien de temps avez-vous pour vous entraîner ? Chaque minute compte, et je ne prévoirai jamais plus que cela.",
     availabilityTitle: "Votre semaine d'entraînement",
     availabilitySubtitle: "Votre plan reste dans ces limites. Vous pouvez les modifier à tout moment dans votre profil.",
     availabilityDaysLabel: "Jours où vous pouvez vous entraîner",
@@ -220,6 +224,8 @@ export const fr: TranslationKeys = {
 
     // Step 5: Context & Main Event
     contextPrompt: 'Merci ! Parlez-moi maintenant de vous, de votre condition physique actuelle ou de votre événement phare.',
+    contextPromptLeon: "Bien. Passons au contexte : qui êtes-vous, quelle est votre forme, et y a-t-il une course que je devrais connaître ?",
+    contextPromptElyanna: "Super ! Maintenant, je veux tout savoir de vous. À quoi ressemble votre entraînement, et y a-t-il un événement dont vous rêvez ?",
     contextFeedbackDefault: 'Bien reçu ! J’ai sauvegardé vos informations et votre objectif.',
     contextUserEvent: 'Événement : {name} ({date})',
     contextUserBackground: 'Détails du profil enregistrés.',
@@ -230,6 +236,8 @@ export const fr: TranslationKeys = {
     ageSubtitle: "Utilisé pour calculer vos zones de FC (220 - âge). Vous pouvez laisser ce champ vide et affiner les zones plus tard.",
     ageOutOfRange: "Indiquez un âge entre {min} et {max}, ou laissez le champ vide.",
     notificationsPrompt: "Votre plan est prêt ! Voulez-vous une notification avec votre message du matin et quand votre nouvelle semaine est planifiée ? Vous pouvez la désactiver à tout moment dans Profil.",
+    notificationsPromptLeon: "Votre plan est prêt. Voulez-vous une notification avec votre message du matin et quand votre nouvelle semaine est planifiée ? Vous pouvez la désactiver à tout moment dans Profil. Je ne le prendrai pas personnellement.",
+    notificationsPromptElyanna: "Votre plan est prêt, c’est génial ! Voulez-vous une notification avec votre message du matin et quand votre nouvelle semaine est planifiée ? Vous pouvez la désactiver à tout moment dans Profil.",
     notificationsYes: "Oui, tenez-moi au courant",
     notificationsLater: "Pas maintenant",
     ageYears: 'ans',
@@ -1576,7 +1584,7 @@ export const fr: TranslationKeys = {
     to: "avant",
     activeUpper: "ACTIVE",
     focus: "Objectif : {focus}",
-    aiEnduranceCoach: "Coach d'endurance IA",
+    aiEnduranceCoach: "Coach IA pour sportifs d’endurance et hybrides",
   },
   goalGuide: {
     sprint: "5 km / triathlon S",

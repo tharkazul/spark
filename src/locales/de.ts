@@ -68,13 +68,14 @@ export const de: TranslationKeys = {
     connect: "Verbinden",
   },
   auth: {
-    subtitle: 'Dein KI-gestützter Ausdauer-Coach',
+    subtitle: "KI-Coach für Ausdauer- und Hybridsport",
     signIn: 'Anmelden',
     register: 'Konto erstellen',
     chooseUsername: 'Benutzername wählen',
     enterEmail: 'E-Mail-Adresse',
+    emailPlaceholder: "du@example.com",
     signInIdentifier: 'E-Mail oder Benutzername',
-    signInIdentifierPlaceholder: 'athlete@rooka.com oder Athlet',
+    signInIdentifierPlaceholder: "du@example.com oder Benutzername",
     usernameOptionalHint: "Optional. Andere Sportler sehen diesen Namen. Lässt du ihn leer, erstellen wir einen für dich; du meldest dich mit deiner E-Mail an.",
     enterPassword: 'Passwort',
     needAccount: 'Noch kein Konto? Hier registrieren.',
@@ -158,7 +159,7 @@ export const de: TranslationKeys = {
   onboarding: {
     title: 'Einrichtungsassistent',
     stepOf: 'Schritt {current} von {total}',
-    welcomeMessage: 'Hallo! Willkommen bei rooka. Ich bin dein KI-Ausdauer-Coach. Ich helfe dir dabei, ein maßgeschneidertes Trainingserlebnis aufzubauen – abgestimmt auf dein Leben, deine Ziele und deinen Zeitplan. Lass uns gemeinsam starten!',
+    welcomeMessage: "Hi, willkommen bei rooka! Ich bin {coach}, einer der KI-Coaches hier. Wir bauen dein Training um dein Leben, deine Ziele und deinen Kalender.",
     meetCoachBegin: 'Coach kennenlernen & starten',
     agreeToTerms: 'Indem du fortfährst, stimmst du den',
     termsOfService: 'Nutzungsbedingungen',
@@ -167,17 +168,16 @@ export const de: TranslationKeys = {
     termsDisclaimer: ', einschließlich der Erfassung von Trainings- und Körperdaten für das KI-Coaching.',
 
     // Step 1: Language
-    selectLanguagePrompt: 'Bitte wähle deine bevorzugte Sprache:',
+    selectLanguagePrompt: "Ich spreche Deutsch mit dir. Möchtest du lieber eine andere Sprache?",
+    languageContinueBtn: "Weiter auf Deutsch",
     selectedLanguageUser: 'Sprache: {lang}',
-    selectLanguageTitle: 'Wähle deine bevorzugte Sprache',
-    moreSoon: 'Bald mehr',
     updatedLanguageUser: 'Sprache aktualisiert: {lang}',
     updatedLanguageAck: 'Alles klar! Bevorzugte Sprache auf {lang} aktualisiert.',
 
     // Step 2: Persona / Tone
-    coachLanguageAck: 'Vielen Dank! Ich werde auf {lang} mit dir kommunizieren. Wie soll ich im Chat und bei Trainings mit dir sprechen?',
-    selectedPersonaUser: 'Coach-Ton: {tone}',
-    chooseToneTitle: 'Wähle rookas Coaching-Stil',
+    coachLanguageAck: "Prima. Wen von uns möchtest du als Coach?",
+    selectedPersonaUser: "Mein Coach: {tone}",
+    chooseToneTitle: "Wähle deinen Coach",
     toneEmpatheticTitle: 'Benjamin · Begeistert & ehrgeizig (Standard)',
     toneEmpatheticShort: 'Benjamin · Begeistert & ehrgeizig',
     toneEmpatheticDesc: 'Hohe Erwartungen, unterstützend, datenbasierte Anleitung.',
@@ -187,11 +187,13 @@ export const de: TranslationKeys = {
     toneCheerleaderTitle: 'Elyanna · Positive Motivatorin',
     toneCheerleaderShort: 'Elyanna · Positive Motivatorin',
     toneCheerleaderDesc: 'Immer ermutigend, empathisch, Beständigkeit vor Perfektion.',
-    updatedPersonaUser: 'Coach-Stil aktualisiert: {tone}',
-    updatedPersonaAck: 'Alles klar! Coach-Stil auf {tone} aktualisiert.',
+    updatedPersonaUser: "Neuer Coach: {tone}",
+    updatedPersonaAck: "Alles klar. Hier ist {coach}, ab jetzt coache ich dich.",
 
     // Step 3: Gender / Physiology
-    genderPrompt: 'Gute Wahl! Um physiologische Erholung und Empfehlungen anzupassen, wähle bitte dein biologisches Profil:',
+    genderPrompt: "Gute Wahl, ich freue mich darauf! Welches Geschlecht hast du? So passe ich Erholung und Tipps besser an dich an.",
+    genderPromptLeon: "Gut, also Zahlen. Welches Geschlecht hast du? Die Erholungsberechnung besteht darauf.",
+    genderPromptElyanna: "Juhu, schön, dass du mich gewählt hast! Welches Geschlecht hast du? So kann ich gut auf deine Erholung achten.",
     selectedGenderUser: 'Geschlecht: {gender}',
     genderTitle: 'Wähle dein biologisches Profil',
     genderSubtitle: 'Hilft der KI bei der Berechnung von Erholung, Trainingsbelastung und Zyklustracking.',
@@ -206,6 +208,8 @@ export const de: TranslationKeys = {
 
     // Step 4: Training week (ROO-49)
     availabilityPrompt: "Alles klar. Wie viel Zeit hast du zum Trainieren? Ich plane nie mehr als das.",
+    availabilityPromptLeon: "Notiert. Wie viel Zeit kannst du wirklich trainieren? Ehrliche Zahlen, bitte. Mehr plane ich nie ein.",
+    availabilityPromptElyanna: "Danke dir! Wie viel Zeit hast du zum Trainieren? Jedes bisschen zählt, und mehr plane ich nie ein.",
     availabilityTitle: "Deine Trainingswoche",
     availabilitySubtitle: "Dein Plan bleibt innerhalb dieser Grenzen. Du kannst sie jederzeit im Profil ändern.",
     availabilityDaysLabel: "Tage, an denen du trainieren kannst",
@@ -220,6 +224,8 @@ export const de: TranslationKeys = {
 
     // Step 5: Context & Main Event
     contextPrompt: 'Danke! Erzähle mir nun etwas über dich, deine aktuelle Fitnessbasis oder dein wichtigstes Saisonziel.',
+    contextPromptLeon: "Gut. Jetzt der Hintergrund: Wer bist du, wie fit bist du, und gibt es einen Wettkampf, von dem ich wissen sollte?",
+    contextPromptElyanna: "Super! Jetzt möchte ich alles über dich wissen. Wie sieht dein Training aus, und gibt es ein Event, von dem du träumst?",
     contextFeedbackDefault: 'Verstanden! Ich habe deine Angaben und dein Ziel gespeichert.',
     contextUserEvent: 'Event: {name} ({date})',
     contextUserBackground: 'Hintergrunddetails aktualisiert.',
@@ -230,6 +236,8 @@ export const de: TranslationKeys = {
     ageSubtitle: "Dient der Berechnung der Herzfrequenzzonen (220 - Alter). Du kannst es leer lassen und die Zonen später anpassen.",
     ageOutOfRange: "Gib ein Alter zwischen {min} und {max} ein oder lass das Feld leer.",
     notificationsPrompt: "Dein Plan ist fertig! Soll ich dir eine Mitteilung schicken, mit deiner Morgennachricht und wenn deine neue Woche geplant ist? Du kannst das jederzeit im Profil ausschalten.",
+    notificationsPromptLeon: "Dein Plan ist fertig. Soll ich dir eine Mitteilung schicken, mit deiner Morgennachricht und wenn deine neue Woche geplant ist? Du kannst das jederzeit im Profil ausschalten. Ich nehme es nicht persönlich.",
+    notificationsPromptElyanna: "Dein Plan ist fertig, wie aufregend! Soll ich dir eine Mitteilung schicken, mit deiner Morgennachricht und wenn deine neue Woche geplant ist? Du kannst das jederzeit im Profil ausschalten.",
     notificationsYes: "Ja, halte mich auf dem Laufenden",
     notificationsLater: "Nicht jetzt",
     ageYears: 'Jahre',
@@ -1576,7 +1584,7 @@ export const de: TranslationKeys = {
     to: "bis",
     activeUpper: "AKTIV",
     focus: "Fokus: {focus}",
-    aiEnduranceCoach: "KI-Ausdauercoach",
+    aiEnduranceCoach: "KI-Coach für Ausdauer- und Hybridsport",
   },
   goalGuide: {
     sprint: "5 km / Sprint-Triathlon",

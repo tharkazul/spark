@@ -9,6 +9,7 @@ import {
 import { languageStorage } from '../services/storage';
 import { userApi } from '../services/apiServices';
 import { getAuthToken } from '../services/apiClient';
+import { deviceLanguage } from '../utils/deviceLanguage';
 
 export type { Language } from '../locales/i18n';
 export { dictionaries } from '../locales/i18n';
@@ -22,7 +23,12 @@ interface LanguageContextType {
 const LanguageContext = createContext<LanguageContextType | undefined>(undefined);
 
 export const LanguageProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  const [language, setLanguageState] = useState<Language>('en');
+  // Until the athlete picks a language (or signs in to an account that has one): the phone's own.
+  const [language, setLanguageState] = useState<Language>(() => {
+    const lang = deviceLanguage();
+    setCurrentLanguage(lang);
+    return lang;
+  });
 
   useEffect(() => {
     (async () => {

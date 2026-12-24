@@ -1,5 +1,4 @@
 import { Ionicons } from '@expo/vector-icons';
-import { RookaMark } from '../ui/RookaPoints';
 import { accentAlpha } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import * as Haptics from 'expo-haptics';
@@ -32,13 +31,14 @@ import Reanimated, {
 } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useKeyboardMotionContext } from '../../context/KeyboardMotionContext';
-import { dictionaries, useLanguage } from '../../context/LanguageContext';
+import { Language, useLanguage } from '../../context/LanguageContext';
 import { usePlan } from '../../context/PlanStore';
 import { useUser } from '../../context/UserStore';
 import { apiClient } from '../../services/apiClient';
 import { answerNotificationsQuestion, shouldAskForNotifications } from '../../services/notificationService';
 import { AGE_MAX, AGE_MIN, isUsableAge } from '../../utils/age';
-import { getCoachAvatarSource } from '../../utils/avatarUtils';
+import { translateFor } from '../../locales/i18n';
+import { getCoachAvatarSource, getCoachDisplayName } from '../../utils/avatarUtils';
 import { TodayActionButton } from '../home/today/TodayControls';
 import { MarkdownText } from '../chat/MarkdownText';
 import { EventDatePickerSheet } from '../ui/EventDatePickerSheet';
@@ -48,7 +48,7 @@ import { OnboardingAvailabilityCard, WeekAvailability } from './OnboardingAvaila
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const SUPPORTED_LANGUAGES: Array<{ code: string; label: string; disabled?: boolean }> = [
+const SUPPORTED_LANGUAGES: Array<{ code: Language; label: string }> = [
   { code: 'en', label: 'English' },
   { code: 'nl', label: 'Nederlands' },
   { code: 'de', label: 'Deutsch' },
@@ -77,6 +77,8 @@ export interface ChatNode {
   text?: string;
   subtext?: string;
   data?: any;
+  /** Which coach said it: choosing another coach later doesn't rewrite what was said before. */
+  coachTone?: string;
 }
 
 function TypingDots() {
@@ -275,7 +277,17 @@ export default function OnboardingWizard() {
     });
   };
 
-  const WELCOME_MESSAGE = t('onboarding.welcomeMessage');
+  const [coachTone, setCoachTone] = useState(
+    user?.coach_tone || ''
+  );
+  const coachName = (tone: string) => getCoachDisplayName({ coach_tone: tone, coach_name: user?.coach_name });
+  /** A scripted line in the coach's own voice. Benjamin's is the plain key. */
+  const coachLine = (key: string, tone: string) => {
+    const name = coachName(tone);
+    return t(`onboarding.${key}${name === 'Leon' || name === 'Elyanna' ? name : ''}`);
+  };
+
+  const WELCOME_MESSAGE = t('onboarding.welcomeMessage', { coach: coachName(coachTone) });
   const [typedText, setTypedText] = useState('');
 
   useEffect(() => {
@@ -297,9 +309,6 @@ export default function OnboardingWizard() {
     }
   }, [currentStep, WELCOME_MESSAGE]);
 
-  const [coachTone, setCoachTone] = useState(
-    user?.coach_tone || ''
-  );
   const [gender, setGender] = useState<string>(user?.gender || 'Prefer not to share');
   const [athleteContext, setAthleteContext] = useState(user?.athlete_context || '');
   const [coachReaction, setCoachReaction] = useState<string | null>(null);
@@ -447,11 +456,11 @@ export default function OnboardingWizard() {
 
   const streamCoachMessage = (
     message: string,
-    opts: { thinkingMs?: number; wordMs?: number; onDone?: () => void } = {}
+    opts: { thinkingMs?: number; wordMs?: number; onDone?: () => void; tone?: string } = {}
   ) => {
-    const { thinkingMs = 750, wordMs = 55, onDone } = opts;
+    const { thinkingMs = 750, wordMs = 55, onDone, tone = coachTone } = opts;
 
-    setTimeline((prev) => [...prev, { id: TYPING_NODE_ID, type: 'coach_typing' }]);
+    setTimeline((prev) => [...prev, { id: TYPING_NODE_ID, type: 'coach_typing', coachTone: tone }]);
     scrollToBottom();
 
     const t = setTimeout(() => {
@@ -459,7 +468,7 @@ export default function OnboardingWizard() {
 
       setTimeline((prev) => [
         ...prev.filter((n) => n.id !== TYPING_NODE_ID),
-        { id: coachNodeId, type: 'coach_text', text: '' },
+        { id: coachNodeId, type: 'coach_text', text: '', coachTone: tone },
       ]);
       scrollToBottom();
 
@@ -490,7 +499,8 @@ export default function OnboardingWizard() {
     userText: string | null,
     coachMessage: string,
     cardType: ChatItemType,
-    dataToMarkPrevious?: { type: ChatItemType; key: string; val: any }
+    dataToMarkPrevious?: { type: ChatItemType; key: string; val: any },
+    tone?: string
   ) => {
     setIsStreamingMessage(true);
 
@@ -511,6 +521,7 @@ export default function OnboardingWizard() {
     scrollToBottom();
 
     streamCoachMessage(coachMessage, {
+      tone,
       onDone: () => {
         const t = setTimeout(() => {
           setTimeline((prev) => [
@@ -525,14 +536,14 @@ export default function OnboardingWizard() {
     });
   };
 
-  const appendCoachAckOnly = (userText: string, coachAck: string) => {
+  const appendCoachAckOnly = (userText: string, coachAck: string, tone?: string) => {
     setIsStreamingMessage(true);
     setTimeline((prev) => [
       ...prev,
       { id: `user_${Date.now()}`, type: 'user_text', text: userText },
     ]);
     scrollToBottom();
-    streamCoachMessage(coachAck, { thinkingMs: 550, onDone: () => setIsStreamingMessage(false) });
+    streamCoachMessage(coachAck, { thinkingMs: 550, tone, onDone: () => setIsStreamingMessage(false) });
   };
 
   const startChatOnboarding = () => {
@@ -542,6 +553,7 @@ export default function OnboardingWizard() {
         id: 'node_welcome_banner',
         type: 'coach_text',
         text: WELCOME_MESSAGE,
+        coachTone,
       },
     ]);
     scrollToBottom();
@@ -549,30 +561,46 @@ export default function OnboardingWizard() {
     appendCoachPromptAndCard(null, t('onboarding.selectLanguagePrompt'), 'card_language');
   };
 
-  const handleSelectLanguageChoice = (langCode: string, langName: string) => {
-    if (isStreamingMessage) return;
-    setLanguage(langCode as any);
-
-    const targetDict = dictionaries[langCode as keyof typeof dictionaries] || dictionaries.en;
-    const userLabel = (targetDict.onboarding?.selectedLanguageUser || 'Language: {lang}').replace('{lang}', langName);
-    const coachPrompt = (targetDict.onboarding?.coachLanguageAck || 'Thank you! I will communicate with you in {lang}. First, how would you like me to talk to you during workouts and chat?').replace('{lang}', langName);
+  /** Before continuing: the chat so far switches along. Afterwards: a change the coach confirms. */
+  const handleSelectLanguageChoice = (code: Language, label: string) => {
+    if (isStreamingMessage || code === language) return;
+    Haptics.selectionAsync();
+    setLanguage(code);
 
     if (currentStep === 1) {
-      setCurrentStep(2);
-      appendCoachPromptAndCard(
-        userLabel,
-        coachPrompt,
-        'card_persona',
-        { type: 'card_language', key: 'selected', val: langCode }
-      );
-    } else {
+      const coach = coachName(coachTone);
       setTimeline((prev) =>
-        prev.map((item) => (item.type === 'card_language' ? { ...item, data: { selected: langCode } } : item))
+        prev.map((item) =>
+          item.type !== 'coach_text'
+            ? item
+            : {
+                ...item,
+                text:
+                  item.id === 'node_welcome_banner'
+                    ? translateFor(code, 'onboarding.welcomeMessage', { coach })
+                    : translateFor(code, 'onboarding.selectLanguagePrompt'),
+              }
+        )
       );
-      const updatedUser = (targetDict.onboarding?.updatedLanguageUser || 'Updated Language: {lang}').replace('{lang}', langName);
-      const updatedAck = (targetDict.onboarding?.updatedLanguageAck || 'Got it! Updated your preferred language to {lang}.').replace('{lang}', langName);
-      appendCoachAckOnly(updatedUser, updatedAck);
+      return;
     }
+    appendCoachAckOnly(
+      translateFor(code, 'onboarding.updatedLanguageUser', { lang: label }),
+      translateFor(code, 'onboarding.updatedLanguageAck', { lang: label })
+    );
+  };
+
+  const handleConfirmLanguage = () => {
+    if (isStreamingMessage || currentStep !== 1) return;
+    // Also when it's the phone's language and nothing was tapped: saves the choice
+    setLanguage(language);
+    setCurrentStep(2);
+    const label = SUPPORTED_LANGUAGES.find((l) => l.code === language)?.label ?? language;
+    appendCoachPromptAndCard(
+      t('onboarding.selectedLanguageUser', { lang: label }),
+      t('onboarding.coachLanguageAck'),
+      'card_persona'
+    );
   };
 
   const handleSelectPersonaChoice = (toneString: string, toneTitle: string) => {
@@ -583,9 +611,10 @@ export default function OnboardingWizard() {
       setCurrentStep(3);
       appendCoachPromptAndCard(
         t('onboarding.selectedPersonaUser', { tone: toneTitle }),
-        t('onboarding.genderPrompt'),
+        coachLine('genderPrompt', toneString),
         'card_gender',
-        { type: 'card_persona', key: 'selected', val: toneTitle }
+        { type: 'card_persona', key: 'selected', val: toneTitle },
+        toneString
       );
     } else {
       setTimeline((prev) =>
@@ -593,7 +622,8 @@ export default function OnboardingWizard() {
       );
       appendCoachAckOnly(
         t('onboarding.updatedPersonaUser', { tone: toneTitle }),
-        t('onboarding.updatedPersonaAck', { tone: toneTitle })
+        t('onboarding.updatedPersonaAck', { coach: coachName(toneString) }),
+        toneString
       );
     }
   };
@@ -606,7 +636,7 @@ export default function OnboardingWizard() {
       setCurrentStep(4);
       appendCoachPromptAndCard(
         t('onboarding.selectedGenderUser', { gender: genderLabel }),
-        t('onboarding.availabilityPrompt'),
+        coachLine('availabilityPrompt', coachTone),
         'card_schedule',
         { type: 'card_gender', key: 'selected', val: genderVal }
       );
@@ -626,7 +656,7 @@ export default function OnboardingWizard() {
     setAvailability(week);
     if (currentStep === 4) {
       setCurrentStep(5);
-      appendCoachPromptAndCard(summary, t('onboarding.contextPrompt'), 'card_context_event', {
+      appendCoachPromptAndCard(summary, coachLine('contextPrompt', coachTone), 'card_context_event', {
         type: 'card_schedule',
         key: 'completed',
         val: true,
@@ -739,7 +769,7 @@ export default function OnboardingWizard() {
 
       track('onboarding_completed', { seconds: Math.round((Date.now() - (onboardingStartedAtRef.current ?? Date.now())) / 1000) });
       if (await shouldAskForNotifications()) {
-        appendCoachPromptAndCard(null, t('onboarding.notificationsPrompt'), 'card_notifications', {
+        appendCoachPromptAndCard(null, coachLine('notificationsPrompt', coachTone), 'card_notifications', {
           type: 'card_context_event',
           key: 'completed',
           val: true,
@@ -776,7 +806,12 @@ export default function OnboardingWizard() {
         <View className="px-6 pt-4 pb-3 border-b border-theme-border flex-row items-center justify-between">
           <View className="flex-row items-center gap-2">
             <View className="w-9 h-9 items-center justify-center">
-              <RookaMark size={32} color={theme.tint} />
+              <Image
+                source={require('../../../assets/images/logo-mark.png')}
+                style={{ width: 36, height: 36 }}
+                resizeMode="contain"
+                accessibilityLabel="rooka"
+              />
             </View>
             <View>
               <Text className="text-theme-text text-xl font-bold font-barlow tracking-tight">rooka</Text>
@@ -890,13 +925,13 @@ export default function OnboardingWizard() {
                   <View key={node.id} className="flex-row items-start gap-3 mb-4 pr-4">
                     <View className="relative">
                       <Image
-                        source={getCoachAvatarSource(coachTone)}
+                        source={getCoachAvatarSource(node.coachTone)}
                         className="w-10 h-10 rounded-full"
                       />
                     </View>
                     <View className="flex-1 mt-1 justify-center min-h-[40px]">
                       <View className="flex-row items-center gap-1.5 mb-1">
-                        <Text className="text-theme-text font-extrabold text-xs font-rajdhani">rooka</Text>
+                        <Text className="text-theme-text font-extrabold text-xs font-rajdhani">{coachName(node.coachTone ?? '')}</Text>
                       </View>
                       <TypingDots />
                     </View>
@@ -910,13 +945,13 @@ export default function OnboardingWizard() {
                   <View key={node.id} className="flex-row items-start gap-3 mb-4 pr-4">
                     <View className="relative" ref={node.id === 'node_welcome_banner' ? firstChatAvatarRef : undefined}>
                       <Image
-                        source={getCoachAvatarSource(coachTone)}
+                        source={getCoachAvatarSource(node.coachTone)}
                         className="w-10 h-10 rounded-full"
                       />
                     </View>
                     <View className="flex-1 mt-1">
                       <View className="flex-row items-center gap-1.5 mb-1">
-                        <Text className="text-theme-text font-extrabold text-xs font-rajdhani">rooka</Text>
+                        <Text className="text-theme-text font-extrabold text-xs font-rajdhani">{coachName(node.coachTone ?? '')}</Text>
                       </View>
                       <MarkdownText content={node.text || ''} isUser={false} />
                     </View>
@@ -935,58 +970,42 @@ export default function OnboardingWizard() {
               }
 
               if (node.type === 'card_language') {
-                const isSelected = !!node.data?.selected;
-                const languagesList = [
-                  ...SUPPORTED_LANGUAGES,
-                  { code: 'more', label: t('onboarding.moreSoon'), disabled: true },
-                ];
                 return (
                   <View
                     key={node.id}
                     className="bg-theme-card border border-theme-border rounded-card p-4 mb-5 gap-3 shadow-sm"
-                    style={!isSelected ? { borderColor: accentAlpha(0.5) } : undefined}
+                    style={currentStep === 1 ? { borderColor: accentAlpha(0.5) } : undefined}
                   >
-                    <View className="flex-row items-center gap-2">
-                      <Ionicons name="language" size={20} color={theme.tint} />
-                      <Text className="text-theme-text font-bold text-sm">{t('onboarding.selectLanguageTitle')}</Text>
-                    </View>
-
-                    <View className="flex-row flex-wrap justify-between gap-y-2.5 pt-1">
-                      {languagesList.map((lang) => {
-                        if (lang.disabled) {
-                          return (
-                            <View
-                              key="more"
-                              style={{ width: '48.5%' }}
-                              className="py-3 px-3 rounded-xl border border-dashed border-theme-border/60 bg-theme-bg/40 flex-row items-center justify-center gap-2 opacity-60"
-                            >
-                              <Ionicons name="globe-outline" size={16} color={theme.textSecondary} />
-                              <Text className="text-xs font-semibold text-theme-muted">{lang.label}</Text>
-                            </View>
-                          );
-                        }
-                        const active = node.data?.selected === lang.code;
+                    <View className="flex-row flex-wrap justify-between gap-y-2.5">
+                      {SUPPORTED_LANGUAGES.map((lang) => {
+                        const active = language === lang.code;
                         return (
                           <Pressable
                             key={lang.code}
                             disabled={isStreamingMessage}
+                            accessibilityRole="radio"
+                            accessibilityState={{ checked: active }}
                             style={[
                               { width: '48.5%' },
-                              active && { backgroundColor: theme.tint, borderColor: theme.tint },
+                              active && { borderColor: theme.tint, backgroundColor: accentAlpha(0.1) },
                             ]}
                             onPress={() => handleSelectLanguageChoice(lang.code, lang.label)}
                             className="py-3 px-3 rounded-control border flex-row items-center justify-center gap-2 active:bg-theme-card bg-theme-bg border-theme-border shadow-sm"
                           >
-                            <Text
-                              className="text-xs font-bold text-theme-text"
-                              style={active ? { color: '#FFFFFF' } : undefined}
-                            >
-                              {lang.label}
-                            </Text>
+                            <Text className="text-xs font-bold text-theme-text">{lang.label}</Text>
                           </Pressable>
                         );
                       })}
                     </View>
+                    {currentStep === 1 && (
+                      <Pressable
+                        onPress={handleConfirmLanguage}
+                        disabled={isStreamingMessage}
+                        className="w-full py-3.5 rounded-xl bg-theme-accent-strong items-center active:opacity-90"
+                      >
+                        <Text className="text-white font-bold text-sm">{t('onboarding.languageContinueBtn')}</Text>
+                      </Pressable>
+                    )}
                   </View>
                 );
               }

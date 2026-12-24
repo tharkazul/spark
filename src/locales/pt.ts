@@ -69,13 +69,14 @@ export const pt: TranslationKeys = {
     connect: "Ligar",
   },
   auth: {
-    subtitle: "O teu coach de resistência com IA",
+    subtitle: "Coach com IA para atletas de resistência e híbridos",
     signIn: "Iniciar sessão",
     register: "Criar conta",
     chooseUsername: "Escolhe um nome de utilizador",
     enterEmail: "Endereço de email",
+    emailPlaceholder: "tu@example.com",
     signInIdentifier: "Email ou nome de utilizador",
-    signInIdentifierPlaceholder: "atleta@rooka.com ou Atleta",
+    signInIdentifierPlaceholder: "tu@example.com ou nome de utilizador",
     usernameOptionalHint: "Opcional. Os outros atletas veem este nome. Se o deixares em branco, criamos um para ti; inicias sessão com o teu email.",
     enterPassword: "Palavra-passe",
     needAccount: "Não tens conta? Regista-te aqui.",
@@ -159,7 +160,7 @@ export const pt: TranslationKeys = {
   onboarding: {
     title: "Assistente de configuração",
     stepOf: "Passo {current} de {total}",
-    welcomeMessage: "Olá! Bem-vindo ao rooka. Sou o teu coach de resistência com IA. Estou aqui para construir uma experiência de treino personalizada à volta da tua vida, dos teus objetivos e da tua agenda. Vamos construir algo fantástico juntos!",
+    welcomeMessage: "Olá, damos-te as boas-vindas ao rooka! Sou {coach}, um dos coaches com IA. Construímos o teu treino à volta da tua vida, dos teus objetivos e da tua agenda.",
     meetCoachBegin: "Conhecer o teu coach e começar",
     agreeToTerms: "Ao continuar, aceitas os",
     termsOfService: "Termos de Serviço",
@@ -168,18 +169,17 @@ export const pt: TranslationKeys = {
     termsDisclaimer: ", incluindo a recolha de dados físicos e de treino para o coaching com IA.",
 
     // Step 1: Language
-    selectLanguagePrompt: "Escolhe o teu idioma preferido:",
+    selectLanguagePrompt: "Vou falar contigo em português. Preferes outra língua?",
+    languageContinueBtn: "Continuar em português",
     selectedLanguageUser: "Idioma: {lang}",
-    selectLanguageTitle: "Escolhe o teu idioma preferido",
-    moreSoon: "Mais em breve",
     updatedLanguageUser: "Idioma atualizado: {lang}",
     updatedLanguageAck: "Entendido! Atualizei o teu idioma preferido para {lang}.",
 
     // Step 2: Persona / Tone
-    coachLanguageAck: "Obrigado! Vou falar contigo em {lang}. Primeiro, como queres que fale contigo durante os treinos e no chat?",
-    selectedPersonaUser: "Tom do coach: {tone}",
-    chooseToneTitle: "Escolhe o tom de coaching do rooka",
-    toneEmpatheticTitle: "Benjamin · Entusiasta e ambicioso (Predefinido)",
+    coachLanguageAck: "Ótimo. Qual de nós queres como coach?",
+    selectedPersonaUser: "O meu coach: {tone}",
+    chooseToneTitle: "Escolhe o teu coach",
+    toneEmpatheticTitle: "Benjamin · Entusiasta e ambicioso (predefinido)",
     toneEmpatheticShort: "Benjamin · Entusiasta e ambicioso",
     toneEmpatheticDesc: "Expectativas altas, apoio constante e orientação baseada em dados.",
     toneStrictTitle: "Leon · Focado nos dados, humor seco",
@@ -188,11 +188,13 @@ export const pt: TranslationKeys = {
     toneCheerleaderTitle: "Elyanna · Claque positiva",
     toneCheerleaderShort: "Elyanna · Claque positiva",
     toneCheerleaderDesc: "Sempre encorajadora e empática, foca-se na consistência em vez da perfeição.",
-    updatedPersonaUser: "Tom do coach atualizado: {tone}",
-    updatedPersonaAck: "Entendido! Atualizei o tom do teu coach para {tone}.",
+    updatedPersonaUser: "Novo coach: {tone}",
+    updatedPersonaAck: "Entendido. Daqui {coach}, a partir de agora treino-te eu.",
 
     // Step 3: Gender / Physiology
-    genderPrompt: "Ótima escolha! Para adaptar a tua recuperação e as recomendações à tua fisiologia, escolhe o teu género:",
+    genderPrompt: "Boa escolha, estou com vontade de começar! Qual é o teu género? Ajuda-me a adaptar a tua recuperação e os meus conselhos.",
+    genderPromptLeon: "Certo, vamos aos números. Qual é o teu género? Os cálculos de recuperação insistem em saber.",
+    genderPromptElyanna: "Que bom que me escolheste! Qual é o teu género? Ajuda-me a cuidar bem da tua recuperação.",
     selectedGenderUser: "Género: {gender}",
     genderTitle: "Escolhe o teu género",
     genderSubtitle: "Isto ajuda o teu coach a adaptar a recuperação, os cálculos de carga e o acompanhamento do ciclo.",
@@ -207,6 +209,8 @@ export const pt: TranslationKeys = {
 
     // Step 4: Training week (ROO-49)
     availabilityPrompt: "Percebido. Quanto tempo tens para treinar? Nunca vou planear mais do que isto.",
+    availabilityPromptLeon: "Anotado. Quanto tempo consegues mesmo treinar? Números honestos, por favor. Nunca vou planear mais do que isto.",
+    availabilityPromptElyanna: "Obrigada! Quanto tempo tens para treinar? Cada bocadinho conta, e nunca vou planear mais do que isto.",
     availabilityTitle: "A tua semana de treino",
     availabilitySubtitle: "O teu plano fica dentro destes limites. Podes alterá-los quando quiseres no perfil.",
     availabilityDaysLabel: "Dias em que podes treinar",
@@ -221,6 +225,8 @@ export const pt: TranslationKeys = {
 
     // Step 5: Context & Main Event
     contextPrompt: "Obrigado! Agora fala-me um pouco de ti, da tua base de forma física ou de algum evento importante no teu calendário.",
+    contextPromptLeon: "Bom. Agora o contexto: quem és, como está a tua forma e há alguma prova que eu deva conhecer?",
+    contextPromptElyanna: "Que bom! Agora quero saber tudo sobre ti. Como é o teu treino, e há algum evento com que sonhes?",
     contextFeedbackDefault: "Entendido! Guardei o teu contexto e os detalhes do evento.",
     contextUserEvent: "Evento: {name} ({date})",
     contextUserBackground: "Contexto atualizado.",
@@ -231,6 +237,8 @@ export const pt: TranslationKeys = {
     ageSubtitle: "Usada para definir as tuas zonas de frequência cardíaca (220 - idade). Podes deixar em branco e ajustar as zonas mais tarde.",
     ageOutOfRange: "Indica uma idade entre {min} e {max}, ou deixa em branco.",
     notificationsPrompt: "O teu plano está pronto! Queres receber uma notificação com a tua mensagem da manhã e quando a tua nova semana estiver planeada? Podes desligar quando quiseres no Perfil.",
+    notificationsPromptLeon: "O teu plano está pronto. Queres receber uma notificação com a tua mensagem da manhã e quando a tua nova semana estiver planeada? Podes desligá-la quando quiseres no Perfil. Não levo a mal.",
+    notificationsPromptElyanna: "O teu plano está pronto, que emoção! Queres receber uma notificação com a tua mensagem da manhã e quando a tua nova semana estiver planeada? Podes desligá-la quando quiseres no Perfil.",
     notificationsYes: "Sim, mantém-me a par",
     notificationsLater: "Agora não",
     ageYears: "anos",
@@ -1577,7 +1585,7 @@ export const pt: TranslationKeys = {
     to: "a",
     activeUpper: "ATIVA",
     focus: "Foco: {focus}",
-    aiEnduranceCoach: "Coach de resistência com IA",
+    aiEnduranceCoach: "Coach com IA para atletas de resistência e híbridos",
   },
   goalGuide: {
     sprint: "5K / Triatlo sprint",
