@@ -36,6 +36,7 @@ const {
   evaluateQuestsAgainstActivity,
   processActivityCoachAnalysis
 } = require('../services/utils');
+const { reviewNewestWorkout } = require('../services/healthkitReview');
 const { stravaEnabled, removeStravaData, endStravaAccess, isRevokedAtStrava, forgetTokens } = require('../services/stravaRemoval');
 
 router.get("/webhook/strava", (req, res) => {
@@ -636,6 +637,7 @@ router.post("/api/healthkit/sync", authenticateToken, async (req, res) => {
       const hkUser = await new Promise((resolve) =>
         db.get(`SELECT rooka_start_date FROM users WHERE id = ?`, [userId], (err, row) => resolve(row))
       );
+      const imported = [];
       const hkStartDay = hkUser && hkUser.rooka_start_date ? hkUser.rooka_start_date.substring(0, 10) : null;
 
       for (const w of workouts) {
@@ -701,7 +703,23 @@ router.post("/api/healthkit/sync", authenticateToken, async (req, res) => {
               score,
               w.external_id,
             ],
-            () => resolve(),
+            (insertErr) => {
+              if (!insertErr) {
+                imported.push({
+                  id: actId,
+                  source: w.source,
+                  name: w.name || `${sport} Workout`,
+                  sport_type: sport,
+                  start_date: w.start_date,
+                  distance_km: distanceKm,
+                  moving_time_min: movingTimeMin,
+                  average_heartrate: avgHr,
+                  max_heartrate: w.max_heartrate || null,
+                  rooka_score: score,
+                });
+              }
+              resolve();
+            },
           );
         });
 
@@ -711,6 +729,11 @@ router.post("/api/healthkit/sync", authenticateToken, async (req, res) => {
       if (workoutsSynced > 0 && typeof updateUserRookaAndCheckLevel === 'function') {
         await updateUserRookaAndCheckLevel(userId);
       }
+
+      // Not awaited: the AI call takes a while and the app is waiting for this answer.
+      reviewNewestWorkout(req.user, imported, processActivityCoachAnalysis).catch((e) =>
+        console.error(`[HealthKit] coach review for user ${userId} failed:`, e.message),
+      );
     }
 
     res.json({
