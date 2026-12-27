@@ -36,7 +36,7 @@ const JOB_FROM = Date.parse("2026-12-31T04:00:00Z");
 const JOB_TO = Date.parse("2027-01-01T13:00:00Z");
 const MARKER = JSON.stringify({ type: `year_review_${YEAR}` });
 const IMAGE_DIR = path.join(__dirname, "../secure_uploads/chat_images");
-const MAX_LANES = 4;
+const MAX_LANES = 5;
 
 const all = (sql, params = []) =>
   new Promise((resolve, reject) => db.all(sql, params, (e, rows) => (e ? reject(e) : resolve(rows || []))));
@@ -165,7 +165,7 @@ const hasSomethingToShow = (stats) => stats.activities > 0 || stats.messages > 0
 
 // --- Words on the image ----------------------------------------------------
 
-/** Four sports at most: with more, the smaller ones share one lane. */
+/** Five lanes at most: from the sixth sport on, the smallest ones share the last lane. */
 function lanesFor(sports) {
   const timed = sports.filter((s) => s.minutes >= 1);
   if (timed.length <= MAX_LANES) return timed;

@@ -104,8 +104,8 @@ const madeFiles = () => fs.existsSync(y.IMAGE_DIR) ? fs.readdirSync(y.IMAGE_DIR)
       for (const daysTogether of [5, 30, 300, null]) {
         for (const username of ["Anna Bos", "kim-8888", "Дмитрий"]) {
           const c = y.buildCard({ username, language: lang }, { ...stats, daysTogether, sports: many });
-          assert.strictEqual(c.lanes.length, 4);
-          assert.strictEqual(Math.round(c.lanes[3].minutes), 700 + 600 + 500);
+          assert.strictEqual(c.lanes.length, 5);
+          assert.strictEqual(Math.round(c.lanes[4].minutes), 600 + 500);
           assert.ok(!/undefined|NaN|Rooka/.test(JSON.stringify(c)), JSON.stringify(c));
           assert.ok(!/\b0\b/.test(c.coach));
         }
@@ -115,6 +115,8 @@ const madeFiles = () => fs.existsSync(y.IMAGE_DIR) ? fs.readdirSync(y.IMAGE_DIR)
         assert.ok(m.chat.endsWith("(/api/images/chat/img_1_x.png)") && !/undefined/.test(m.chat));
       }
     }
+    const five = y.buildCard(sam, { ...stats, sports: many.slice(0, 5) });
+    assert.deepStrictEqual(five.lanes.map((l) => l.sport), ["bike", "run", "swim", "strength", "walk"], "five sports each have their own lane");
     const png = await renderCard(card);
     assert.strictEqual(png.readUInt32BE(16), 1200);
     assert.strictEqual(png.readUInt32BE(20), 1800);

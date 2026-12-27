@@ -121,8 +121,8 @@ function buildSvg(card) {
   const artHeight = 1198 - totalsHeight - lanesHeight - (coachLines.length - 1) * 54 + (card.lanes.length ? 0 : 16);
   const artTop = 300;
   const imageHeight = Math.max(artHeight, 600);
-  // The subject stands about 68% across the art; keep it right of centre.
-  const artX = 850 - imageHeight * 2 * 0.68;
+  // The subject stands about 68% across the art; keep it right of centre, without a gap on the left.
+  const artX = Math.min(0, 850 - imageHeight * 2 * 0.68);
 
   let out = `<defs><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000"/><stop offset=".12" stop-color="#fff"/><stop offset=".74" stop-color="#fff"/><stop offset=".97" stop-color="#000"/></linearGradient><mask id="art"><rect x="0" y="${artTop}" width="${WIDTH}" height="${artHeight}" fill="url(#fade)"/></mask><filter id="soft" x="-20%" y="-60%" width="140%" height="220%"><feGaussianBlur stdDeviation="16"/></filter></defs>`;
   out += `<rect width="${WIDTH}" height="${HEIGHT}" fill="${NAVY}"/>`;
