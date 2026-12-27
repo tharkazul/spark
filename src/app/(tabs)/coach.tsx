@@ -76,6 +76,7 @@ import { getCrisisHelpline, HELPLINE_DIRECTORY_URL, phoneTimeZone, telUrl } from
 import { ChatMessage, ProposedWorkoutItem, ReplyReference } from '../../types/chat';
 import { getCoachAvatarSource, getCoachDisplayName, resolveChatImageUrl } from '../../utils/avatarUtils';
 import { canAccessQuests, hasSubscriptionTier } from '../../utils/permissions';
+import { shareChatImage } from '../../utils/shareImage';
 
 import { DeviceSyncBanner } from '../../components/dashboard/DeviceSyncBanner';
 import { BottomSheetModal } from '../../components/ui/BottomSheetModal';
@@ -495,6 +496,18 @@ export default function CoachScreen() {
   const BOTTOM_THRESHOLD = 80;
 
   const [previewImage, setPreviewImage] = useState<string | number | null>(null);
+  const [sharingImage, setSharingImage] = useState(false);
+  const sharePreviewImage = async () => {
+    if (typeof previewImage !== 'string' || sharingImage) return;
+    setSharingImage(true);
+    try {
+      await shareChatImage(previewImage);
+    } catch (e) {
+      Alert.alert(t('chatCards.shareImageFailed'));
+    } finally {
+      setSharingImage(false);
+    }
+  };
   const [showScrollDownBtn, setShowScrollDownBtn] = useState(false);
 
   const [floatingDate, setFloatingDate] = useState<string>('');
@@ -1129,6 +1142,23 @@ export default function CoachScreen() {
                   contentFit="contain"
                 />
               )
+            ) : null}
+
+            {typeof previewImage === 'string' ? (
+              <TouchableOpacity
+                onPress={sharePreviewImage}
+                disabled={sharingImage}
+                accessibilityRole="button"
+                accessibilityLabel={t('chatCards.shareImage')}
+                className="absolute bottom-12 self-center z-50 bg-white/20 px-6 h-12 rounded-full flex-row items-center justify-center"
+              >
+                {sharingImage ? (
+                  <ActivityIndicator size="small" color="white" />
+                ) : (
+                  <Ionicons name={Platform.OS === 'ios' ? 'share-outline' : 'share-social-outline'} size={20} color="white" />
+                )}
+                <Text className="text-white font-jakarta-semibold text-base ml-2">{t('chatCards.shareImage')}</Text>
+              </TouchableOpacity>
             ) : null}
           </TouchableOpacity>
         </Modal>

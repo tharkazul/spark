@@ -312,6 +312,16 @@ db.serialize(() => {
         created_at TEXT DEFAULT CURRENT_TIMESTAMP
     )`);
   db.run(`CREATE INDEX IF NOT EXISTS idx_plan_changes_user ON plan_changes(user_id, created_at)`);
+  // The "year with rooka" image per athlete: made an hour before the coach sends it (services/yearReview.js).
+  db.run(`CREATE TABLE IF NOT EXISTS year_reviews (
+        user_id INTEGER NOT NULL,
+        year INTEGER NOT NULL,
+        file_name TEXT,
+        stats_json TEXT NOT NULL,
+        prepared_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        sent_at TEXT,
+        PRIMARY KEY (user_id, year)
+    )`);
   // One training method block at a time per athlete (services/trainingMethods.js).
   db.run(`CREATE TABLE IF NOT EXISTS training_blocks (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -222,6 +222,18 @@ cron.schedule('*/5 * * * *', () => {
   timezone: "Europe/Amsterdam"
 });
 
+// "Your year with rooka": the image is made from 19:00 and sent by the coach at 20:00 on 31 December
+// 2026, on each athlete's own clock. Only with YEAR_REVIEW_LIVE=1 in server/.env, and does nothing
+// on other days; remove it later (services/yearReview.js).
+cron.schedule('*/5 * * * *', () => {
+  require("./services/yearReview").runYearReviewJob().catch((err) =>
+    console.error('[CRON] Year review job failed:', err)
+  );
+}, {
+  scheduled: true,
+  timezone: "Europe/Amsterdam"
+});
+
 // Schedule daily recovery & degradation job to run every day at 00:05 AM (Europe/Amsterdam timezone)
 cron.schedule('5 0 * * *', () => {
   runDailyRecoveryJob();

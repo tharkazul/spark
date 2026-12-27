@@ -1837,6 +1837,8 @@ export const en = {
     eventInvitation: "Event Invitation",
     invitationAccepted: "Invitation Accepted",
     invitationDeclined: "Invitation Declined",
+    shareImage: "Share",
+    shareImageFailed: "Couldn't share the image. Please try again.",
     visualGuideLoading: "Developing Visual Coaching Guide...",
     visualGuideGenerating: "High-resolution technique photo is generating in the background...",
     proposalTitle: "rooka Workout Proposal",

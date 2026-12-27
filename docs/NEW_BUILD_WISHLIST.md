@@ -26,6 +26,7 @@ It does when any of these change:
 | 6 | [Share photos to the coach](#6-share-photos-to-the-coach) | `expo-sharing` share extension (iOS), intent filter (Android), App Group | Planned |
 | 7 | [Record a workout in rooka](#7-record-a-workout-in-rooka) | `expo-location` + `expo-task-manager`, background location, Android foreground service | Idea |
 | 8 | [Smart trainer control (ERG)](#8-smart-trainer-control-erg) | Bluetooth library, Bluetooth permissions | Idea |
+| 9 | [Photo "add only" permission](#9-photo-add-only-permission-ios) | `NSPhotoLibraryAddUsageDescription` (iOS) | Planned |
 
 ### 1. Barcode scanner for food
 
@@ -105,6 +106,10 @@ Connect a smart bike trainer over Bluetooth and let rooka set the resistance, so
 - **Needs:** the athlete's FTP, because the coach's bike steps are turned into watts, and item 7's recording screen and storage. Indoors it needs no GPS.
 - **Testing:** a real trainer is a must, ideally from two brands.
 - **Order:** after item 7. If 1.2.0 gets too big, move this to 1.3.0.
+
+### 9. Photo "add only" permission (iOS)
+
+Add `NSPhotoLibraryAddUsageDescription` to `app.json`. Without it, "Save Image" in the share sheet of a chat image asks for full access to the photo library, with a text about profile pictures. With it, iOS only asks to add a photo. Found 27 Dec 2026 with the year review image.
 
 ## Adding to the list
 

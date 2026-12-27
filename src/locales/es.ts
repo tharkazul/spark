@@ -1839,6 +1839,8 @@ export const es: TranslationKeys = {
     eventInvitation: "Invitación",
     invitationAccepted: "Invitación aceptada",
     invitationDeclined: "Invitación rechazada",
+    shareImage: "Compartir",
+    shareImageFailed: "No se ha podido compartir la imagen. Inténtalo de nuevo.",
     visualGuideLoading: "Creando guía visual...",
     visualGuideGenerating: "Se está generando una foto técnica en alta resolución...",
     proposalTitle: "Propuesta de entrenamiento de rooka",

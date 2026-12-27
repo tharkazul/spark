@@ -1840,6 +1840,8 @@ export const pt: TranslationKeys = {
     eventInvitation: "Convite para evento",
     invitationAccepted: "Convite aceite",
     invitationDeclined: "Convite recusado",
+    shareImage: "Partilhar",
+    shareImageFailed: "Não foi possível partilhar a imagem. Tenta novamente.",
     visualGuideLoading: "A preparar guia visual...",
     visualGuideGenerating: "A imagem de técnica em alta resolução está a ser gerada em segundo plano...",
     proposalTitle: "Proposta de treino rooka",

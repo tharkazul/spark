@@ -1839,6 +1839,8 @@ export const fr: TranslationKeys = {
     eventInvitation: "Invitation",
     invitationAccepted: "Invitation acceptée",
     invitationDeclined: "Invitation déclinée",
+    shareImage: "Partager",
+    shareImageFailed: "Impossible de partager l'image. Réessaie.",
     visualGuideLoading: "Création du guide visuel...",
     visualGuideGenerating: "Une photo technique haute résolution est en cours de création...",
     proposalTitle: "Proposition de séance rooka",

@@ -1839,6 +1839,8 @@ export const nl: TranslationKeys = {
     eventInvitation: "Uitnodiging",
     invitationAccepted: "Uitnodiging geaccepteerd",
     invitationDeclined: "Uitnodiging afgeslagen",
+    shareImage: "Delen",
+    shareImageFailed: "De afbeelding delen lukte niet. Probeer het opnieuw.",
     visualGuideLoading: "Visuele uitleg wordt gemaakt...",
     visualGuideGenerating: "Een techniekfoto in hoge resolutie wordt op de achtergrond gemaakt...",
     proposalTitle: "Trainingsvoorstel van rooka",
