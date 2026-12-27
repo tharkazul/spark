@@ -211,6 +211,17 @@ cron.schedule('*/5 * * * *', () => {
   timezone: "Europe/Amsterdam"
 });
 
+// Happy new year from the coach when each athlete's own clock passes midnight on 1 January 2027.
+// Does nothing outside that night; remove it later (services/seasonalMessages.js).
+cron.schedule('*/5 * * * *', () => {
+  require("./services/seasonalMessages").sendDueNewYearMessages().catch((err) =>
+    console.error('[CRON] New year message job failed:', err)
+  );
+}, {
+  scheduled: true,
+  timezone: "Europe/Amsterdam"
+});
+
 // Schedule daily recovery & degradation job to run every day at 00:05 AM (Europe/Amsterdam timezone)
 cron.schedule('5 0 * * *', () => {
   runDailyRecoveryJob();
