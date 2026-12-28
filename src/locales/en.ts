@@ -1735,6 +1735,8 @@ export const en = {
     basisHrAge: "Based on a max heart rate of {value}, estimated from your age.",
     basisPowerOwn: "Based on your own power zones.",
     basisFtp: "Based on an FTP of {value} W.",
+    basisThresholdPace: "Based on a threshold pace of {value} /km.",
+    basisCss: "Based on a CSS of {value} per 100 m.",
     changeZones: "Change zones",
   },
   stepRead: {

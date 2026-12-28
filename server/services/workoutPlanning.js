@@ -13,7 +13,7 @@ const { STRENGTH_RULE, STRENGTH_EXAMPLE_STEPS, STRENGTH_EXAMPLE_DETAILS } = requ
 const trainingMethods = require("./trainingMethods");
 const { getUserMacroPhase } = require("./utils");
 const { getUserGoalPromptContext } = require("./goalPromptContext");
-const { formatHrZonesForPrompt } = require("./athleteZones");
+const { formatHrZonesForPrompt, formatPaceZonesForPrompt } = require("./athleteZones");
 const constraintsService = require("./athleteConstraints");
 const seasonPlan = require("./seasonPlan");
 const coachingTopics = require("./coachingTopics");
@@ -846,7 +846,8 @@ async function generateWeeklyPlanForUser(userId, targetDates = null, options = {
   const detail = await coachingTopics
     .getDetailPromptBlock(userId, { week: seasonWeekRow, discipline: goalContext.discipline, easyPace: seasonEasyPace })
     .catch(() => ({ block: "", newTopic: null }));
-  const hrZonesText = await formatHrZonesForPrompt(userId).catch(() => "");
+  const zoneTexts = await Promise.all([formatHrZonesForPrompt(userId), formatPaceZonesForPrompt(userId)].map((p) => p.catch(() => "")));
+  const hrZonesText = zoneTexts.filter(Boolean).join("\n");
 
   // 7. Check for athlete's pre-scheduled manual sessions (source = 'user')
   const userManualWorkouts = await new Promise((resolve) => {

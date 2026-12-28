@@ -1,4 +1,5 @@
 import type { WorkoutStep } from '../types/plan';
+import { stepZone } from './workoutChart';
 
 type T = (key: string, params?: any) => string;
 
@@ -12,6 +13,9 @@ export interface ZoneBand {
 export interface ZoneRanges {
   hr?: ZoneBand[] | null;
   power?: ZoneBand[] | null;
+  /** In seconds, `min` the fast end. */
+  pace?: ZoneBand[] | null;
+  paceUnit?: string;
 }
 
 export const isRestStep = (s: WorkoutStep) => s.type === 'recovery' || s.type === 'rest';
@@ -45,6 +49,20 @@ export function rangeText(bands: ZoneBand[] | null | undefined, zone: number, un
   return min > 0 ? `${min}–${max} ${unit}` : `< ${max} ${unit}`;
 }
 
+/** 258 -> "4:18". */
+export function paceClock(seconds: number): string {
+  const s = Math.round(seconds);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/** "4:14–3:58 /km", slow to fast; "> 5:10 /km" for zone 1 and "< 3:58 /km" for zone 5. */
+export function paceRangeText(bands: ZoneBand[] | null | undefined, zone: number, unit: string): string | null {
+  const band = bands?.find((b) => Number(b.zone) === zone);
+  if (!band) return null;
+  if (band.max == null) return `> ${paceClock(band.min)} ${unit}`;
+  return band.min > 0 ? `${paceClock(band.max)}–${paceClock(band.min)} ${unit}` : `< ${paceClock(band.max)} ${unit}`;
+}
+
 /** What to aim for: "20 kg", "Z2 · 110–129 bpm", "HR Zone 2", "Pace: 1:55". Nothing for an open target. */
 export function targetText(step: WorkoutStep, t: T, ranges?: ZoneRanges): string {
   const zone = Number(step.zone) || 2;
@@ -59,12 +77,20 @@ export function targetText(step: WorkoutStep, t: T, ranges?: ZoneRanges): string
       const range = rangeText(ranges?.power, zone, 'W');
       return range ? `Z${zone} · ${range}` : t('stepCard.powerZone', { zone });
     }
-    case 'pace.zone':
-      return t('stepCard.paceZone', { zone });
+    case 'pace.zone': {
+      const range = paceRangeText(ranges?.pace, zone, ranges?.paceUnit || '/km');
+      return range ? `Z${zone} · ${range}` : t('stepCard.paceZone', { zone });
+    }
     case 'speed.zone':
       return t('stepCard.speedZone', { zone });
     case 'pace.exact':
-      return step.target_value ? t('stepCard.paceValue', { value: step.target_value }) : '';
+      if (!step.target_value) return '';
+      // With pace zones: "Z4 · 1:48 /100 m". A value that already names its unit keeps it.
+      if (ranges?.pace && /^[\d:.\s–-]+$/.test(String(step.target_value))) {
+        const own = stepZone(step, { paceZones: ranges.pace });
+        if (own) return `Z${own} · ${String(step.target_value).trim()} ${ranges.paceUnit || '/km'}`;
+      }
+      return t('stepCard.paceValue', { value: step.target_value });
     case 'power.exact':
       return step.target_value ? t('stepCard.powerValue', { value: step.target_value }) : '';
     default:

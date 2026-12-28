@@ -21,10 +21,17 @@ import { minutesFromRooka } from '../utils/format';
 import { assessRecoveryTrend, RECOVERY_TREND } from '../domain/recoveryTrend';
 import type { RecoveryTrend } from '../domain/recoveryTrend';
 import { timeStepIsSeconds } from '../domain/stepUnits';
+import { zoneSportKey } from '../utils/workoutChart';
 export { assessRecoveryTrend, RECOVERY_TREND };
 export type { RecoveryTrend };
 
 type WorkoutKitModule = typeof ReactNativeWorkouts;
+
+/** The athlete's own limits for the Watch: bpm, and seconds per km. */
+interface WatchZones {
+  hr: ZoneBandDto[] | null;
+  pace: ZoneBandDto[] | null;
+}
 
 let cachedModule: WorkoutKitModule | null | undefined;
 
@@ -154,7 +161,7 @@ export async function deployWorkoutToAppleWatch(workout: PlannedWorkout): Promis
     return { success: false, message: getWorkoutKitDeniedMessage() };
   }
 
-  const config = buildCustomWorkoutConfig(workout, await fetchOwnHrZones(workout.sport));
+  const config = buildCustomWorkoutConfig(workout, await fetchOwnZones(workout.sport));
   if (!config) {
     return {
       success: false,
@@ -270,7 +277,7 @@ export async function previewWorkoutOnAppleWatch(workout: PlannedWorkout): Promi
     return { success: false, message: tr('appleHealthMsgs.previewNeedsIos17') };
   }
 
-  const config = buildCustomWorkoutConfig(workout, await fetchOwnHrZones(workout.sport));
+  const config = buildCustomWorkoutConfig(workout, await fetchOwnZones(workout.sport));
   if (!config) {
     return { success: false, message: tr('appleHealthMsgs.cannotPreviewSport', { sport: workout.sport }) };
   }
@@ -304,7 +311,7 @@ export const getWorkoutKitDeniedMessage = (): string => tr('appleHealthMsgs.work
  */
 export function buildCustomWorkoutConfig(
   workout: PlannedWorkout,
-  hrZones: ZoneBandDto[] | null = null,
+  zones: WatchZones | null = null,
 ): CustomWorkoutConfig | null {
   const activity = getAppleActivity(workout.sport);
   if (!activity) return null;
@@ -318,19 +325,19 @@ export function buildCustomWorkoutConfig(
 
   for (const step of steps) {
     if (step.type === 'warmup' && !warmup && blocks.length === 0) {
-      warmup = toKitStep(step, activityType, hrZones);
+      warmup = toKitStep(step, activityType, zones);
       continue;
     }
 
     if (step.type === 'repeat') {
-      const nested = (step.steps || []).map((s) => toIntervalStep(s, activityType, hrZones));
+      const nested = (step.steps || []).map((s) => toIntervalStep(s, activityType, zones));
       if (nested.length > 0) {
         blocks.push({ iterations: Math.max(1, step.iterations || 1), steps: nested });
       }
       continue;
     }
 
-    blocks.push({ iterations: 1, steps: [toIntervalStep(step, activityType, hrZones)] });
+    blocks.push({ iterations: 1, steps: [toIntervalStep(step, activityType, zones)] });
   }
 
   // Only the trailing cooldown can move into the cooldown slot; an early one has
@@ -362,8 +369,8 @@ export function buildCustomWorkoutConfig(
   };
 }
 
-function toIntervalStep(step: WorkoutStep, activityType: ActivityType, hrZones: ZoneBandDto[] | null): IntervalStep {
-  const kit = toKitStep(step, activityType, hrZones);
+function toIntervalStep(step: WorkoutStep, activityType: ActivityType, zones: WatchZones | null): IntervalStep {
+  const kit = toKitStep(step, activityType, zones);
   return {
     purpose: step.type === 'recovery' || step.type === 'rest' ? 'recovery' : 'work',
     goal: kit.goal,
@@ -371,12 +378,12 @@ function toIntervalStep(step: WorkoutStep, activityType: ActivityType, hrZones: 
   };
 }
 
-function toKitStep(step: WorkoutStep, activityType: ActivityType, hrZones: ZoneBandDto[] | null): KitWorkoutStep {
+function toKitStep(step: WorkoutStep, activityType: ActivityType, zones: WatchZones | null): KitWorkoutStep {
   // Warmup steps are meant for ramping up from resting heart rate.
   // Attaching a strict heart rate zone alert to a warmup causes Apple Watch to chime
   // and vocalize "Below Zone" every 20 seconds while the athlete is still cold.
   const isColdWarmup = step.type === 'warmup' && step.target_type === 'heart.rate.zone';
-  const alert = isColdWarmup ? undefined : toAlert(step, activityType, hrZones);
+  const alert = isColdWarmup ? undefined : toAlert(step, activityType, zones);
   return { goal: toGoal(step), alert };
 }
 
@@ -415,7 +422,7 @@ function toGoal(step: WorkoutStep): WorkoutGoal {
  * accepts are offered: heart rate anywhere, pace on foot sports, power and speed
  * on the bike.
  */
-function toAlert(step: WorkoutStep, activityType: ActivityType, hrZones: ZoneBandDto[] | null): WorkoutAlert | undefined {
+function toAlert(step: WorkoutStep, activityType: ActivityType, zones: WatchZones | null): WorkoutAlert | undefined {
   const onFoot = activityType === 'running' || activityType === 'walking' || activityType === 'hiking';
   const onBike = activityType === 'cycling';
 
@@ -425,7 +432,7 @@ function toAlert(step: WorkoutStep, activityType: ActivityType, hrZones: ZoneBan
       if (!Number.isFinite(zone) || zone < 1 || zone > 5) return undefined;
       // The athlete's own bpm range when the profile has one; otherwise the
       // zone number, which the Watch resolves against its own zones.
-      const band = hrZones?.find((z) => Number(z.zone) === zone);
+      const band = zones?.hr?.find((z) => Number(z.zone) === zone);
       if (band && band.min > 0 && band.max != null && band.max > band.min) {
         return { type: 'heartRate', min: band.min, max: band.max };
       }
@@ -436,7 +443,12 @@ function toAlert(step: WorkoutStep, activityType: ActivityType, hrZones: ZoneBan
     case 'pace.zone': {
       if (!onFoot) return undefined;
       const minPerKm = parsePaceMinutes(step.target_value);
-      if (!minPerKm) return undefined;
+      if (!minPerKm) {
+        // A pace zone: the athlete's own range, as in the app. Zones 1 and 5 have only one end.
+        const band = step.target_type === 'pace.zone' ? zones?.pace?.find((z) => Number(z.zone) === Number(step.zone)) : null;
+        if (!band || !(band.min > 0) || band.max == null) return undefined;
+        return { type: 'pace', min: band.min / 60, max: band.max / 60, unit: 'minutesPerKilometer' };
+      }
       // ±5%, matching the band the Garmin exporter builds around an exact pace.
       return { type: 'pace', min: minPerKm * 0.95, max: minPerKm * 1.05, unit: 'minutesPerKilometer' };
     }
@@ -466,14 +478,15 @@ function toAlert(step: WorkoutStep, activityType: ActivityType, hrZones: ZoneBan
  * The HR table in effect for this sport (its own, else 'default'), but only when
  * the athlete or coach set it. A 'derived' table is the same age-based estimate
  * the Watch already makes, so it is no reason to override the Watch's zones.
- * Mirrors resolveWatchHrZones on the server, which does this for Garmin.
+ * Mirrors resolveWatchHrZones on the server, which does this for Garmin. Pace zones
+ * only exist when the athlete has a threshold pace, so those always count.
  */
-async function fetchOwnHrZones(sport: string): Promise<ZoneBandDto[] | null> {
+async function fetchOwnZones(sport: string): Promise<WatchZones | null> {
   try {
-    const { tables } = await zonesApi.get(sport);
+    const { tables, paceZones } = await zonesApi.get(zoneSportKey(sport));
     const hr = (tables || []).filter((t) => t.kind === 'hr');
-    const table = hr.find((t) => t.sport === sport) || hr.find((t) => t.sport === 'default');
-    return table && table.source !== 'derived' ? table.zones : null;
+    const table = hr.find((t) => t.sport === zoneSportKey(sport)) || hr.find((t) => t.sport === 'default');
+    return { hr: table && table.source !== 'derived' ? table.zones : null, pace: paceZones ?? null };
   } catch {
     // Offline or signed out: zone numbers still get a usable workout onto the Watch.
     return null;

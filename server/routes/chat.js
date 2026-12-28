@@ -52,7 +52,7 @@ const { generateWithFallback, generateImage, transcribeAudio } = require('../ser
 const { encrypt, decrypt } = require('../services/crypto');
 const muscleLoad = require('../services/muscleLoad');
 const { getUserGoalPromptContext, getGoalDependentPromptContext } = require('../services/goalPromptContext');
-const { formatHrZonesForPrompt } = require('../services/athleteZones');
+const { formatHrZonesForPrompt, formatPaceZonesForPrompt } = require('../services/athleteZones');
 const constraintsService = require('../services/athleteConstraints');
 const longTermMemory = require('../services/longTermMemory');
 
@@ -429,7 +429,8 @@ router.post("/api/chat", authenticateToken, requireAiConsent, async (req, res) =
               // Latest value per metric, with its date and source, so newer numbers win.
               const metricsText = await athleteFacts.formatMetricsForPrompt(req.user.id);
               const garminAthlete = await require("../services/garmin").hasGarminData(req.user.id);
-              const hrZonesText = await formatHrZonesForPrompt(req.user.id).catch(() => "");
+              const zoneTexts = await Promise.all([formatHrZonesForPrompt(req.user.id), formatPaceZonesForPrompt(req.user.id)].map((p) => p.catch(() => "")));
+              const hrZonesText = zoneTexts.filter(Boolean).join("\n");
               // What rooka told the athlete on the watch during recent workouts, so the coach can follow up.
               const liveCoachText = await require("../services/liveSessionWorker")
                 .recentLiveSummaries(req.user.id)

@@ -46,6 +46,9 @@ export interface WorkoutDetail {
   matchedActivity?: Activity;
 }
 
+/** Where the numbers live in Profile: zones under Training, threshold pace and CSS under Coach. */
+export type ZoneSettingsTab = 'training' | 'coach';
+
 interface WorkoutDetailSheetProps {
   visible: boolean;
   onClose: () => void;
@@ -57,7 +60,7 @@ interface WorkoutDetailSheetProps {
   onOpenActivity?: (activity: Activity) => void;
   onWhy?: () => void;
   /** Opens the zone settings, from the line that says what the ranges rest on. */
-  onOpenZones?: () => void;
+  onOpenZones?: (subtab: ZoneSettingsTab) => void;
 }
 
 /**
@@ -89,7 +92,6 @@ export function WorkoutDetailSheet({
   const sport = workout?.sport || '';
   const zones = useAthleteZones(sport, visible && needsZones(steps));
   const ranges = useMemo(() => ownRanges(zones), [zones]);
-  const powerZones = zones?.powerZones ?? null;
 
   if (!workout) return null;
 
@@ -99,7 +101,7 @@ export function WorkoutDetailSheet({
     : t('common.today', 'Today');
   const metres = plannedMetres(steps, sport);
   const swim = sport.toUpperCase() === 'SWIM';
-  const intensity = sessionIntensity(steps, sport, powerZones);
+  const intensity = sessionIntensity(steps, sport, zones);
   const about = steps.length > 0 && isTimeEstimated(steps) ? '≈ ' : '';
   const stats = [
     workout.minutes > 0 ? { value: `${about}${formatDuration(workout.minutes)}`, label: t('chatCards.duration', 'Duration') } : null,
@@ -111,6 +113,7 @@ export function WorkoutDetailSheet({
   ].filter(Boolean) as { value: string; label: string }[];
   const gear = swimGear(steps, workout.note, sport);
   const basis = basisLines(steps, zones);
+  const settingsTab = basis.every((b) => b.key === 'basisCss' || b.key === 'basisThresholdPace') ? 'coach' : 'training';
   const chipFill = scheme === 'dark' ? 'rgba(15, 23, 42, 0.6)' : 'rgba(255, 255, 255, 0.8)';
 
   const overview = (
@@ -275,7 +278,7 @@ export function WorkoutDetailSheet({
             )}
             {steps.length > 0 ? (
               <View className="pt-4">
-                <WorkoutStepList steps={steps} sport={sport} ranges={ranges} powerZones={powerZones} />
+                <WorkoutStepList steps={steps} sport={sport} ranges={ranges} zones={zones} />
                 {basis.length > 0 ? (
                   <View className="mb-3">
                     {basis.map((b) => (
@@ -284,7 +287,7 @@ export function WorkoutDetailSheet({
                       </Text>
                     ))}
                     {onOpenZones ? (
-                      <TouchableOpacity onPress={onOpenZones} hitSlop={8} accessibilityRole="button" className="self-start py-1.5">
+                      <TouchableOpacity onPress={() => onOpenZones(settingsTab)} hitSlop={8} accessibilityRole="button" className="self-start py-1.5">
                         <Text className="text-sm font-bold" style={{ color: theme.tint }}>
                           {t('workoutDetail.changeZones')}
                         </Text>

@@ -57,3 +57,16 @@ assert.deepStrictEqual(basisLines([{ type: 'interval', target_type: 'power.zone'
 assert.deepStrictEqual(basisLines(swim, zones), []);
 assert.ok(needsZones(run) && !needsZones(swim));
 ok("The athlete's own range next to the zone, and what it is based on");
+
+const css: any = { paceZones: [{ zone: 1, min: 130, max: null }, { zone: 4, min: 106, max: 112 }, { zone: 5, min: 0, max: 106 }], paceBasis: { kind: 'css', value: 108 } };
+const cssSet: WorkoutStep[] = [repeat(8, { ...m('interval', 100), target_type: 'pace.exact', target_value: '1:48' }, rest(15))];
+const paceZone = (zone: number): WorkoutStep => ({ type: 'interval', target_type: 'pace.zone', zone });
+assert.strictEqual(targetText(cssSet[0].steps![0], t, ownRanges(css)), 'Z4 · 1:48 /100 m');
+assert.strictEqual(targetText(cssSet[0].steps![0], t, ownRanges(null)), 'stepCard.paceValue 1:48');
+assert.deepStrictEqual([1, 4, 5].map((z) => targetText(paceZone(z), t, ownRanges(css))), ['Z1 · > 2:10 /100 m', 'Z4 · 1:52–1:46 /100 m', 'Z5 · < 1:46 /100 m']);
+assert.strictEqual(targetText(paceZone(3), t, ownRanges(null)), 'stepCard.paceZone 3');
+assert.deepStrictEqual(basisLines(cssSet, css), [{ key: 'basisCss', value: '1:48' }]);
+assert.deepStrictEqual(basisLines([paceZone(4)], { ...css, paceBasis: { kind: 'threshold_pace', value: 300 } }), [{ key: 'basisThresholdPace', value: '5:00' }]);
+assert.ok(needsZones(cssSet));
+assert.strictEqual(sessionIntensity(cssSet, 'SWIM', css), 'hard');
+ok('Pace zones: the zone of an exact pace, the range of a pace zone, and its threshold');

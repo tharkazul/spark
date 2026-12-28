@@ -278,6 +278,17 @@ const hrZones = [
   assert.deepStrictEqual([s[3].intensity, s[3].durationType, s[3].durationValue], ["REST", "FIXED_REST", 20], "the rest after the last rep is repeated after the block");
   assert.deepStrictEqual([s[4].drillType, s[4].equipmentType], ["PULL", "SWIM_PULL_BUOY"]);
   assert.deepStrictEqual([s[5].strokeType, s[5].durationType, s[5].durationValue], ["BACKSTROKE", "TIME", 300]);
+  // Pace zones go out as the athlete's own range, the one the app shows.
+  const zoneModel = require("./services/zones");
+  const paced = (sport, zone, paceZones) =>
+    gt.buildWorkout({ date: ymd(2), sport, title: "Pace", steps: [{ type: "interval", condition_type: "distance", condition_value: 400, target_type: "pace.zone", zone }] }, { paceZones }).segments[0].steps[0];
+  const runZ4 = paced("Run", 4, zoneModel.buildPaceZones("Run", 300));
+  assert.deepStrictEqual([runZ4.targetType, runZ4.targetValueLow, runZ4.targetValueHigh], ["PACE", 3.145, 3.367]);
+  const swimZ4 = paced("Swim", 4, zoneModel.buildPaceZones("Swim", 108));
+  assert.deepStrictEqual([swimZ4.secondaryTargetType, swimZ4.secondaryTargetValueLow, swimZ4.secondaryTargetValueHigh], ["PACE_ZONE", 0.893, 0.943]);
+  assert.strictEqual(paced("Run", 5, zoneModel.buildPaceZones("Run", 300)).description, "Pace zone 5: faster than 4:57/km");
+  assert.strictEqual(paced("Run", 4, null).description, "Pace zone 4");
+
   console.log("✅ Swim: 25 m pool, distance steps, rest at the wall, stroke / drill / equipment, pace and intensity as secondary targets");
 
   // Strength: official exercises, generic ones (category only), an alias, carries, weights.

@@ -226,7 +226,12 @@ function primaryTarget(step, sport, ctx) {
         targetValueHigh: round2(speed * (1 + PACE_BAND)),
       };
     }
-    return tt === "pace.zone" && zone ? { note: `Pace zone ${zone}` } : null;
+    if (tt !== "pace.zone" || !zone) return null;
+    // The athlete's own range, the same the app shows. Zones 1 and 5 have one end: a note says it.
+    const band = sport === "RUNNING" ? athleteZones.paceBandForZone(ctx.paceZones, zone) : null;
+    if (band) return { targetType: "PACE", targetValueLow: round2(1000 / band.max), targetValueHigh: round2(1000 / band.min) };
+    const range = sport === "RUNNING" ? athleteZones.paceRangeText(ctx.paceZones, zone, "Run") : null;
+    return { note: `Pace zone ${zone}${range ? `: ${range}` : ""}` };
   }
   // power.zone with a wattage in target_value is watts, as in liveCoach; a number up to 7
   // there is a zone, never "3 W".
@@ -310,6 +315,16 @@ function workoutStep(step, sport, ctx) {
         out.secondaryTargetType = "PACE_ZONE";
         out.secondaryTargetValueLow = round2(speed * (1 - PACE_BAND));
         out.secondaryTargetValueHigh = round2(speed * (1 + PACE_BAND));
+      } else if (step.target_type === "pace.zone" && zone) {
+        const band = athleteZones.paceBandForZone(ctx.paceZones, zone);
+        const range = athleteZones.paceRangeText(ctx.paceZones, zone, "Swim");
+        if (band) {
+          out.secondaryTargetType = "PACE_ZONE";
+          out.secondaryTargetValueLow = round2(100 / band.max);
+          out.secondaryTargetValueHigh = round2(100 / band.min);
+        } else {
+          notes.push(`Pace zone ${zone}${range ? `: ${range}` : ""}`);
+        }
       } else if (step.target_type === "heart.rate.zone" && SWIM_INSTRUCTION_BY_HR_ZONE[zone]) {
         out.secondaryTargetType = "SWIM_INSTRUCTION";
         out.secondaryTargetValueLow = SWIM_INSTRUCTION_BY_HR_ZONE[zone];
@@ -432,7 +447,7 @@ function parseSteps(workout) {
 /**
  * The Training API body for one rooka workout, or null for a sport Garmin isn't sent.
  * @param {object} workout normalized (see normalizeWorkout)
- * @param {{ hrZones?: Array, powerZones?: Array }} ctx the athlete's zones for this sport
+ * @param {{ hrZones?: Array, powerZones?: Array, paceZones?: Array }} ctx the athlete's zones for this sport
  */
 function buildWorkout(workout, ctx = {}) {
   const sport = garminSport(workout.sport);
@@ -695,11 +710,12 @@ function zoneCache(userId) {
   return async (sport) => {
     if (!cache.has(sport)) {
       const label = ZONE_SPORT[sport];
-      const [hrZones, zones] = await Promise.all([
+      const [hrZones, zones, pace] = await Promise.all([
         athleteZones.resolveWatchHrZones(userId, label).catch(() => null),
         sport === "CYCLING" ? athleteZones.resolveZonesForUser(userId, label).catch(() => null) : null,
+        athleteZones.resolvePaceZones(userId, label).catch(() => null),
       ]);
-      cache.set(sport, { hrZones, powerZones: zones ? zones.powerZones : null });
+      cache.set(sport, { hrZones, powerZones: zones ? zones.powerZones : null, paceZones: pace ? pace.paceZones : null });
     }
     return cache.get(sport);
   };

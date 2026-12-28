@@ -88,6 +88,42 @@ function buildPowerZones(ftp) {
   }));
 }
 
+// Where each pace zone starts, as a share of the threshold time per km (run) or per 100 m
+// (swim); slower is higher. Run: Joe Friel's running pace zones, with 5a-5c as one zone 5.
+// Swim: rooka's own, from CSS. For showing, the coach and the watch: the rooka score does
+// not use them.
+const PACE_LIMITS = { Run: [1.29, 1.14, 1.06, 0.99], Swim: [1.2, 1.1, 1.04, 0.98] };
+/** Thresholds outside these (seconds) are a typo or another unit, not a pace to build on. */
+const PACE_RANGE = { Run: [150, 600], Swim: [50, 240] };
+
+/** "4:15", "4:15 min/km", "6:50/mi", "4:10-4:20" -> seconds per km (or per 100 m). Null for anything else. */
+function parsePace(raw) {
+  const text = String(raw == null ? "" : raw).toLowerCase();
+  const times = [...text.matchAll(/(\d{1,2})[:.](\d{2})(?!\d)/g)].slice(0, 2).map((m) => Number(m[1]) * 60 + Number(m[2]));
+  if (!times.length || /m\/s|km\/h|kph/.test(text)) return null;
+  const sec = times.reduce((a, b) => a + b, 0) / times.length;
+  if (/\bmi(le)?s?\b/.test(text)) return sec / 1.609344;
+  return /y(ar)?ds?\b/.test(text) ? sec / 0.9144 : sec;
+}
+
+/**
+ * Pace zones 1 (easy) to 5, in seconds: `min` is the fast end, `max` the slow end (null: any
+ * slower), and zone 5 starts at 0. Null without a usable threshold.
+ */
+function buildPaceZones(sport, thresholdSeconds) {
+  const limits = PACE_LIMITS[sport];
+  const sec = Number(thresholdSeconds);
+  if (!limits || !(sec >= PACE_RANGE[sport][0] && sec <= PACE_RANGE[sport][1])) return null;
+  const at = limits.map((l) => Math.round(sec * l));
+  return [1, 2, 3, 4, 5].map((zone) => ({ zone, min: at[zone - 1] || 0, max: zone === 1 ? null : at[zone - 2] }));
+}
+
+/** 258 -> "4:18". */
+function formatPace(seconds) {
+  const s = Math.round(seconds);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
 /**
  * Which zone a measured value falls into.
  * Returns 0 for "below zone 1", or null when there is no table or no value.
@@ -285,6 +321,9 @@ module.exports = {
   ageFromDateOfBirth,
   buildHrZones,
   buildPowerZones,
+  buildPaceZones,
+  parsePace,
+  formatPace,
   zoneOf,
   hrMultiplier,
   powerMultiplier,

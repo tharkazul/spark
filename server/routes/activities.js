@@ -16,7 +16,7 @@ const { generateWithFallback } = require('../services/ai');
 const { encrypt, decrypt } = require('../services/crypto');
 const { sendPushToUser } = require('../services/pushNotificationService');
 const { getUserGoalPromptContext } = require('../services/goalPromptContext');
-const { formatHrZonesForPrompt } = require('../services/athleteZones');
+const { formatHrZonesForPrompt, formatPaceZonesForPrompt } = require('../services/athleteZones');
 const constraintsService = require('../services/athleteConstraints');
 const i18n = require('../services/i18n');
 const {
@@ -1175,7 +1175,8 @@ router.post("/api/generate-plan", authenticateToken, requireAiConsent, userLimit
             metricsRows && metricsRows.length > 0
               ? metricsRows.map((m) => `${m.metric}: ${m.value}`).join(", ")
               : "None explicitly recorded yet.";
-          const hrZonesText = await formatHrZonesForPrompt(req.user.id).catch(() => "");
+          const zoneTexts = await Promise.all([formatHrZonesForPrompt(req.user.id), formatPaceZonesForPrompt(req.user.id)].map((p) => p.catch(() => "")));
+          const hrZonesText = zoneTexts.filter(Boolean).join("\n");
 
           db.all(
             `SELECT sport_type, start_date, sets_json FROM activities WHERE user_id = ? AND sets_json IS NOT NULL AND sets_json != '[]' ORDER BY start_date DESC LIMIT 5`,

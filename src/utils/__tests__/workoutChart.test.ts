@@ -2,7 +2,7 @@
 // The workout intensity chart (ROO-65): width is time, height and colour are the zone.
 // Run: npx sucrase-node src/utils/__tests__/workoutChart.test.ts
 import assert from 'assert';
-import { axisMinutes, blockIndexAt, buildChartBlocks, drawnZone, countExercises, needsPowerZones, stepZone } from '../workoutChart';
+import { axisMinutes, blockIndexAt, buildChartBlocks, drawnZone, countExercises, needsOwnZones, stepZone } from '../workoutChart';
 import type { WorkoutStep } from '../../types/plan';
 
 const ok = (label: string) => console.log(`✅ ${label}`);
@@ -34,10 +34,15 @@ assert.ok(plain[3].height < plain[2].height, 'standing rest is lower than easy m
 assert.strictEqual(drawnZone(fourByFour(5)[1]), 5, 'a repeat takes the zone of its hardest step');
 ok('Without a target: the usual zone for the step, marked as an estimate');
 
-const zones = [
+const powerZones = [
   { zone: 1, min: 0, max: 137 }, { zone: 2, min: 138, max: 187 }, { zone: 3, min: 188, max: 224 },
   { zone: 4, min: 225, max: 262 }, { zone: 5, min: 263, max: 300 }, { zone: 6, min: 301, max: 375 }, { zone: 7, min: 376, max: null },
 ];
+const paceZones = [
+  { zone: 1, min: 130, max: null }, { zone: 2, min: 119, max: 130 }, { zone: 3, min: 112, max: 119 },
+  { zone: 4, min: 106, max: 112 }, { zone: 5, min: 0, max: 106 },
+];
+const zones = { powerZones, paceZones };
 const power = (target_value: string): WorkoutStep => ({ type: 'interval', target_type: 'power.exact', target_value });
 assert.strictEqual(stepZone(power('250'), zones), 4);
 assert.strictEqual(stepZone(power('240-260 W'), zones), 4);
@@ -45,11 +50,18 @@ assert.strictEqual(stepZone(power('187.5'), zones), 2);
 assert.strictEqual(stepZone(power('400'), zones), 5);
 assert.strictEqual(stepZone(power('250'), null), null);
 assert.strictEqual(stepZone(power('90%'), zones), null);
-assert.strictEqual(stepZone({ type: 'interval', target_type: 'pace.exact', target_value: '4:15' }, zones), null);
+const pace = (target_value: string): WorkoutStep => ({ type: 'interval', target_type: 'pace.exact', target_value });
+assert.deepStrictEqual(
+  ['2:20', '2:10', '1:59', '1:52', '1:48', '1:46', '1:45', '1:46-1:50/100m'].map((v) => stepZone(pace(v), zones)),
+  [1, 2, 3, 4, 4, 4, 5, 4]
+);
+assert.strictEqual(stepZone(pace('1:48'), { powerZones }), null, 'no threshold, no zone');
+assert.strictEqual(stepZone(pace('easy'), zones), null);
+assert.strictEqual(needsOwnZones([{ type: 'repeat', iterations: 8, steps: [pace('1:48')] }]), true);
 assert.strictEqual(stepZone({ type: 'interval', target_type: 'power.zone', zone: 7 }), 5);
-assert.strictEqual(needsPowerZones([{ type: 'repeat', iterations: 2, steps: [power('250')] }]), true);
-assert.strictEqual(needsPowerZones(fourByFour(5)), false);
-ok("Exact power lands in the athlete's zone; an exact pace gets none");
+assert.strictEqual(needsOwnZones([{ type: 'repeat', iterations: 2, steps: [power('250')] }]), true);
+assert.strictEqual(needsOwnZones(fourByFour(5)), false);
+ok("Exact power and exact pace land in the athlete's own zone");
 
 const swim = buildChartBlocks([{ type: 'repeat', iterations: 8, steps: [{ type: 'interval', condition_type: 'distance', condition_value: 25 }, { type: 'rest', condition_type: 'time_sec', condition_value: 20 }] }], 'SWIM');
 assert.strictEqual(swim.length, 16);

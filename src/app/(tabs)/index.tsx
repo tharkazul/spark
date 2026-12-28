@@ -1234,7 +1234,7 @@ export default function PlanningHomeScreen() {
         onInvite={(workout) => closeWorkoutPage(() => handleInvitePartner(workout))}
         onWhy={(workout) => closeWorkoutPage(() => setWhyWorkout(workout))}
         onOpenActivity={(act) => closeWorkoutPage(() => router.push({ pathname: '/activity/[id]', params: { id: String(act.id) } }))}
-        onOpenZones={() => closeWorkoutPage(() => router.navigate({ pathname: '/(tabs)/profile', params: { subtab: 'training' } }))}
+        onOpenZones={(subtab) => closeWorkoutPage(() => router.navigate({ pathname: '/(tabs)/profile', params: { subtab } }))}
       />
       <WhyThisWorkoutSheet
         visible={whyWorkout !== null}

@@ -6,7 +6,7 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
 import { BottomSheetModal } from '../ui/BottomSheetModal';
 import { TodayActionButton, TodayIconButton } from '../home/today/TodayControls';
-import { WorkoutDetail, WorkoutDetailSheet } from '../workout/WorkoutDetailSheet';
+import { WorkoutDetail, WorkoutDetailSheet, ZoneSettingsTab } from '../workout/WorkoutDetailSheet';
 import { useLanguage } from '../../context/LanguageContext';
 import { getLocaleTag } from '../../locales/i18n';
 import { ProposedWorkoutItem } from '../../types/chat';
@@ -28,7 +28,7 @@ interface ChatWorkoutSheetProps {
   onUpgrade: () => void;
   onInvite: (planWorkout: PlannedWorkout) => void;
   onViewPlan: () => void;
-  onOpenZones: () => void;
+  onOpenZones: (subtab: ZoneSettingsTab) => void;
 }
 
 function parseSteps(w: any): WorkoutStep[] {

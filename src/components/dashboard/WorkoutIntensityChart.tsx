@@ -16,7 +16,7 @@ import {
   ChartBlock,
   countExercises,
   isExerciseSport,
-  needsPowerZones,
+  needsOwnZones,
   ZONE_HEIGHT,
 } from '../../utils/workoutChart';
 import { amountText, targetText } from '../../utils/stepText';
@@ -50,10 +50,9 @@ export function WorkoutIntensityChart({ steps, sport, size = 'small' }: WorkoutI
   const [width, setWidth] = useState(0);
   // Kept with the steps it was tapped in, so an edit clears it.
   const [tapped, setTapped] = useState<{ steps: WorkoutStep[]; index: number } | null>(null);
-  const exactPower = useMemo(() => needsPowerZones(steps), [steps]);
-  const zones = useAthleteZones(sport, exactPower);
-  const powerZones = zones ? zones.powerZones : null;
-  const blocks = useMemo(() => buildChartBlocks(steps, sport, powerZones), [steps, sport, powerZones]);
+  const exact = useMemo(() => needsOwnZones(steps), [steps]);
+  const zones = useAthleteZones(sport, exact);
+  const blocks = useMemo(() => buildChartBlocks(steps, sport, zones), [steps, sport, zones]);
 
   if (!Array.isArray(steps) || blocks.length === 0) return null;
 
@@ -195,8 +194,8 @@ function BlockDetail({ block }: { block: ChartBlock }) {
   const rest = [
     amountText(step, false, t),
     target || t('workoutChart.noTarget'),
-    // "≈ Z3" when the zone is only the usual one; an exact power says which zone it falls in.
-    estimated ? (step.type === 'rest' ? '' : `≈ Z${zone}`) : step.target_type === 'power.exact' ? `Z${zone}` : '',
+    // "≈ Z3" when the zone is only the usual one; an exact power or pace says which zone it falls in.
+    estimated ? (step.type === 'rest' ? '' : `≈ Z${zone}`) : step.target_type === 'power.exact' || step.target_type === 'pace.exact' ? `Z${zone}` : '',
   ].filter(Boolean);
   return (
     <Text className="text-sm text-theme-text">

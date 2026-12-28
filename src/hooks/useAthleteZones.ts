@@ -2,16 +2,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState } from 'react';
 import { useUser } from '@/context/UserStore';
 import { zonesApi, ZonesResponse } from '@/services/apiServices';
+import { zoneSportKey } from '@/utils/workoutChart';
 
 const pending = new Map<string, Promise<ZonesResponse | null>>();
 /** The last answer per athlete and sport, so a card that opens again has its ranges at once. */
 const known = new Map<string, ZonesResponse>();
-
-/** The names the zone tables are saved under. */
-export function zoneSportKey(sport?: string): string {
-  const kind = String(sport || '').toUpperCase();
-  return kind === 'BIKE' || kind === 'RIDE' ? 'Bike' : kind === 'RUN' ? 'Run' : kind === 'SWIM' ? 'Swim' : 'default';
-}
 
 /** Cards that ask at the same moment share one request. A failed one leaves the saved copy in use. */
 function loadZones(cacheKey: string, sport: string): Promise<ZonesResponse | null> {

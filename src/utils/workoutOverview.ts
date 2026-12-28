@@ -1,8 +1,8 @@
 import { gearIn, SwimGear } from '../domain/swimTerms';
 import type { ZonesResponse } from '../services/apiServices';
 import type { WorkoutStep } from '../types/plan';
-import { isRestStep, ZoneRanges } from './stepText';
-import { buildChartBlocks, drawnZone, isExerciseSport, PowerZone } from './workoutChart';
+import { isRestStep, paceClock, ZoneRanges } from './stepText';
+import { buildChartBlocks, drawnZone, isExerciseSport, OwnZones } from './workoutChart';
 
 export type SectionKind = 'warmup' | 'main' | 'cooldown';
 
@@ -21,7 +21,7 @@ function flat(steps: WorkoutStep[]): WorkoutStep[] {
 }
 
 /** The warm-up at the start, the cool-down at the end, and everything between as the main set. */
-export function groupSteps(steps: WorkoutStep[], powerZones?: PowerZone[] | null): StepSection[] {
+export function groupSteps(steps: WorkoutStep[], own?: OwnZones | null): StepSection[] {
   let from = 0;
   while (from < steps.length && steps[from].type === 'warmup') from++;
   let to = steps.length;
@@ -33,7 +33,7 @@ export function groupSteps(steps: WorkoutStep[], powerZones?: PowerZone[] | null
   ];
   return parts
     .filter(([, list]) => list.length > 0)
-    .map(([kind, list]) => ({ kind, steps: list, zone: Math.max(...list.map((s) => drawnZone(s, powerZones))) }));
+    .map(([kind, list]) => ({ kind, steps: list, zone: Math.max(...list.map((s) => drawnZone(s, own))) }));
 }
 
 /** Metres one step covers, or null when it isn't written as a distance. */
@@ -78,13 +78,13 @@ export type Intensity = 'easy' | 'moderate' | 'hard';
  * minutes or more in Z4–Z5, moderate with five in Z3, else easy. Null when most of the work has
  * no zone to go by, so a guess never reads as a fact.
  */
-export function sessionIntensity(steps: WorkoutStep[], sport?: string, powerZones?: PowerZone[] | null): Intensity | null {
+export function sessionIntensity(steps: WorkoutStep[], sport?: string, own?: OwnZones | null): Intensity | null {
   if (isExerciseSport(sport)) return null;
   let known = 0;
   let work = 0;
   let hard = 0;
   let moderate = 0;
-  buildChartBlocks(steps, sport, powerZones).forEach((b) => {
+  buildChartBlocks(steps, sport, own).forEach((b) => {
     if (b.step.type === 'interval') {
       work += b.seconds;
       if (!b.estimated) known += b.seconds;
@@ -106,9 +106,11 @@ export function swimGear(steps: WorkoutStep[], note: string | undefined, sport?:
 
 const uses = (steps: WorkoutStep[], type: string) => flat(steps).some((s) => s.target_type === type);
 
-/** True when the athlete's zones add something to these steps: a range, or an exact power's colour. */
+const ZONED = ['heart.rate.zone', 'power.zone', 'power.exact', 'pace.zone', 'pace.exact'];
+
+/** True when the athlete's zones add something to these steps: a range, or an exact target's zone. */
 export function needsZones(steps: WorkoutStep[] | undefined): boolean {
-  return Boolean(steps && (uses(steps, 'heart.rate.zone') || uses(steps, 'power.zone') || uses(steps, 'power.exact')));
+  return Boolean(steps && ZONED.some((type) => uses(steps, type)));
 }
 
 /**
@@ -119,12 +121,14 @@ export function ownRanges(zones: ZonesResponse | null): ZoneRanges {
   return {
     hr: zones?.hrBasis ? zones.hrZones : null,
     power: zones?.powerBasis ? zones.powerZones : null,
+    pace: zones?.paceBasis ? zones.paceZones : null,
+    paceUnit: zones?.paceBasis?.kind === 'css' ? '/100 m' : '/km',
   };
 }
 
 /** The locale keys of the "Based on ..." lines, for the kinds of zones these steps use. */
-export function basisLines(steps: WorkoutStep[], zones: ZonesResponse | null): { key: string; value?: number }[] {
-  const out: { key: string; value?: number }[] = [];
+export function basisLines(steps: WorkoutStep[], zones: ZonesResponse | null): { key: string; value?: number | string }[] {
+  const out: { key: string; value?: number | string }[] = [];
   const hr = zones?.hrBasis;
   if (hr && uses(steps, 'heart.rate.zone')) {
     out.push(hr.kind === 'own' ? { key: 'basisHrOwn' } : { key: hr.kind === 'age' ? 'basisHrAge' : 'basisHrMax', value: hr.value });
@@ -132,6 +136,10 @@ export function basisLines(steps: WorkoutStep[], zones: ZonesResponse | null): {
   const power = zones?.powerBasis;
   if (power && uses(steps, 'power.zone')) {
     out.push(power.kind === 'own' ? { key: 'basisPowerOwn' } : { key: 'basisFtp', value: power.value });
+  }
+  const pace = zones?.paceBasis;
+  if (pace && (uses(steps, 'pace.zone') || uses(steps, 'pace.exact'))) {
+    out.push({ key: pace.kind === 'css' ? 'basisCss' : 'basisThresholdPace', value: paceClock(pace.value) });
   }
   return out;
 }

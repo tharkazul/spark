@@ -8,7 +8,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { gearIn } from '../../domain/swimTerms';
 import type { WorkoutStep } from '../../types/plan';
 import { amountText, isRestStep, targetText, ZoneRanges } from '../../utils/stepText';
-import { drawnZone, isExerciseSport, PowerZone, stepZone } from '../../utils/workoutChart';
+import { drawnZone, isExerciseSport, OwnZones, stepZone } from '../../utils/workoutChart';
 import { groupSteps } from '../../utils/workoutOverview';
 import { ExerciseInfoContext } from './ExerciseInfoSheet';
 
@@ -16,7 +16,7 @@ interface WorkoutStepListProps {
   steps: WorkoutStep[];
   sport?: string;
   ranges?: ZoneRanges;
-  powerZones?: PowerZone[] | null;
+  zones?: OwnZones | null;
 }
 
 /** A small label: "Pull buoy", "Rest 15 s". */
@@ -53,7 +53,7 @@ function InfoButton({ name }: { name?: string }) {
  * headings in the chart's colours, each repeat in one box with its rest as a small label.
  * A swim leads with the distance ("8 × 100 m"), the way swimmers write a set.
  */
-export function WorkoutStepList({ steps, sport, ranges, powerZones }: WorkoutStepListProps) {
+export function WorkoutStepList({ steps, sport, ranges, zones }: WorkoutStepListProps) {
   const { t } = useLanguage();
   const exercises = isExerciseSport(sport);
   const swim = String(sport || '').toUpperCase() === 'SWIM';
@@ -62,7 +62,7 @@ export function WorkoutStepList({ steps, sport, ranges, powerZones }: WorkoutSte
   const target = (step: WorkoutStep) => {
     const text = targetText(step, t, ranges);
     if (!text) return null;
-    const zone = exercises ? null : stepZone(step, powerZones);
+    const zone = exercises ? null : stepZone(step, zones);
     return (
       <View className="flex-row items-center gap-1.5 mt-0.5">
         {zone ? <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: zoneColor(zone) }} /> : null}
@@ -164,7 +164,7 @@ export function WorkoutStepList({ steps, sport, ranges, powerZones }: WorkoutSte
 
   return (
     <View>
-      {groupSteps(steps, powerZones).map((section) => (
+      {groupSteps(steps, zones).map((section) => (
         <View key={section.kind} className="mb-3">
           <View className="flex-row items-center gap-2 mb-2">
             {exercises ? null : (
@@ -181,7 +181,7 @@ export function WorkoutStepList({ steps, sport, ranges, powerZones }: WorkoutSte
               </View>
             ) : (
               <View key={step.id || i} className="flex-row mb-2 rounded-2xl overflow-hidden bg-theme-inset">
-                {exercises ? null : <View style={{ width: 5, backgroundColor: zoneColor(drawnZone(step, powerZones)) }} />}
+                {exercises ? null : <View style={{ width: 5, backgroundColor: zoneColor(drawnZone(step, zones)) }} />}
                 <View className="flex-1 px-4 py-3.5">{box(step)}</View>
               </View>
             )

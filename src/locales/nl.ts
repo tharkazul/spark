@@ -1737,6 +1737,8 @@ export const nl: TranslationKeys = {
     basisHrAge: "Op basis van een maximale hartslag van {value}, geschat op je leeftijd.",
     basisPowerOwn: "Op basis van je eigen vermogenszones.",
     basisFtp: "Op basis van een FTP van {value} W.",
+    basisThresholdPace: "Op basis van een drempeltempo van {value} /km.",
+    basisCss: "Op basis van een CSS van {value} per 100 m.",
     changeZones: "Zones aanpassen",
   },
   stepRead: {

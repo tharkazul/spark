@@ -1738,6 +1738,8 @@ export const pt: TranslationKeys = {
     basisHrAge: "Com base numa frequência cardíaca máxima de {value}, estimada pela tua idade.",
     basisPowerOwn: "Com base nas tuas próprias zonas de potência.",
     basisFtp: "Com base num FTP de {value} W.",
+    basisThresholdPace: "Com base num ritmo de limiar de {value} /km.",
+    basisCss: "Com base numa CSS de {value} por 100 m.",
     changeZones: "Alterar zonas",
   },
   stepRead: {

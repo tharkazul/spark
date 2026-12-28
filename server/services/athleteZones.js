@@ -1,5 +1,6 @@
 const db = require("./db");
 const zones = require("./zones");
+const athleteFacts = require("./athleteFacts");
 
 /**
  * Resolves an athlete's zone tables, with a deliberate fallback chain:
@@ -82,6 +83,56 @@ function powerBasisOf(table, source, tableSport, sport, ftp) {
   return value ? { kind: "ftp", value } : null;
 }
 
+// The number each sport's pace zones rest on, in athlete_metrics.
+const PACE_METRIC = { Run: "threshold_pace", Swim: "css" };
+
+/**
+ * The athlete's pace zones for running or swimming, worked out from their threshold pace or CSS
+ * each time, so a new number counts at once. Both null for other sports or without a number.
+ * @returns {Promise<{ paceZones: array|null, paceBasis: { kind: string, value: number }|null }>}
+ */
+async function resolvePaceZones(userId, sport) {
+  const key = PACE_METRIC[sport];
+  if (!key) return { paceZones: null, paceBasis: null };
+  const metric = (await athleteFacts.listMetrics(userId))
+    .filter((m) => m.key === key)
+    .sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")))[0];
+  const seconds = metric ? zones.parsePace(metric.value) : null;
+  const paceZones = zones.buildPaceZones(sport, seconds);
+  return { paceZones, paceBasis: paceZones ? { kind: key, value: Math.round(seconds) } : null };
+}
+
+/** Both ends of a pace zone in seconds; null for zones 1 and 5, which are open on one side. */
+function paceBandForZone(paceZones, zone) {
+  const z = Array.isArray(paceZones) ? paceZones.find((b) => Number(b.zone) === Number(zone)) : null;
+  return z && z.min > 0 && z.max != null ? { min: z.min, max: z.max } : null;
+}
+
+/** "4:14-3:58/km", "slower than 5:10/km", "faster than 3:58/km". Null when the zone isn't there. */
+function paceRangeText(paceZones, zone, sport) {
+  const z = Array.isArray(paceZones) ? paceZones.find((b) => Number(b.zone) === Number(zone)) : null;
+  if (!z) return null;
+  const unit = sport === "Swim" ? "/100m" : "/km";
+  if (z.max == null) return `slower than ${zones.formatPace(z.min)}${unit}`;
+  if (!z.min) return `faster than ${zones.formatPace(z.max)}${unit}`;
+  return `${zones.formatPace(z.max)}-${zones.formatPace(z.min)}${unit}`;
+}
+
+/** The athlete's pace zones for a coach prompt. Empty without a threshold pace or CSS. */
+async function formatPaceZonesForPrompt(userId) {
+  const lines = [];
+  for (const sport of ["Run", "Swim"]) {
+    const { paceZones, paceBasis } = await resolvePaceZones(userId, sport);
+    if (!paceZones) continue;
+    const from = `${sport === "Swim" ? "CSS" : "threshold pace"} ${zones.formatPace(paceBasis.value)}`;
+    lines.push(`- ${sport} (from ${from}): ${paceZones.map((z) => `Z${z.zone} ${paceRangeText(paceZones, z.zone, sport)}`).join(", ")}`);
+  }
+  if (!lines.length) return "";
+  return `The athlete's own pace zones:
+${lines.join("\n")}
+The app and the watch use these same ranges for a "pace.zone" step. Whenever you name a pace zone in text or details, quote its range from this table.`;
+}
+
 function getSavedZones(userId) {
   return new Promise((resolve) => {
     db.all(
@@ -114,13 +165,14 @@ function getUser(userId) {
 }
 
 /**
- * @returns {{ hrZones: array|null, powerZones: array|null, maxHr: number|null, ftp: number|null, hrBasis: object|null, powerBasis: object|null }}
+ * @returns {{ hrZones: array|null, powerZones: array|null, maxHr: number|null, ftp: number|null, hrBasis: object|null, powerBasis: object|null, paceZones: array|null, paceBasis: object|null }}
  */
 async function resolveZonesForUser(userId, sport = "default") {
-  const [saved, metrics, user] = await Promise.all([
+  const [saved, metrics, user, pace] = await Promise.all([
     getSavedZones(userId),
     getAthleteMetrics(userId),
     getUser(userId),
+    resolvePaceZones(userId, sport),
   ]);
 
   const pick = (kind) =>
@@ -156,6 +208,7 @@ async function resolveZonesForUser(userId, sport = "default") {
     ftp: metrics.ftp || null,
     hrBasis: hrBasisOf(hrZones, sourceOf("hr"), metrics.max_hr, age),
     powerBasis: powerBasisOf(powerZones, sourceOf("power"), powerZonesSport, sport, metrics.ftp),
+    ...pace,
   };
 }
 
@@ -270,6 +323,10 @@ module.exports = {
   normaliseMetricKey,
   getAthleteMetrics,
   resolveZonesForUser,
+  resolvePaceZones,
+  paceBandForZone,
+  paceRangeText,
+  formatPaceZonesForPrompt,
   saveZones,
   deleteZones,
   seedDefaultZones,

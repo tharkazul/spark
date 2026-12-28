@@ -1192,8 +1192,8 @@ export default function CoachScreen() {
             // go to the real one.
             router.push('/(tabs)');
           }}
-          onOpenZones={() => {
-            afterSheetRef.current = () => router.navigate({ pathname: '/(tabs)/profile', params: { subtab: 'training' } });
+          onOpenZones={(subtab) => {
+            afterSheetRef.current = () => router.navigate({ pathname: '/(tabs)/profile', params: { subtab } });
             setIsWorkoutModalOpen(false);
           }}
         />

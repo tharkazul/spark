@@ -587,6 +587,9 @@ export interface ZonesResponse {
   /** What the zones in effect rest on; null when that is only a stand-in. Missing on an older server. */
   hrBasis?: { kind: 'own' } | { kind: 'max_hr' | 'age'; value: number } | null;
   powerBasis?: { kind: 'own' } | { kind: 'ftp'; value: number } | null;
+  /** Seconds per km (Run) or per 100 m (Swim): `min` is the fast end, `max` the slow end. */
+  paceZones?: ZoneBandDto[] | null;
+  paceBasis?: { kind: 'threshold_pace' | 'css'; value: number } | null;
   tables: { sport: string; kind: 'hr' | 'power'; source: string; updatedAt: string; zones: ZoneBandDto[] }[];
 }
 

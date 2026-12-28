@@ -7,7 +7,7 @@ import type { WorkoutItem } from '../../types/dashboard';
 import type { WorkoutStep } from '../../types/plan';
 import { calculateWorkoutDurationMinutes } from '../../utils/format';
 import { TodayActionButton, TodayIconButton } from '../home/today/TodayControls';
-import { WorkoutDetail, WorkoutDetailSheet } from '../workout/WorkoutDetailSheet';
+import { WorkoutDetail, WorkoutDetailSheet, ZoneSettingsTab } from '../workout/WorkoutDetailSheet';
 
 interface PlannedWorkoutSheetProps {
   visible: boolean;
@@ -23,7 +23,7 @@ interface PlannedWorkoutSheetProps {
   onInvite: (workout: WorkoutItem) => void;
   onWhy: (workout: WorkoutItem) => void;
   onOpenActivity: (activity: Activity) => void;
-  onOpenZones: () => void;
+  onOpenZones: (subtab: ZoneSettingsTab) => void;
 }
 
 /** The workout page as the Today and Week pages open it, with Send, Edit and Invite under it. */

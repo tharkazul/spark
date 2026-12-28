@@ -37,6 +37,20 @@ export interface ChartBlock {
   round?: { n: number; of: number };
 }
 
+/** The athlete's own tables, to place an exact power or pace in a zone. A ZonesResponse fits. */
+export interface OwnZones {
+  powerZones?: PowerZone[] | null;
+  /** In seconds per km or per 100 m: a lower number is faster, so zone 5 has the lowest. */
+  paceZones?: PowerZone[] | null;
+}
+
+/** "4:15", "4:15/km", "4:10-4:20" -> seconds, a range as its middle. */
+export function paceSecondsOf(value: unknown): number | null {
+  const times = [...String(value ?? '').matchAll(/(\d{1,2})[:.](\d{2})(?!\d)/g)].slice(0, 2);
+  if (times.length === 0) return null;
+  return times.reduce((sum, m) => sum + Number(m[1]) * 60 + Number(m[2]), 0) / times.length;
+}
+
 /** "250", "250 W", "240-260" -> watts, a range as its middle. Null for anything else, such as "90%". */
 function wattsOf(value: unknown): number | null {
   const text = String(value ?? '').trim();
@@ -48,10 +62,10 @@ function wattsOf(value: unknown): number | null {
 }
 
 /**
- * The zone a step is in: its own zone, or the athlete's power zone its exact power falls in.
- * An exact pace has none, because rooka has no pace zones yet (ROO-73).
+ * The zone a step is in: its own zone, or the athlete's own zone its exact power or pace falls
+ * in. Null without a target, or without the athlete's table for it.
  */
-export function stepZone(step: WorkoutStep, powerZones?: PowerZone[] | null): number | null {
+export function stepZone(step: WorkoutStep, own?: OwnZones | null): number | null {
   switch (step.target_type) {
     case 'heart.rate.zone':
     case 'power.zone':
@@ -61,10 +75,19 @@ export function stepZone(step: WorkoutStep, powerZones?: PowerZone[] | null): nu
       return zone >= 1 ? Math.min(5, zone) : null;
     }
     case 'power.exact': {
+      const powerZones = own?.powerZones;
       const watts = wattsOf(step.target_value);
       if (watts === null || !powerZones?.length) return null;
       // The highest zone that starts at or below it: whole-watt tables leave gaps between zones.
       const hit = powerZones.filter((z) => watts >= z.min).sort((a, b) => b.min - a.min)[0];
+      return hit ? Math.min(5, Math.max(1, hit.zone)) : null;
+    }
+    case 'pace.exact': {
+      const pace = paceSecondsOf(step.target_value);
+      if (pace === null || !own?.paceZones?.length) return null;
+      // The limit between two zones belongs to the faster one, except zone 5: that is only faster.
+      const slowestFirst = [...own.paceZones].sort((a, b) => a.zone - b.zone);
+      const hit = slowestFirst.find((z) => (z.zone === 4 ? pace >= z.min : pace > z.min));
       return hit ? Math.min(5, Math.max(1, hit.zone)) : null;
     }
     default:
@@ -73,20 +96,20 @@ export function stepZone(step: WorkoutStep, powerZones?: PowerZone[] | null): nu
 }
 
 /** The zone a step is drawn in, in the chart and on its card. A repeat takes that of its hardest step. */
-export function drawnZone(step: WorkoutStep, powerZones?: PowerZone[] | null): number {
+export function drawnZone(step: WorkoutStep, own?: OwnZones | null): number {
   if (Array.isArray(step.steps) && step.steps.length > 0) {
-    return Math.max(...step.steps.map((s) => drawnZone(s, powerZones)));
+    return Math.max(...step.steps.map((s) => drawnZone(s, own)));
   }
-  return stepZone(step, powerZones) ?? USUAL_ZONE[String(step.type || '').toLowerCase()] ?? USUAL_ZONE.interval;
+  return stepZone(step, own) ?? USUAL_ZONE[String(step.type || '').toLowerCase()] ?? USUAL_ZONE.interval;
 }
 
-/** True when a step's zone depends on the athlete's own power zones. */
-export function needsPowerZones(steps: WorkoutStep[] | undefined): boolean {
-  return Boolean(steps?.some((s) => s.target_type === 'power.exact' || needsPowerZones(s.steps)));
+/** True when a step's zone depends on the athlete's own power or pace zones. */
+export function needsOwnZones(steps: WorkoutStep[] | undefined): boolean {
+  return Boolean(steps?.some((s) => s.target_type === 'power.exact' || s.target_type === 'pace.exact' || needsOwnZones(s.steps)));
 }
 
 /** The workout as blocks in time order, every round of a repeat written out. */
-export function buildChartBlocks(steps: WorkoutStep[] | undefined, sport?: string, powerZones?: PowerZone[] | null): ChartBlock[] {
+export function buildChartBlocks(steps: WorkoutStep[] | undefined, sport?: string, own?: OwnZones | null): ChartBlock[] {
   const out: ChartBlock[] = [];
   let start = 0;
   const walk = (list: WorkoutStep[], round?: ChartBlock['round']) =>
@@ -98,14 +121,20 @@ export function buildChartBlocks(steps: WorkoutStep[] | undefined, sport?: strin
         return;
       }
       const seconds = estimateStepSeconds(step as any, sport) || OPEN_STEP_SECONDS;
-      const estimated = stepZone(step, powerZones) === null;
-      const zone = drawnZone(step, powerZones);
+      const estimated = stepZone(step, own) === null;
+      const zone = drawnZone(step, own);
       const height = estimated && step.type === 'rest' ? REST_HEIGHT : ZONE_HEIGHT[zone];
       out.push({ step, start, seconds, height, zone, estimated, round });
       start += seconds;
     });
   walk(steps || []);
   return out;
+}
+
+/** The names the zone tables are saved under. */
+export function zoneSportKey(sport?: string): string {
+  const kind = String(sport || '').toUpperCase();
+  return kind === 'BIKE' || kind === 'RIDE' ? 'Bike' : kind === 'RUN' ? 'Run' : kind === 'SWIM' ? 'Swim' : 'default';
 }
 
 /** Zones say nothing about these; they get one equal block per exercise. */
