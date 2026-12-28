@@ -25,6 +25,7 @@ import { getFullProfilePhotoUrl } from '../../utils/avatarUtils';
 import { Activity } from '../../types/activity';
 import { AthleteProfileSkeleton } from '../skeletons/AthleteProfileSkeleton';
 import { AchievementsCard } from './AchievementsCard';
+import { sourceAttribution } from '../../utils/sourceAttribution';
 
 export interface AthleteProfileViewProps {
   athleteId: number | string | null;
@@ -487,7 +488,7 @@ export const AthleteProfileView: React.FC<AthleteProfileViewProps> = ({
                         <Text className="text-sm font-bold text-theme-text" numberOfLines={1}>
                           {act.name || act.title || t('activityDetail.workout')}
                         </Text>
-                        <GarminAttribution label={act.garmin_attribution} />
+                        <GarminAttribution label={sourceAttribution(act)} />
                         <Text className="text-xs text-theme-muted mt-0.5">
                           {act.start_date ? act.start_date.substring(0, 10) : t('uiExtra.recent')}
                           {typeof act.distance_km === 'number' && act.distance_km > 0

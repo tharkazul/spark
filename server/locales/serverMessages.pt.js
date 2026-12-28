@@ -376,6 +376,12 @@ const api = {
   "Failed to send workouts to TrainerDay.": "Não foi possível enviar os treinos para o TrainerDay.",
   "TrainerDay workout push failed.": "Não foi possível enviar os treinos para o TrainerDay.",
   "TrainerDay only adds workouts to your calendar with a paid TrainerDay subscription.": "O TrainerDay só adiciona treinos ao teu calendário com uma subscrição TrainerDay paga.",
+  "Wahoo is not available yet.": "O Wahoo ainda não está disponível.",
+  "Wahoo is not connected.": "O Wahoo não está ligado.",
+  "Wahoo disconnected successfully!": "Wahoo desligado!",
+  "Failed to disconnect Wahoo.": "Não foi possível desligar o Wahoo.",
+  "Wahoo sync failed. Please try again later.": "Não foi possível sincronizar com o Wahoo. Tenta novamente mais tarde.",
+  "Failed to send workouts to Wahoo.": "Não foi possível enviar os treinos para o Wahoo.",
   "Only bike workouts can be sent to TrainerDay.": "Só os treinos de ciclismo podem ser enviados para o TrainerDay.",
 };
 
@@ -390,6 +396,9 @@ const patterns = {
   "Successfully sent {count} workouts to Suunto!": "{count} treinos enviados para a Suunto!",
   "Successfully sent {count} workout to TrainerDay!": "{count} treino enviado para o TrainerDay!",
   "Successfully sent {count} workouts to TrainerDay!": "{count} treinos enviados para o TrainerDay!",
+  "Successfully sent {count} workout to Wahoo!": "{count} treino enviado para o Wahoo!",
+  "Successfully sent {count} workouts to Wahoo!": "{count} treinos enviados para o Wahoo!",
+  "Wahoo is busy. Please try again in {minutes} minutes.": "O Wahoo está ocupado. Tenta novamente daqui a {minutes} minutos.",
   "TrainerDay is busy. Please try again in {minutes} minutes.": "O TrainerDay está ocupado. Tenta novamente daqui a {minutes} minutos.",
   "Sent {count}; the rest follows automatically in {minutes} minutes.": "{count} enviados; o resto segue automaticamente daqui a {minutes} minutos.",
   "Evaluated and completed {count} quests!": "{count} missões concluídas!",

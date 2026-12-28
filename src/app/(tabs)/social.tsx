@@ -62,6 +62,7 @@ export default function SocialScreen() {
   const [rookaLeaderboard, setRookaLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [questLeaderboard, setQuestLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [stravaExcluded, setStravaExcluded] = useState(false);
+  const [wahooExcluded, setWahooExcluded] = useState(false);
 
   const colorScheme = useColorScheme();
   const isDark = colorScheme === 'dark';
@@ -81,6 +82,7 @@ export default function SocialScreen() {
         setQuestLeaderboard(res.questLeaderboard.map((item, idx) => ({ ...item, rank: idx + 1 })));
       }
       setStravaExcluded(!!res?.strava_excluded);
+      setWahooExcluded(!!res?.wahoo_excluded);
     } catch (err) {
       console.log('Leaderboard fetch error:', err);
     } finally {
@@ -246,6 +248,7 @@ export default function SocialScreen() {
               rookaLeaderboard={rookaLeaderboard}
               questLeaderboard={questLeaderboard}
               stravaExcluded={stravaExcluded}
+              wahooExcluded={wahooExcluded}
               hasAccess={hasLeaderboardAccess}
               onOpenAthleteProfile={handleOpenAthleteProfile}
               onOpenAddFriends={() => {

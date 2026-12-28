@@ -413,6 +413,7 @@ function exportUsersCsv() {
         ['garmin', (u) => yes(u.garmin_connected)],
         ['suunto', (u) => yes(u.suunto_connected)],
         ['trainerday', (u) => yes(u.trainerday_connected)],
+        ['wahoo', (u) => yes(u.wahoo_connected)],
         ['apple_health', (u) => yes(u.apple_health_connected)],
         ['apple_watch', (u) => yes(u.apple_watch_connected)],
     ];

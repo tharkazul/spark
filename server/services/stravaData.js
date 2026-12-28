@@ -1,5 +1,5 @@
 /**
- * Which activities hold Strava data, and who may see them.
+ * Which activities hold data only the athlete may see: from Strava, and from Wahoo.
  *
  * Strava's API Policy §2.3: "Strava Data provided by a specific Strava user may be displayed
  * or disclosed in your Developer Application only to that user." §5.4 extends that to what is
@@ -7,7 +7,10 @@
  * training to another leaves these rows out: feed, sparks, activity detail, leaderboard,
  * public profile and public bio.
  *
- * A row counts as soon as Strava is one of its sources. Merging (activityMerge.js) and linking
+ * Wahoo's API Agreement §7 asks the same unless the athlete expressly agreed to show it. rooka
+ * doesn't ask for that, so Wahoo workouts stay private too.
+ *
+ * A row counts as soon as Strava or Wahoo is one of its sources. Merging (activityMerge.js) and linking
  * (routes/activities.js) mix values from both sources in one row, and nothing records which
  * value came from where.
  */
@@ -20,9 +23,14 @@ function stravaIdSql(alias) {
   return `COALESCE(${alias}.strava_activity_id, (SELECT linked.strava_activity_id FROM activities linked WHERE linked.id = ${alias}.linked_activity_id))`;
 }
 
-/** SQL condition: this activity row holds no Strava data, so other athletes may see it. */
-function noStravaDataSql(alias) {
-  return `${stravaIdSql(alias)} IS NULL`;
+/** The same for Wahoo. */
+function wahooIdSql(alias) {
+  return `COALESCE(${alias}.wahoo_workout_id, (SELECT linked.wahoo_workout_id FROM activities linked WHERE linked.id = ${alias}.linked_activity_id))`;
+}
+
+/** SQL condition: this activity row holds no Strava or Wahoo data, so other athletes may see it. */
+function othersMaySeeSql(alias) {
+  return `(${stravaIdSql(alias)} IS NULL AND ${wahooIdSql(alias)} IS NULL)`;
 }
 
 /** The activity on Strava, for the athlete's own "View on Strava" link. */
@@ -31,4 +39,4 @@ function stravaUrl(stravaActivityId) {
   return /^\d+$/.test(id) ? `https://www.strava.com/activities/${id}` : null;
 }
 
-module.exports = { stravaIdSql, noStravaDataSql, stravaUrl };
+module.exports = { stravaIdSql, wahooIdSql, othersMaySeeSql, stravaUrl };

@@ -56,7 +56,8 @@ const {
 const { userLimits } = require('../services/rateLimit');
 const muscleLoad = require('../services/muscleLoad');
 const { garminAttribution } = require('../services/garminIngest');
-const { stravaIdSql, noStravaDataSql, stravaUrl } = require('../services/stravaData');
+const { wahooAttribution } = require('../services/wahooIngest');
+const { stravaIdSql, othersMaySeeSql, stravaUrl } = require('../services/stravaData');
 const { stravaEnabled } = require('../services/stravaRemoval');
 const { reconcilePendingBenchmarks } = require('../services/benchmarks');
 const { STRENGTH_RULE, STRENGTH_EXAMPLE_STEPS, STRENGTH_EXAMPLE_DETAILS } = require('../services/strengthTraining');
@@ -391,7 +392,7 @@ router.get("/api/activity/:id", authenticateToken, (req, res) => {
      FROM activities a 
      WHERE (a.id = ? OR a.strava_activity_id = ?)
        AND (a.user_id = ? OR (a.user_id IN (SELECT friend_id FROM connections WHERE user_id = ? AND status = 'accepted')
-                              AND ${noStravaDataSql("a")}))
+                              AND ${othersMaySeeSql("a")}))
      ORDER BY (a.id = ?) DESC LIMIT 1`,
     [activityId, String(activityId), req.user.id, req.user.id, activityId],
     async (dbErr, row) => {
@@ -464,6 +465,7 @@ router.get("/api/activity/:id", authenticateToken, (req, res) => {
         linked_activity_id: row.linked_activity_id || null,
         linked_activity_name: row.linked_activity_name || null,
         garmin_attribution: garminAttribution(row),
+        wahoo_attribution: wahooAttribution(row),
         // Only ever the athlete's own: rows with Strava data are not served to anyone else.
         strava_url: stravaUrl(row.strava_source_id),
         // Post to Strava: null when it doesn't apply, always null for anyone but the owner.
@@ -498,7 +500,7 @@ router.get("/api/dashboard-data", authenticateToken, (req, res) => {
 
 router.get("/api/history", authenticateToken, (req, res) => {
   db.all(
-    `SELECT id, name, sport_type, start_date, rooka_score, distance_km, moving_time_min, average_heartrate, average_watts, max_heartrate, elevation_m, polyline, is_hidden, linked_activity_id, linked_activity_name, garmin_activity_id, garmin_device,
+    `SELECT id, name, sport_type, start_date, rooka_score, distance_km, moving_time_min, average_heartrate, average_watts, max_heartrate, elevation_m, polyline, is_hidden, linked_activity_id, linked_activity_name, garmin_activity_id, garmin_device, wahoo_workout_id,
             ${stravaIdSql("activities")} AS strava_source_id
      FROM activities 
      WHERE user_id = ? AND (is_hidden IS NULL OR is_hidden = 0) 
@@ -514,6 +516,8 @@ router.get("/api/history", authenticateToken, (req, res) => {
           }
           r.garmin_attribution = garminAttribution(r);
           delete r.garmin_activity_id;
+          r.wahoo_attribution = wahooAttribution(r);
+          delete r.wahoo_workout_id;
           r.strava_url = stravaUrl(r.strava_source_id);
           delete r.strava_source_id;
         });

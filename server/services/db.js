@@ -536,6 +536,48 @@ db.serialize(() => {
       },
     );
   });
+  // Wahoo Cloud API (services/wahoo.js). Tokens are stored encrypted. wahoo_user_id is Wahoo's id
+  // for the athlete; its webhooks name only that. lost_at (ms) is set when Wahoo no longer accepts
+  // the tokens: the athlete shows as disconnected, and their Wahoo data goes after a grace period.
+  db.run(`CREATE TABLE IF NOT EXISTS wahoo_tokens (
+        user_id INTEGER PRIMARY KEY,
+        wahoo_user_id TEXT NOT NULL,
+        access_token TEXT NOT NULL,
+        refresh_token TEXT NOT NULL,
+        expires_at INTEGER NOT NULL,
+        refreshed_at INTEGER,
+        lost_at INTEGER,
+        connected_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (user_id) REFERENCES users(id)
+    )`);
+  db.run(`CREATE INDEX IF NOT EXISTS idx_wahoo_tokens_wahoo_user ON wahoo_tokens(wahoo_user_id)`);
+  // Planned bike sessions sent to Wahoo (services/wahooPlans.js): our key (date, n-th ride that
+  // day) -> Wahoo's plan and workout. completed = 1 once the athlete rode it: Wahoo keeps the
+  // ride in that same workout, so it must never be changed or deleted again.
+  db.run(`CREATE TABLE IF NOT EXISTS wahoo_workouts (
+        user_id INTEGER NOT NULL,
+        workout_key TEXT NOT NULL,
+        plan_id TEXT,
+        workout_id TEXT,
+        calendar_date TEXT NOT NULL,
+        source_hash TEXT,
+        completed INTEGER DEFAULT 0,
+        updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (user_id, workout_key),
+        FOREIGN KEY (user_id) REFERENCES users(id)
+    )`);
+  // Wahoo's workout id, unique per user like the other source ids, and what Wahoo filled in
+  // ({ column: value }), so disconnecting can take exactly that out of a workout another
+  // source reported too.
+  db.run(`ALTER TABLE activities ADD COLUMN wahoo_values TEXT`, () => {});
+  db.run(`ALTER TABLE activities ADD COLUMN wahoo_workout_id TEXT`, () => {
+    db.run(
+      `CREATE UNIQUE INDEX IF NOT EXISTS idx_activities_user_wahoo ON activities(user_id, wahoo_workout_id)`,
+      (idxErr) => {
+        if (idxErr) console.error("Could not create idx_activities_user_wahoo:", idxErr.message);
+      },
+    );
+  });
   db.run(`ALTER TABLE activities ADD COLUMN rooka_score REAL`, (err) => {
     // Automatically backfill any activities that have a NULL rooka_score, then sync total_rooka
     db.all(

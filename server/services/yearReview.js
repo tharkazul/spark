@@ -125,7 +125,7 @@ async function collectStats(user) {
       WHERE user_id = ? AND COALESCE(is_hidden, 0) = 0
         AND substr(start_date, 1, 10) BETWEEN ? AND ?
         AND (strava_activity_id IS NULL OR garmin_activity_id IS NOT NULL OR suunto_workout_id IS NOT NULL
-             OR healthkit_workout_id IS NOT NULL OR id < 0 OR id >= 1000000000000)`,
+             OR healthkit_workout_id IS NOT NULL OR wahoo_workout_id IS NOT NULL OR id < 0 OR id >= 1000000000000)`,
     [user.id, from, DAY],
   );
   const activities = rows.map((r) => ({

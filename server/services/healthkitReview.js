@@ -7,8 +7,8 @@
  * Per sync only the newest workout is reviewed, so the first sync of a week of history doesn't
  * fill the chat. Left out:
  *   - Strava's own recordings: nothing that comes from Strava goes to the AI.
- *   - Garmin and Suunto copies while that service is connected: the same workout arrives from
- *     there with laps, and Garmin's gets its review then.
+ *   - Garmin, Suunto and Wahoo copies while that service is connected: the same workout arrives
+ *     from there with laps, and Garmin's and Wahoo's get their review then.
  *   - anything older than two days, or shorter than ten minutes.
  */
 const db = require("./db");
@@ -22,9 +22,10 @@ const isFromStrava = (w) => /strava/i.test(`${w.source || ""} ${w.name || ""}`);
 // Garmin Connect calls itself "Connect" in Apple Health.
 const isFromGarmin = (w) => /garmin|^connect$/i.test(String(w.source || "").trim());
 const isFromSuunto = (w) => /suunto/i.test(String(w.source || ""));
+const isFromWahoo = (w) => /wahoo/i.test(String(w.source || ""));
 
 /** The workout of this sync the coach should react to, or null. */
-function pickWorkoutToReview(imported, { garmin = false, suunto = false } = {}, now = Date.now()) {
+function pickWorkoutToReview(imported, { garmin = false, suunto = false, wahoo = false } = {}, now = Date.now()) {
   return (
     (imported || [])
       .filter((w) => {
@@ -34,6 +35,7 @@ function pickWorkoutToReview(imported, { garmin = false, suunto = false } = {}, 
         if (isFromStrava(w)) return false;
         if (garmin && isFromGarmin(w)) return false;
         if (suunto && isFromSuunto(w)) return false;
+        if (wahoo && isFromWahoo(w)) return false;
         return true;
       })
       .sort((a, b) => Date.parse(b.start_date) - Date.parse(a.start_date))[0] || null
@@ -44,9 +46,10 @@ const connections = (userId) =>
   new Promise((resolve) =>
     db.get(
       `SELECT EXISTS (SELECT 1 FROM garmin_tokens WHERE user_id = ?) AS garmin,
-              EXISTS (SELECT 1 FROM suunto_tokens WHERE user_id = ?) AS suunto`,
-      [userId, userId],
-      (err, row) => resolve({ garmin: Boolean(row && row.garmin), suunto: Boolean(row && row.suunto) }),
+              EXISTS (SELECT 1 FROM suunto_tokens WHERE user_id = ?) AS suunto,
+              EXISTS (SELECT 1 FROM wahoo_tokens WHERE user_id = ? AND lost_at IS NULL) AS wahoo`,
+      [userId, userId, userId],
+      (err, row) => resolve({ garmin: Boolean(row && row.garmin), suunto: Boolean(row && row.suunto), wahoo: Boolean(row && row.wahoo) }),
     ),
   );
 

@@ -72,7 +72,7 @@ function pickRaceEstimate(runs, distanceKm, hrZones) {
     return pace >= MIN_PACE && pace <= MAX_PACE;
   });
   const recorded = valid.filter(
-    (r) => (r.average_heartrate || 0) > 0 || r.strava_activity_id || r.healthkit_workout_id || r.suunto_workout_id
+    (r) => (r.average_heartrate || 0) > 0 || r.strava_activity_id || r.healthkit_workout_id || r.suunto_workout_id || r.wahoo_workout_id
   );
   const pool = recorded.length ? recorded : valid;
   const lo = Math.max(3, 0.5 * distanceKm);
@@ -372,7 +372,7 @@ async function estimateRaceSeconds(userId, distanceKm) {
 async function computeRaceEstimate(userId, distanceKm, today, since) {
   const runs = seasonPlan.dedupeActivities(
     (await dbAll(
-      `SELECT name, sport_type, distance_km, moving_time_min, start_date, average_heartrate, laps_json, strava_activity_id, healthkit_workout_id, suunto_workout_id
+      `SELECT name, sport_type, distance_km, moving_time_min, start_date, average_heartrate, laps_json, strava_activity_id, healthkit_workout_id, suunto_workout_id, wahoo_workout_id
        FROM activities WHERE user_id = ? AND substr(start_date, 1, 10) >= ? AND (is_hidden IS NULL OR is_hidden = 0)`,
       [userId, since]
     )).filter((a) => RUN_TYPES.has(sportKey(a.sport_type)))

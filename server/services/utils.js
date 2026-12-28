@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { readStravaJson } = require('./stravaJson');
-const { noStravaDataSql } = require('./stravaData');
+const { othersMaySeeSql } = require('./stravaData');
 const fuzzysort = require('fuzzysort');
 const { sendSSEEvent } = require('./sse');
 const zoneModel = require('./zones');
@@ -135,7 +135,7 @@ function getUserLeaderboardString(userId) {
                     COALESCE((SELECT SUM(amount) FROM bonus_points WHERE user_id = u.id AND created_at >= datetime('now', '-7 days')), 0)) as total_rooka_score
             FROM users u
             LEFT JOIN activities a ON a.user_id = u.id AND a.start_date >= datetime('now', '-7 days') AND (u.rooka_start_date IS NULL OR substr(a.start_date, 1, 10) >= substr(u.rooka_start_date, 1, 10))
-                 AND ${noStravaDataSql("a")}
+                 AND ${othersMaySeeSql("a")}
             WHERE (u.id = ? OR u.id IN (SELECT friend_id FROM connections WHERE user_id = ? AND status = 'accepted'))
             GROUP BY u.id
             ORDER BY total_rooka_score DESC
@@ -214,10 +214,10 @@ async function generateAthleteWeeklyDescription(userId) {
         const bioLang = i18n.normalizeLang(user.language);
 
         db.all(
-          // Other athletes read this bio, so it says nothing that comes from Strava.
+          // Other athletes read this bio, so it says nothing that comes from Strava or Wahoo.
           `SELECT id, name, sport_type, distance_km, moving_time_min, start_date, rooka_score, average_watts, garmin_activity_id
            FROM activities
-           WHERE user_id = ? AND start_date >= datetime('now', '-30 days') AND ${noStravaDataSql("activities")}
+           WHERE user_id = ? AND start_date >= datetime('now', '-30 days') AND ${othersMaySeeSql("activities")}
            ORDER BY start_date DESC`,
           [user.id],
           async (errActs, acts) => {
@@ -371,9 +371,9 @@ function generatePublicProfile(targetUserId, viewerUserId = null) {
               `SELECT id, name, distance_km, moving_time_min, start_date, sport_type,
                       average_heartrate, average_watts, sets_json,
                       COALESCE(rooka_score, 0) as rooka_score, tss, elevation_m,
-                      garmin_activity_id, garmin_device
+                      garmin_activity_id, garmin_device, wahoo_workout_id
                FROM activities
-               WHERE user_id = ? ${isSelf ? "" : `AND ${noStravaDataSql("activities")}`}
+               WHERE user_id = ? ${isSelf ? "" : `AND ${othersMaySeeSql("activities")}`}
                ORDER BY start_date DESC`,
               [targetId],
               async (errActs, allActivities) => {
@@ -381,7 +381,9 @@ function generatePublicProfile(targetUserId, viewerUserId = null) {
                 // "Garmin <device>" under each title (Garmin's brand rules), not the ids themselves.
                 activities.forEach((a) => {
                   a.garmin_attribution = require("./garminIngest").garminAttribution(a);
+                  a.wahoo_attribution = require("./wahooIngest").wahooAttribution(a);
                   delete a.garmin_activity_id;
+                  delete a.wahoo_workout_id;
                   delete a.garmin_device;
                 });
                 const recentActivities = activities.slice(0, 10);

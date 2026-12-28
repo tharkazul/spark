@@ -821,7 +821,7 @@ export default function PlanningHomeScreen() {
         setSyncedWorkoutIds((prev) => ({ ...prev, ...Object.fromEntries(workouts.map((w) => [w.id, true])) }));
         markFirstWorkoutSent();
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        track('workout_sent_to_device', { target: user?.garmin_connected ? 'garmin' : user?.suunto_connected ? 'suunto' : 'apple_watch' });
+        track('workout_sent_to_device', { target: user?.garmin_connected ? 'garmin' : user?.suunto_connected ? 'suunto' : user?.wahoo_connected ? 'wahoo' : 'apple_watch' });
         if (result.errors && result.errors.length > 0) {
           Alert.alert(t('deviceSync.sentTitle'), result.message);
         }

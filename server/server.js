@@ -90,6 +90,7 @@ app.use("/", integrationsRoutes);
 app.use("/", require("./routes/suunto"));
 app.use("/", require("./routes/usage"));
 app.use("/", require("./routes/trainerday"));
+app.use("/", require("./routes/wahoo"));
 app.use("/", require("./routes/stravaPost"));
 app.use("/", require("./routes/garmin"));
 app.use("/", require("./routes/devices"));
@@ -300,6 +301,24 @@ cron.schedule('*/15 * * * *', () => {
   require("./services/trainerday").syncAllTrainerDayUsers().catch((err) =>
     console.error('[CRON] TrainerDay sync failed:', err)
   );
+});
+
+// Every 15 minutes: mirror plan changes onto connected Wahoo bike computers (unchanged sessions cost no requests)
+cron.schedule('*/15 * * * *', () => {
+  require("./services/wahooPlans").syncAllUsers().catch((err) =>
+    console.error('[CRON] Wahoo workout sync failed:', err)
+  );
+});
+
+// Wahoo deletes tokens after 60 days; keep idle athletes connected, and clear data of connections Wahoo ended
+cron.schedule('50 3 * * *', () => {
+  require("./services/wahoo")
+    .runDailyUpkeep()
+    .then((r) => (r.renewed || r.cleared) && console.log(`[Wahoo] renewed ${r.renewed} connection(s), cleared ${r.cleared}`))
+    .catch((err) => console.error("[CRON] Wahoo upkeep failed:", err));
+}, {
+  scheduled: true,
+  timezone: "Europe/Amsterdam"
 });
 
 // Every 15 minutes: mirror plan changes onto Garmin calendars over the official connection (Training API; unchanged sessions cost no calls)

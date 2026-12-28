@@ -5,10 +5,10 @@
  *   body: { workouts?: Array }  (same shape as /api/sync-garmin)
  *
  * Sends the workouts to every cloud-connected device platform the user has
- * linked (currently Garmin Connect, Suunto and TrainerDay). Garmin goes through
+ * linked (currently Garmin Connect, Suunto, TrainerDay and Wahoo). Garmin goes through
  * its Training API (routes/integrations.js sendWorkoutsToGarmin). Apple Watch is handled
  * on the phone via WorkoutKit, so it is not part of this endpoint. A provider that
- * has nothing to do with the payload (TrainerDay for a run) answers `skipped` and
+ * has nothing to do with the payload (TrainerDay or Wahoo for a run) answers `skipped` and
  * is left out of the result.
  */
 const express = require('express');
@@ -19,6 +19,8 @@ const { sendWorkoutsToGarmin } = require('./integrations');
 const { pushWorkoutsToSuunto } = require('./suunto');
 const trainerday = require('../services/trainerday');
 const garminTraining = require('../services/garminTraining');
+const wahoo = require('../services/wahoo');
+const wahooPlans = require('../services/wahooPlans');
 
 const dbGet = (sql, params = []) =>
   new Promise((resolve) => db.get(sql, params, (e, row) => resolve(e ? null : row)));
@@ -44,6 +46,12 @@ const PROVIDERS = [
     // A free TrainerDay account can't receive workouts, so it isn't a send target.
     isConnected: trainerday.canReceiveWorkouts,
     push: trainerday.pushWorkoutsToTrainerDay,
+  },
+  {
+    id: 'wahoo',
+    name: 'Wahoo',
+    isConnected: wahoo.isConnected,
+    push: wahooPlans.pushWorkouts,
   },
 ];
 

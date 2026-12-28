@@ -30,11 +30,12 @@ const SOURCE_COLUMN = {
   healthkit: "healthkit_workout_id",
   suunto: "suunto_workout_id",
   garmin: "garmin_activity_id",
+  wahoo: "wahoo_workout_id",
 };
 // Whose title and distance/time win when two sources disagree: Strava carries the
 // athlete's own title (and rooka's), Apple Health only generated names. A watch's own
-// cloud (Suunto, Garmin) beats the copy it writes into Apple Health.
-const SOURCE_RANK = { strava: 3, suunto: 2, garmin: 2, healthkit: 1, manual: 0 };
+// cloud (Suunto, Garmin, Wahoo) beats the copy it writes into Apple Health.
+const SOURCE_RANK = { strava: 3, suunto: 2, garmin: 2, wahoo: 2, healthkit: 1, manual: 0 };
 
 const GENERIC_SPORTS = new Set(["cardio", "other", "workout", "crosstraining", "mixedcardio"]);
 
@@ -59,6 +60,7 @@ function rankOfRow(row) {
   if (row.strava_activity_id) return SOURCE_RANK.strava;
   if (row.suunto_workout_id) return SOURCE_RANK.suunto;
   if (row.garmin_activity_id) return SOURCE_RANK.garmin;
+  if (row.wahoo_workout_id) return SOURCE_RANK.wahoo;
   if (row.healthkit_workout_id) return SOURCE_RANK.healthkit;
   return SOURCE_RANK.manual;
 }
@@ -109,7 +111,8 @@ async function findDuplicate(userId, incoming) {
   );
 }
 
-const present = (v) => v !== null && v !== undefined && v !== "" && !(typeof v === "number" && v === 0);
+// "[]" is a workout stored without laps or sets.
+const present = (v) => v !== null && v !== undefined && v !== "" && v !== "[]" && !(typeof v === "number" && v === 0);
 
 /** The merged column values for `row` once `incoming` is folded in. */
 function mergedFields(row, incoming) {
@@ -159,7 +162,7 @@ async function mergeInto(row, incoming) {
  * merged into, or null when it is new (or already stored from this source, in
  * which case the caller's own upsert handles it).
  *
- * incoming: { source: 'strava'|'healthkit'|'suunto'|'garmin', sourceId, name, sport_type,
+ * incoming: { source: 'strava'|'healthkit'|'suunto'|'garmin'|'wahoo', sourceId, name, sport_type,
  *   start_date (UTC ISO), moving_time_min, distance_km, elevation_m,
  *   average_heartrate, average_watts, max_heartrate, laps_json, sets_json, polyline,
  *   rooka_score, tss }
@@ -195,15 +198,17 @@ async function foldExisting(keep, dup) {
       ? "suunto"
       : dup.garmin_activity_id
         ? "garmin"
-        : dup.healthkit_workout_id
-          ? "healthkit"
-          : "manual";
+        : dup.wahoo_workout_id
+          ? "wahoo"
+          : dup.healthkit_workout_id
+            ? "healthkit"
+            : "manual";
   // Source ids are unique per athlete and must end up on the row that stays (or
   // the next import from that source would update the hidden one), so the
   // duplicate gives them up first.
   await run(
     `UPDATE activities SET is_hidden = 1, rooka_score = 0, strava_activity_id = NULL, healthkit_workout_id = NULL, suunto_workout_id = NULL,
-       garmin_activity_id = NULL, linked_activity_id = ?, linked_activity_name = ? WHERE id = ?`,
+       garmin_activity_id = NULL, wahoo_workout_id = NULL, linked_activity_id = ?, linked_activity_name = ? WHERE id = ?`,
     [keep.id, keep.name || null, dup.id]
   );
   await mergeInto(keep, { ...dup, source, sourceId: dup[SOURCE_COLUMN[source]] });

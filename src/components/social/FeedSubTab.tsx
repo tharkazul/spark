@@ -31,6 +31,7 @@ import { UserAvatar } from '../ui/UserAvatar';
 import { RoutePreview } from '../ui/RoutePreview';
 import { EmptyState } from '../ui/EmptyState';
 import { FeedSkeleton } from '../skeletons/FeedSkeleton';
+import { sourceAttribution } from '../../utils/sourceAttribution';
 
 interface FeedSubTabProps {
   onOpenActivityModal?: (id: string | number, activity?: Partial<SocialFeedActivity>) => void;
@@ -478,7 +479,7 @@ export const FeedSubTab: React.FC<FeedSubTabProps> = ({
                         <Text className="text-base font-bold text-theme-text" numberOfLines={1}>
                           {primaryActivity.name || primaryActivity.title || t('quickActions.workout', 'Workout')}
                         </Text>
-                        <GarminAttribution label={primaryActivity.garmin_attribution} />
+                        <GarminAttribution label={sourceAttribution(primaryActivity)} />
                       </View>
                     </View>
                     <Ionicons name="chevron-forward" size={18} color={theme.textSecondary} />
@@ -618,7 +619,7 @@ export const FeedSubTab: React.FC<FeedSubTabProps> = ({
                             <Text className="text-sm font-bold text-theme-text" numberOfLines={1}>
                               {act.name || act.title || t('quickActions.workout', 'Workout')}
                             </Text>
-                            <GarminAttribution label={act.garmin_attribution} />
+                            <GarminAttribution label={sourceAttribution(act)} />
                             <Text className="text-xs text-theme-muted font-medium font-rajdhani tabular-nums">
                               {[
                                 typeof act.distance_km === 'number' && act.distance_km > 0

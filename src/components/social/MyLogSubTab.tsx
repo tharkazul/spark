@@ -29,6 +29,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import { useSubscription } from '../../context/SubscriptionStore';
 import { canAccessQuests } from '../../utils/permissions';
 import { QUESTS_ENABLED } from '../../constants/features';
+import { sourceAttribution } from '../../utils/sourceAttribution';
 import { PAYWALL_RESULT } from 'react-native-purchases-ui';
 import { useRouter } from 'expo-router';
 
@@ -138,7 +139,7 @@ function LatestActivityCard({ activity: act, onPress }: { activity: Activity; on
           <Ionicons name="chevron-forward" size={20} color={theme.textSecondary} />
         </View>
         <Text className="text-sm font-medium text-theme-muted mt-0.5" numberOfLines={1}>
-          {[when, act.garmin_attribution].filter(Boolean).join(' · ')}
+          {[when, sourceAttribution(act)].filter(Boolean).join(' · ')}
         </Text>
         <View className="flex-row items-stretch mt-4">
           {hasDistance(act) ? (
@@ -174,7 +175,7 @@ function ActivityRow({ activity: act, onPress }: { activity: Activity; onPress: 
   const stats = hasDistance(act)
     ? `${act.distance_km!.toFixed(1)} km · ${formatClock(secs)}`
     : [secs > 0 ? formatDuration(secs / 60) : null, points > 0 ? `+${points} rooka` : null].filter(Boolean).join(' · ');
-  const subtitle = [date, act.garmin_attribution].filter(Boolean).join(' · ');
+  const subtitle = [date, sourceAttribution(act)].filter(Boolean).join(' · ');
 
   return (
     <TouchableOpacity

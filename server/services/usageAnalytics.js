@@ -23,7 +23,7 @@ const SUBTABS = [
   "feed", "leaderboard", "my_log", // social
   "profile", "training", "coach", "connections", // profile
 ];
-const SERVICES = ["garmin", "strava", "apple_health", "suunto", "trainerday"];
+const SERVICES = ["garmin", "strava", "apple_health", "suunto", "trainerday", "wahoo"];
 const SPORTS = ["run", "bike", "swim", "strength", "walk", "hike", "rest", "other"];
 const METHODS = ["email", "apple", "google"];
 const PAYWALL_FROM = ["tab_bar", "planning", "coach", "out_of_messages", "profile", "account", "connections", "my_log", "other"];
@@ -71,7 +71,7 @@ const EVENTS = {
   adapt_submitted: { props: {} },
   plan_shifted: { props: { days: { int: [-7, 7] } }, dims: [["days"]] },
   workout_added: { props: { sport: SPORTS, how: ["manual", "quick_build"] }, dims: [["sport"], ["how"]] },
-  workout_sent_to_device: { props: { target: ["garmin", "suunto", "apple_watch", "trainerday"] }, dims: [["target"]] },
+  workout_sent_to_device: { props: { target: ["garmin", "suunto", "apple_watch", "trainerday", "wahoo"] }, dims: [["target"]] },
   activity_logged_manually: { props: { sport: SPORTS }, dims: [["sport"]] },
   partner_invited: { props: {} },
 

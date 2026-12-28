@@ -97,6 +97,7 @@ router.get("/api/admin/usage", authenticateToken, (req, res) => {
             CASE WHEN EXISTS (SELECT 1 FROM garmin_tokens WHERE user_id = u.id) THEN 1 ELSE 0 END as garmin_connected,
             CASE WHEN EXISTS (SELECT 1 FROM suunto_tokens WHERE user_id = u.id) THEN 1 ELSE 0 END as suunto_connected,
             CASE WHEN EXISTS (SELECT 1 FROM trainerday_tokens WHERE user_id = u.id) THEN 1 ELSE 0 END as trainerday_connected,
+            CASE WHEN EXISTS (SELECT 1 FROM wahoo_tokens WHERE user_id = u.id AND lost_at IS NULL) THEN 1 ELSE 0 END as wahoo_connected,
             CASE WHEN EXISTS (SELECT 1 FROM discount_redemptions dr WHERE dr.user_id = u.id AND dr.granted_until IS NOT NULL AND dr.grant_closed_at IS NULL)
                    AND NOT EXISTS (SELECT 1 FROM revenuecat_events re WHERE re.app_user_id = CAST(u.id AS TEXT) AND re.type IN ('INITIAL_PURCHASE', 'RENEWAL', 'UNCANCELLATION') AND COALESCE(re.store, '') != 'PROMOTIONAL' AND COALESCE(re.environment, 'PRODUCTION') = 'PRODUCTION')
                  THEN 1 ELSE 0 END as is_free_promo,
@@ -834,6 +835,12 @@ const CONNECTION_SOURCES = [
     lastData: `(SELECT MAX(start_date) FROM activities WHERE user_id = u.id AND suunto_workout_id IS NOT NULL)`,
   },
   {
+    key: "wahoo", label: "Wahoo",
+    connected: `EXISTS (SELECT 1 FROM wahoo_tokens WHERE user_id = u.id AND lost_at IS NULL)`,
+    lastData: `(SELECT MAX(start_date) FROM activities WHERE user_id = u.id AND wahoo_workout_id IS NOT NULL)`,
+    since: `(SELECT connected_at FROM wahoo_tokens WHERE user_id = u.id)`,
+  },
+  {
     key: "apple_health", label: "Apple Health",
     connected: `COALESCE(u.apple_health_connected, 0) = 1 OR EXISTS (SELECT 1 FROM activities WHERE user_id = u.id AND healthkit_workout_id IS NOT NULL)`,
     lastData: `(SELECT MAX(d) FROM (
@@ -1208,6 +1215,7 @@ const TRIAGE_CONNECTIONS = [
   ["garmin_connected", "Garmin"],
   ["suunto_connected", "Suunto"],
   ["trainerday_connected", "TrainerDay"],
+  ["wahoo_connected", "Wahoo"],
   ["apple_health_connected", "Apple Health"],
   ["apple_watch_connected", "Apple Watch"],
 ];
@@ -1257,7 +1265,7 @@ function computeNeedsAttention(userRows = [], outOfMessageEvents = [], options =
     const signupMs = parseAdminTimestamp(signupRaw);
     const ageHours = signupMs !== null ? (now - signupMs) / HOUR_MS : null;
 
-    const hasWatch = Boolean(u.garmin_connected || u.suunto_connected || u.apple_watch_connected);
+    const hasWatch = Boolean(u.garmin_connected || u.suunto_connected || u.wahoo_connected || u.apple_watch_connected);
     const connections = TRIAGE_CONNECTIONS.filter(([col]) => Number(u[col]) === 1).map(([, label]) => label);
     const activitiesCount = Number(u.activities_count) || 0;
     const chatCount = Number(u.chat_count) || 0;
@@ -1425,6 +1433,7 @@ router.get("/api/admin/needs-attention", authenticateToken, async (req, res) => 
                 CASE WHEN EXISTS (SELECT 1 FROM garmin_tokens WHERE user_id = u.id) THEN 1 ELSE 0 END AS garmin_connected,
                 CASE WHEN EXISTS (SELECT 1 FROM suunto_tokens WHERE user_id = u.id) THEN 1 ELSE 0 END AS suunto_connected,
                 CASE WHEN EXISTS (SELECT 1 FROM trainerday_tokens WHERE user_id = u.id) THEN 1 ELSE 0 END AS trainerday_connected,
+                CASE WHEN EXISTS (SELECT 1 FROM wahoo_tokens WHERE user_id = u.id AND lost_at IS NULL) THEN 1 ELSE 0 END AS wahoo_connected,
                 CASE WHEN COALESCE(u.apple_health_connected, 0) = 1
                        OR EXISTS (SELECT 1 FROM activities WHERE user_id = u.id AND healthkit_workout_id IS NOT NULL)
                        OR EXISTS (SELECT 1 FROM biometrics WHERE user_id = u.id AND COALESCE(from_garmin, 0) = 0 AND (sleep_minutes > 0 OR hrv_sdnn > 0 OR steps > 0 OR resting_hr > 0 OR active_calories > 0 OR vo2_max > 0))

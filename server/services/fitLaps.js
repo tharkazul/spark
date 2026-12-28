@@ -25,9 +25,12 @@ function readUnsigned(buf, at, size, bigEndian) {
   return value === 2 ** (8 * size) - 1 ? null : value;
 }
 
-/** Every lap and length message in the file, in order: { laps: [...], lengths: [...] }. */
-function readMessages(buf) {
-  const found = { [LAP]: [], [LENGTH]: [] };
+/**
+ * The messages of the asked types, in file order: { [message number]: [{ name: value }] }.
+ * wanted: { [message number]: { [field number]: "name" } }.
+ */
+function readMessages(buf, wanted) {
+  const found = Object.fromEntries(Object.keys(wanted).map((k) => [k, []]));
   let at = 0;
   while (at < buf.length) {
     if (buf.length - at < 12 || buf.toString("latin1", at + 8, at + 12) !== ".FIT") {
@@ -60,7 +63,7 @@ function readMessages(buf) {
       }
       const def = definitions[compressed ? (header >> 5) & 0x03 : header & 0x0f];
       if (!def || at + def.size > end) throw new Error("FIT file is damaged");
-      const names = FIELDS[def.message];
+      const names = wanted[def.message];
       if (names) {
         const message = {};
         for (const f of def.fields) if (names[f.number]) message[names[f.number]] = readUnsigned(buf, at + f.at, f.size, def.bigEndian);
@@ -70,7 +73,7 @@ function readMessages(buf) {
     }
     at = end + 2; // the checksum
   }
-  return { laps: found[LAP], lengths: found[LENGTH] };
+  return found;
 }
 
 const seconds = (ms) => Math.round((ms || 0) / 100) / 10;
@@ -81,7 +84,7 @@ const seconds = (ms) => Math.round((ms || 0) / 100) / 10;
  * slow its pace. [] when there aren't two laps or none has a distance.
  */
 function poolSwimLaps(buf) {
-  const { laps, lengths } = readMessages(buf);
+  const { [LAP]: laps, [LENGTH]: lengths } = readMessages(buf, FIELDS);
   const byIndex = new Map(lengths.map((l, i) => [l.index === null || l.index === undefined ? i : l.index & 0x0fff, l]));
   const list = laps.map((lap, i) => {
     const distance = (lap.distanceCm || 0) / 100;
@@ -106,4 +109,4 @@ function poolSwimLaps(buf) {
   return list.length >= 2 && list.some((l) => l.distance > 0) ? list : [];
 }
 
-module.exports = { poolSwimLaps };
+module.exports = { poolSwimLaps, readMessages };

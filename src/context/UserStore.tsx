@@ -124,6 +124,8 @@ const normalizeProfile = (data: any, prev?: UserProfile | null): UserProfile => 
     suunto_connected: data?.hasSuunto ?? data?.suunto_connected ?? false,
     trainerday_connected: data?.hasTrainerDay ?? data?.trainerday_connected ?? false,
     trainerday_pro: data?.trainerdayPro ?? data?.trainerday_pro ?? true,
+    wahoo_connected: data?.hasWahoo ?? data?.wahoo_connected ?? false,
+    wahoo_available: data?.wahooAvailable ?? data?.wahoo_available ?? false,
     onboarding_completed: onboardingVal === true || onboardingVal === 1,
     needsZoneSetup: Boolean(data?.needsZoneSetup ?? (isSameUser ? prev?.needsZoneSetup : false)),
     target_event: data?.targetEvent ?? data?.target_event ?? (isSameUser ? prev?.target_event : undefined),
@@ -499,6 +501,7 @@ export const UserStore: React.FC<{ children: ReactNode }> = ({ children }) => {
         user.strava_connected && 'strava',
         user.suunto_connected && 'suunto',
         user.trainerday_connected && 'trainerday',
+        user.wahoo_connected && 'wahoo',
       ]
         .filter(Boolean)
         .join(',')}`

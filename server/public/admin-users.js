@@ -180,7 +180,7 @@ function renderUserInsights() {
     const activeWeek = users.filter((u) => { const d = ageDays(u, 'last_active_at'); return d !== null && d < 7; }).length;
     const paying = users.filter((u) => ['rooka_plus', 'premium'].includes(u.subscription_tier) && !u.is_free_promo).length;
     const promoPlus = users.filter((u) => ['rooka_plus', 'premium'].includes(u.subscription_tier) && u.is_free_promo).length;
-    const withDevice = users.filter((u) => u.garmin_connected || u.suunto_connected || u.apple_watch_connected).length;
+    const withDevice = users.filter((u) => u.garmin_connected || u.suunto_connected || u.wahoo_connected || u.apple_watch_connected).length;
     document.getElementById('insightsKpiTotal').textContent = total;
     document.getElementById('insightsKpiNew').textContent = newWeek;
     document.getElementById('insightsKpiActive').textContent = activeWeek;
@@ -188,7 +188,7 @@ function renderUserInsights() {
     document.getElementById('insightsKpiPaying').textContent = paying;
     document.getElementById('insightsKpiPayingSub').textContent = `${pctOf(paying, total)}% · paid${promoPlus ? ` (+${promoPlus} free code)` : ''}`;
     document.getElementById('insightsKpiDevice').textContent = withDevice;
-    document.getElementById('insightsKpiDeviceSub').textContent = `${pctOf(withDevice, total)}% · Garmin, Suunto or Apple Watch`;
+    document.getElementById('insightsKpiDeviceSub').textContent = `${pctOf(withDevice, total)}% · Garmin, Suunto, Wahoo or Apple Watch`;
 
     document.getElementById('insightsSignups').innerHTML = signupChart(users);
 

@@ -29,7 +29,7 @@ const all = (sql, p = []) => new Promise((r, j) => db.all(sql, p, (e, rows) => (
 const get = (sql, p = []) => new Promise((r, j) => db.get(sql, p, (e, row) => (e ? j(e) : r(row || null))));
 const run = (sql, p = []) => new Promise((r, j) => db.run(sql, p, (e) => (e ? j(e) : r())));
 
-const sourceOf = (a) => (a.strava_activity_id ? "strava" : a.suunto_workout_id ? "suunto" : a.healthkit_workout_id ? "healthkit" : "manual");
+const sourceOf = (a) => (a.strava_activity_id ? "strava" : a.suunto_workout_id ? "suunto" : a.wahoo_workout_id ? "wahoo" : a.healthkit_workout_id ? "healthkit" : "manual");
 
 async function main() {
   await new Promise((r) => setTimeout(r, 2000)); // let db.js finish its migrations

@@ -8,7 +8,7 @@
  */
 const db = require("./db");
 const { dedupeActivities } = require("./seasonPlan");
-const { noStravaDataSql } = require("./stravaData");
+const { othersMaySeeSql } = require("./stravaData");
 
 const dbAll = (sql, params = []) => new Promise((resolve) => db.all(sql, params, (err, rows) => resolve(err || !rows ? [] : rows)));
 
@@ -77,7 +77,7 @@ async function getAchievements(userId, { withStrava = true } = {}) {
      JOIN users u ON u.id = a.user_id
      WHERE a.user_id = ?
        AND (a.is_hidden IS NULL OR a.is_hidden = 0)
-       ${withStrava ? "" : `AND ${noStravaDataSql("a")}`}
+       ${withStrava ? "" : `AND ${othersMaySeeSql("a")}`}
        AND a.start_date IS NOT NULL
        AND COALESCE(a.rooka_score, 0) > 0
        AND substr(a.start_date, 1, 10) >= '2026-01-01'

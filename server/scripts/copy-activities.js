@@ -44,6 +44,8 @@ const SKIP_COLUMNS = new Set([
   "user_id",
   "strava_activity_id",
   "suunto_workout_id",
+  "wahoo_workout_id",
+  "wahoo_values",
   "healthkit_workout_id",
   "linked_activity_id",
   "linked_activity_name",

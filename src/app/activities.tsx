@@ -12,6 +12,7 @@ import { useActivities } from '../context/ActivityStore';
 import { useLanguage } from '../context/LanguageContext';
 import { formatPaceOrSpeed, getPaceParts } from '../utils/paceFormat';
 import { formatRelativeDay, formatDistance, formatDuration } from '../utils/format';
+import { sourceAttribution } from '../utils/sourceAttribution';
 
 export default function ActivitiesScreen() {
   useTrackScreen('activities');
@@ -22,7 +23,7 @@ export default function ActivitiesScreen() {
   const formattedActivities = activities.map((act) => ({
     id: String(act.id),
     title: act.name,
-    garminAttribution: act.garmin_attribution,
+    attribution: sourceAttribution(act),
     type: act.sport_type,
     distanceKm: act.distance_km,
     durationMin: act.moving_time_min,
@@ -59,7 +60,7 @@ export default function ActivitiesScreen() {
                 <Text numberOfLines={1} className="text-theme-text font-bold text-base">
                   {item.title}
                 </Text>
-                <GarminAttribution label={item.garminAttribution} className="mt-0.5" />
+                <GarminAttribution label={item.attribution} className="mt-0.5" />
                 <Text className="text-theme-muted text-xs mt-0.5">
                   {item.relativeDate}
                 </Text>

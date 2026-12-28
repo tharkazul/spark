@@ -14,6 +14,8 @@ export interface UseConnectedDevicesReturn {
   hasSuunto: boolean;
   /** TrainerDay calendar (bike sessions only, ridden in ERG mode); false for a free TrainerDay account. */
   hasTrainerDay: boolean;
+  /** Wahoo bike computer (bike sessions only). */
+  hasWahoo: boolean;
   hasAppleWatch: boolean;
   hasAnyDevices: boolean;
   isChecking: boolean;
@@ -45,7 +47,8 @@ export function useConnectedDevices(): UseConnectedDevicesReturn {
   const hasSuunto = Boolean(user?.suunto_connected || (user as any)?.hasSuunto);
   // TrainerDay only takes workouts from paid accounts, so a free one is no send target.
   const hasTrainerDay = Boolean(user?.trainerday_connected && user?.trainerday_pro !== false);
-  const hasCloudDevices = hasGarmin || hasSuunto || hasTrainerDay;
+  const hasWahoo = Boolean(user?.wahoo_connected);
+  const hasCloudDevices = hasGarmin || hasSuunto || hasTrainerDay || hasWahoo;
 
   const checkDevices = useCallback(async () => {
     try {
@@ -117,6 +120,7 @@ export function useConnectedDevices(): UseConnectedDevicesReturn {
     hasGarmin,
     hasSuunto,
     hasTrainerDay,
+    hasWahoo,
     hasAppleWatch,
     hasAnyDevices,
     isChecking,

@@ -71,6 +71,7 @@ import { GarminAttribution } from '../ui/GarminAttribution';
 import { PoweredByStrava, ViewOnStrava } from '../ui/StravaBrand';
 import { UserAvatar } from '../ui/UserAvatar';
 import { BottomSheetModal } from '../ui/BottomSheetModal';
+import { sourceAttribution } from '../../utils/sourceAttribution';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -1058,7 +1059,7 @@ export const ActivityDetailView: React.FC<ActivityDetailViewProps> = ({
           <Text className="text-2xl font-extrabold text-theme-text tracking-tight">
             {activity?.name || t('activityDetail.workoutTelemetry')}
           </Text>
-          <GarminAttribution label={activity?.garmin_attribution} className="mt-0.5" />
+          <GarminAttribution label={sourceAttribution(activity)} className="mt-0.5" />
 
           <View className="flex-row items-center gap-x-2 mt-1 mb-2">
             <SportMedallion sport={activity?.sport_type} title={activity?.name} size={24} />

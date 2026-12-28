@@ -14,7 +14,7 @@ async function readAppleHealthConnected(): Promise<boolean> {
 
 export interface UseActivitySourcesReturn {
   hasAppleHealth: boolean;
-  /** Any source that brings workouts in: Apple Health, Strava, Garmin or Suunto. */
+  /** Any source that brings workouts in: Apple Health, Strava, Garmin, Suunto or Wahoo. */
   hasActivitySource: boolean;
 }
 
@@ -51,7 +51,8 @@ export function useActivitySources(): UseActivitySourcesReturn {
     user?.strava_connected ||
       (user as any)?.strava_athlete_id ||
       user?.garmin_connected ||
-      user?.suunto_connected
+      user?.suunto_connected ||
+      user?.wahoo_connected
   );
 
   return { hasAppleHealth, hasActivitySource: hasAppleHealth || hasCloudSource };

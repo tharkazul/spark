@@ -30,6 +30,7 @@ export interface SocialFeedActivity {
   linked_activity_id?: number | string | null;
   linked_activity_name?: string | null;
   garmin_attribution?: string | null;
+  wahoo_attribution?: string | null;
 }
 
 export interface SocialConnection {
@@ -59,6 +60,8 @@ export interface LeaderboardResponse {
   topActivities?: any[];
   /** Some of the athlete's own workouts of this week came from Strava, so they don't count here. */
   strava_excluded?: boolean;
+  /** The same for Wahoo. */
+  wahoo_excluded?: boolean;
 }
 
 export interface MentionUser {

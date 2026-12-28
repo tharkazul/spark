@@ -26,7 +26,7 @@ const run = (sql, p = []) => new Promise((res, rej) => db.run(sql, p, function (
 /** Strava is off for everyone unless the server says otherwise (22 Dec 2026). */
 const stravaEnabled = () => process.env.STRAVA_ENABLED === "1";
 
-const hasOtherSource = (a) => Boolean(a.garmin_activity_id || a.suunto_workout_id || a.healthkit_workout_id);
+const hasOtherSource = (a) => Boolean(a.garmin_activity_id || a.suunto_workout_id || a.healthkit_workout_id || a.wahoo_workout_id);
 const isLoggedByHand = (a) => a.id < 0; // manual workouts get a negative id
 const isOwn = (a) => hasOtherSource(a) || isLoggedByHand(a);
 // An old migration copied the row's own id (a timestamp) into strava_activity_id. Real Strava

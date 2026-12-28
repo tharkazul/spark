@@ -34,6 +34,9 @@ export interface UserProfile {
   trainerday_connected?: boolean;
   /** False when the TrainerDay account is free: TrainerDay only takes workouts from paid accounts. */
   trainerday_pro?: boolean;
+  wahoo_connected?: boolean;
+  /** Whether to offer Wahoo at all: only a test group until it's open to everyone. */
+  wahoo_available?: boolean;
   /** Consent to send data to the AI coach (Google Gemini): null = not answered yet. */
   aiConsent?: boolean | null;
   /** Usage statistics (which screens and buttons are used); on unless the athlete turned them off. */

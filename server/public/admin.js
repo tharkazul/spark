@@ -44,6 +44,7 @@ const CONNECTIONS = [
     ['garmin_connected', 'Garmin'],
     ['suunto_connected', 'Suunto'],
     ['trainerday_connected', 'TrainerDay'],
+    ['wahoo_connected', 'Wahoo'],
     ['apple_health_connected', 'Apple Health'],
     ['apple_watch_connected', 'Apple Watch'],
 ];
@@ -53,7 +54,7 @@ const DEVICES = [
 ];
 const TAG_STYLE = {
     Strava: 'bg-orange-100 text-orange-800', Garmin: 'bg-blue-100 text-blue-800', Suunto: 'bg-red-100 text-red-800',
-    TrainerDay: 'bg-indigo-100 text-indigo-800',
+    TrainerDay: 'bg-indigo-100 text-indigo-800', Wahoo: 'bg-sky-100 text-sky-800',
     'Apple Health': 'bg-pink-100 text-pink-800', 'Apple Watch': 'bg-purple-100 text-purple-800',
     iOS: 'bg-gray-800 text-white', Android: 'bg-green-100 text-green-800',
 };

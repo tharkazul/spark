@@ -52,6 +52,8 @@ export interface Activity {
   linked_activity_name?: string | null;
   /** "Garmin <device model>" when Garmin data is in this workout (Garmin's brand rules); shown under the title. */
   garmin_attribution?: string | null;
+  /** "Wahoo" when Wahoo data is in this workout. Only sent to the athlete it belongs to. */
+  wahoo_attribution?: string | null;
   /** This workout on Strava, when Strava data is in it. Only sent to the athlete it belongs to. */
   strava_url?: string | null;
   /** Post to Strava, for the athlete's own hand-logged workouts: a button, or the link once posted. */

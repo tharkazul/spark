@@ -290,6 +290,9 @@ export const integrationsApi = {
     apiClient<{ success?: boolean; message: string }>('/api/user/disconnect/trainerday', {
       method: 'POST',
     }),
+  getWahooConnectUrl: () => apiClient<{ url: string }>('/api/wahoo/connect'),
+  disconnectWahoo: () => apiClient<{ message: string }>('/api/user/disconnect/wahoo', { method: 'POST' }),
+  syncWahoo: () => apiClient<{ success: boolean; synced: number }>('/api/sync-wahoo', { method: 'POST' }),
   getStravaShareSettings: () =>
     apiClient<StravaShareSettingsResponse>('/api/user/strava-share-settings'),
   saveStravaShareSettings: (shareSettings: Record<string, StravaShareFlags>) =>

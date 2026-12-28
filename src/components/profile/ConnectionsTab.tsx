@@ -14,6 +14,7 @@ import { LIVE_COACHING_ENABLED, STRAVA_ENABLED } from '../../constants/features'
 import { Card } from '../ui/Card';
 import { ConnectWithStravaButton } from '../ui/StravaBrand';
 import { StravaPostCard } from './StravaPostCard';
+import { WahooCard } from './WahooCard';
 import { LiveCoachingCard } from './LiveCoachingCard';
 import { SportMedallion } from '../ui/SportMedallion';
 
@@ -772,6 +773,8 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
           </View>
         )}
       </Card>
+
+      <WahooCard />
 
       <StravaPostCard />
 

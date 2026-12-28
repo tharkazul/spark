@@ -31,6 +31,7 @@ export interface LeaderboardSubTabProps {
   questLeaderboard?: LeaderboardEntry[];
   /** The athlete has Strava workouts this week, which don't count here (Strava's rules). */
   stravaExcluded?: boolean;
+  wahooExcluded?: boolean;
   hasAccess?: boolean;
   onOpenAthleteProfile?: (userId: number | string) => void;
   onOpenAddFriends?: () => void;
@@ -44,6 +45,7 @@ export const LeaderboardSubTab: React.FC<LeaderboardSubTabProps> = ({
   rookaLeaderboard: controlledRooka,
   questLeaderboard: controlledQuests,
   stravaExcluded: controlledStravaExcluded,
+  wahooExcluded: controlledWahooExcluded,
   hasAccess: controlledHasAccess,
   onOpenAthleteProfile,
   onOpenAddFriends,
@@ -61,6 +63,7 @@ export const LeaderboardSubTab: React.FC<LeaderboardSubTabProps> = ({
   const [internalRookaLeaderboard, setInternalRookaLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [internalQuestLeaderboard, setInternalQuestLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [internalStravaExcluded, setInternalStravaExcluded] = useState(false);
+  const [internalWahooExcluded, setInternalWahooExcluded] = useState(false);
 
   const isControlled = type !== undefined;
   const currentType = type ?? internalActiveTab;
@@ -71,6 +74,7 @@ export const LeaderboardSubTab: React.FC<LeaderboardSubTabProps> = ({
   const rookaLeaderboard = controlledRooka ?? internalRookaLeaderboard;
   const questLeaderboard = controlledQuests ?? internalQuestLeaderboard;
   const stravaExcluded = controlledStravaExcluded ?? internalStravaExcluded;
+  const wahooExcluded = controlledWahooExcluded ?? internalWahooExcluded;
 
   useEffect(() => {
     if (isControlled) return;
@@ -91,6 +95,7 @@ export const LeaderboardSubTab: React.FC<LeaderboardSubTabProps> = ({
           setInternalQuestLeaderboard(res.questLeaderboard.map((item, idx) => ({ ...item, rank: idx + 1 })));
         }
         setInternalStravaExcluded(!!res?.strava_excluded);
+        setInternalWahooExcluded(!!res?.wahoo_excluded);
       })
       .catch((err) => console.log('Leaderboard fetch error:', err))
       .finally(() => {
@@ -173,6 +178,9 @@ export const LeaderboardSubTab: React.FC<LeaderboardSubTabProps> = ({
       </Text>
       {stravaExcluded && !loading && currentType === 'rooka' ? (
         <Text className="text-xs text-theme-muted text-center leading-relaxed px-4">{t('social.stravaNotCounted')}</Text>
+      ) : null}
+      {wahooExcluded && !loading && currentType === 'rooka' ? (
+        <Text className="text-xs text-theme-muted text-center leading-relaxed px-4">{t('wahoo.notCounted')}</Text>
       ) : null}
 
       {/* SECOND-LEVEL FILTER CHIPS: Rooka score | 7-Day Quests */}

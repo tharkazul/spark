@@ -56,6 +56,7 @@ function isPostable(a) {
     !a.garmin_activity_id &&
     !a.suunto_workout_id &&
     !a.healthkit_workout_id &&
+    !a.wahoo_workout_id &&
     !a.strava_activity_id
   );
 }
