@@ -14,12 +14,18 @@ import { RaceSuggestion } from '../../utils/racePick';
 export function RaceNameField({
   value,
   disabled,
+  label,
+  placeholder,
+  inputClassName = 'p-2.5 border-theme-border',
   formatDate,
   onChangeText,
   onPick,
 }: {
   value: string;
   disabled?: boolean;
+  label: string;
+  placeholder: string;
+  inputClassName?: string;
   formatDate: (date: string) => string;
   onChangeText: (text: string) => void;
   onPick: (race: RaceSuggestion) => void;
@@ -62,8 +68,8 @@ export function RaceNameField({
     <View className="gap-1">
       <TextInput
         editable={!disabled}
-        accessibilityLabel={t('onboarding.raceNameLabel')}
-        placeholder={t('onboarding.raceNamePlaceholder')}
+        accessibilityLabel={label}
+        placeholder={placeholder}
         placeholderTextColor={theme.textSecondary}
         autoCorrect={false}
         value={value}
@@ -72,7 +78,7 @@ export function RaceNameField({
         onBlur={() => {
           hideTimer.current = setTimeout(close, 200);
         }}
-        className="p-2.5 bg-theme-card border border-theme-border rounded-control text-theme-text text-xs font-bold"
+        className={`${inputClassName} bg-theme-card border rounded-control text-theme-text text-xs font-bold`}
       />
       {results.length > 0 && !disabled ? (
         <View className="bg-theme-card border border-theme-border rounded-control overflow-hidden">

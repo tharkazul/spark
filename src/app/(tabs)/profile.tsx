@@ -510,6 +510,7 @@ export default function ProfileScreen() {
 
       {/* Swipeable View Pager / ScrollView Container */}
       <ScrollView
+        keyboardShouldPersistTaps="handled"
         ref={scrollViewRef}
         horizontal
         pagingEnabled
@@ -546,6 +547,7 @@ export default function ProfileScreen() {
         {/* TRAINING TAB PAGE */}
         <View style={{ width: SCREEN_WIDTH }} className="flex-1">
           <ScrollView
+            keyboardShouldPersistTaps="handled"
             className="flex-1 px-4 pt-4"
             contentContainerStyle={{ paddingBottom: tabBarInset }}
             showsVerticalScrollIndicator={false}

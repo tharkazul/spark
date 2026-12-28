@@ -1331,6 +1331,8 @@ export default function OnboardingWizard() {
                             </Text>
                             <RaceNameField
                               value={raceName}
+                              label={t('onboarding.raceNameLabel')}
+                              placeholder={t('onboarding.raceNamePlaceholder')}
                               disabled={isStreamingMessage}
                               formatDate={formatDateDisplay}
                               onChangeText={handleRaceNameChange}

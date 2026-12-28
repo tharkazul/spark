@@ -183,6 +183,7 @@ export default function ProgressScreen() {
       {/* SWIPABLE HORIZONTAL PAGER VIEW */}
       <PagerLockContext.Provider value={lockPagers}>
       <Animated.ScrollView
+        keyboardShouldPersistTaps="handled"
         ref={horizontalScrollViewRef}
         horizontal
         pagingEnabled
@@ -197,6 +198,7 @@ export default function ProgressScreen() {
         {/* PAGE 0: OVERVIEW */}
         <View style={{ width: SCREEN_WIDTH }} className="flex-1">
           <ScrollView
+            keyboardShouldPersistTaps="handled"
             className="flex-1 px-5 pt-2"
             contentContainerStyle={{ paddingBottom: tabBarInset }}
             showsVerticalScrollIndicator={false}

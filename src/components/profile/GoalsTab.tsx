@@ -11,7 +11,9 @@ import { Card } from '../ui/Card';
 import { ScalePressable } from '../ui/ScalePressable';
 import { EventDatePickerSheet } from '../ui/EventDatePickerSheet';
 import { useSeason } from '../../context/SeasonStore';
-import { EVENT_TYPES, EventType } from '../../types/season';
+import { EventType } from '../../types/season';
+import { distanceChoices, pickedDistance, raceHints, RaceSuggestion } from '../../utils/racePick';
+import { RaceNameField } from '../goal/RaceNameField';
 
 export interface MilestoneRow {
   id: string;
@@ -72,6 +74,8 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({ onDone, onSaved }) => {
   const [pickerInitialDate, setPickerInitialDate] = useState<string>('');
 
   const [milestones, setMilestones] = useState<MilestoneRow[]>([]);
+  // Races picked from the list, per goal. dateSet: the date shown is right for that race.
+  const [picks, setPicks] = useState<Record<string, { race: RaceSuggestion; dateSet: boolean }>>({});
   // Autosave: only persist after the athlete actually changed something (not after loading)
   const dirtyRef = useRef(false);
   const markDirty = () => {
@@ -209,6 +213,30 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({ onDone, onSaved }) => {
     );
   };
 
+  const handlePickRace = (id: string, race: RaceSuggestion) => {
+    Haptics.selectionAsync();
+    markDirty();
+    setPicks((prev) => ({ ...prev, [id]: { race, dateSet: Boolean(race.date) } }));
+    setMilestones((prev) =>
+      prev.map((m) =>
+        m.id === id
+          ? { ...m, eventName: race.name, eventDate: race.date || m.eventDate, eventType: pickedDistance(race) }
+          : m
+      )
+    );
+  };
+
+  const handleRaceNameChange = (id: string, name: string) => {
+    const wasPicked = Boolean(picks[id]);
+    if (wasPicked) setPicks(({ [id]: _, ...rest }) => rest);
+    markDirty();
+    // Another name can be another distance. The date stays: a goal without one is not saved,
+    // so clearing it here would remove the goal while the athlete is typing.
+    setMilestones((prev) =>
+      prev.map((m) => (m.id === id ? { ...m, eventName: name, eventType: wasPicked ? '' : m.eventType } : m))
+    );
+  };
+
   const handleOpenDatePicker = (milestone: MilestoneRow) => {
     Haptics.selectionAsync();
     setActiveMilestoneId(milestone.id);
@@ -219,6 +247,9 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({ onDone, onSaved }) => {
   const handleConfirmDate = (dateStr: string) => {
     if (activeMilestoneId) {
       handleUpdateMilestone(activeMilestoneId, 'eventDate', dateStr);
+      setPicks((prev) =>
+        prev[activeMilestoneId] ? { ...prev, [activeMilestoneId]: { ...prev[activeMilestoneId], dateSet: true } } : prev
+      );
     }
   };
 
@@ -445,6 +476,9 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({ onDone, onSaved }) => {
           <View className="gap-y-4">
             {milestones.map((row) => {
               const isRace = row.goalType === 'race';
+              const pick = picks[row.id];
+              const race = pick?.race ?? null;
+              const hints = raceHints(race, pick?.dateSet ? row.eventDate : '', row.eventType);
               return (
                 <View
                   key={row.id}
@@ -512,12 +546,14 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({ onDone, onSaved }) => {
                           <Text className="text-xs font-bold text-theme-muted mb-1">
                             {t('goals.raceEventName')}
                           </Text>
-                          <TextInput
+                          <RaceNameField
                             value={row.eventName}
-                            onChangeText={(val) => handleUpdateMilestone(row.id, 'eventName', val)}
+                            label={t('goals.raceEventName')}
                             placeholder={t('goals.raceEventPlaceholder')}
-                            placeholderTextColor={theme.textSecondary}
-                            className="bg-theme-card rounded-control p-3 text-xs text-theme-text font-bold border border-theme-border/50"
+                            inputClassName="p-3 border-theme-border/50"
+                            formatDate={formatDateDisplay}
+                            onChangeText={(val) => handleRaceNameChange(row.id, val)}
+                            onPick={(picked) => handlePickRace(row.id, picked)}
                           />
                         </View>
 
@@ -539,13 +575,24 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({ onDone, onSaved }) => {
                             </Text>
                             <Ionicons name="calendar-outline" size={15} color={theme.tint} />
                           </TouchableOpacity>
+                          {hints.includes('noDate') ? (
+                            <Text className="text-xs text-theme-muted mt-1">{t('onboarding.raceNoDateHint')}</Text>
+                          ) : null}
+                          {hints.includes('days') && race?.date && race.lastDay ? (
+                            <Text className="text-xs text-theme-muted mt-1">
+                              {t('onboarding.raceDaysHint', {
+                                from: formatDateDisplay(race.date),
+                                to: formatDateDisplay(race.lastDay),
+                              })}
+                            </Text>
+                          ) : null}
                         </View>
 
                         {/* EVENT TYPE: drives the season plan (phases, taper, long sessions) */}
                         <View>
                           <Text className="text-xs font-bold text-theme-muted mb-1.5">{t('goal.eventTypeLabel')}</Text>
-                          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-                            {EVENT_TYPES.map((type) => {
+                          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6 }}>
+                            {distanceChoices(race).map((type) => {
                               const selected = row.eventType === type;
                               return (
                                 <TouchableOpacity
@@ -564,7 +611,11 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({ onDone, onSaved }) => {
                               );
                             })}
                           </ScrollView>
-                          {!row.eventType && <Text className="text-[11px] text-theme-muted mt-1">{t('goal.eventTypeAuto')}</Text>}
+                          {!row.eventType && (
+                            <Text className="text-xs text-theme-muted mt-1">
+                              {hints.includes('distance') ? t('onboarding.raceDistanceHint') : t('goal.eventTypeAuto')}
+                            </Text>
+                          )}
                         </View>
 
                         {/* TARGET SELECTION: FINISH RACE vs TIME GOAL */}
