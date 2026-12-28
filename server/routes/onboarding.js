@@ -11,6 +11,7 @@ const { hasAiConsent, ensureConsentPrompt } = require('../services/aiConsent');
 const athleteFacts = require('../services/athleteFacts');
 const { describeAvailability, benchmarkDate, fitWeekToAvailability } = require('../services/availabilityFit');
 const seasonPlan = require('../services/seasonPlan');
+const { targetCtlFor } = require("../services/goalTargets");
 const { findRace } = require('../services/raceList');
 
 // Names of cycling races rarely say so ("Mallorca 312"), and those athletes shouldn't get a run test.
@@ -433,7 +434,6 @@ router.post('/finalize', authenticateToken, async (req, res) => {
     trainingAvailability,
     targetEvent,
     eventDate,
-    targetCtl,
     gender,
     language,
     age,
@@ -649,7 +649,7 @@ router.post('/finalize', authenticateToken, async (req, res) => {
                 userId,
                 finalEventName,
                 eventDate || '',
-                parseFloat(targetCtl || (reqGoalType === 'physiological' ? 70 : 90)),
+                targetCtlFor(eventType),
                 reqGoalType,
                 reqTargetMode,
                 reqTargetValue,

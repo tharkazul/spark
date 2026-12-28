@@ -82,6 +82,7 @@ function detectEventType(name = "", discipline = "") {
   if (/sprint/.test(s) && /tri/.test(s)) return "sprint_tri";
   if (/triat|triathlon|duathlon/.test(s)) return "olympic_tri";
   if (/half|halve|halbmarathon|semi|medio/.test(s) && /mara/.test(s)) return "half";
+  if (/\b(media|meia)[\s-]*mara/.test(s)) return "half";
   if (/21[.,]1|21\s*km/.test(s)) return "half";
   if (/mara/.test(s)) return "marathon";
   if (/\b10\s*k(m)?\b|10\s*(km|kilomet)|tien\s*km|zevenheuvelen|damloop|dam\s*tot/.test(s)) return "10k";

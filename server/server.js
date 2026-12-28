@@ -364,6 +364,8 @@ process.on("uncaughtException", (err, origin) => {
 });
 
 const PORT = process.env.PORT || 3001;
+require("./services/goalTargets").correctSavedGoals().catch((err) => console.error("[Goals] correction failed:", err.message));
+
 server.listen(PORT, () => {
   console.log(`Server is running on port ${PORT}`);
   // Usernames that are still an email address get a handle (safe to run on every start).

@@ -1,5 +1,6 @@
 const { stravaEnabled } = require('../services/stravaRemoval');
 const seasonPlan = require('../services/seasonPlan');
+const { targetCtlFor } = require("../services/goalTargets");
 const athleteFacts = require('../services/athleteFacts');
 const express = require("express");
 const router = express.Router();
@@ -534,7 +535,6 @@ router.post("/api/user/settings/coach", authenticateToken, (req, res) => {
 
     const targetEvent = req.body.targetEvent !== undefined ? req.body.targetEvent : req.body.target_event;
     const eventDate = req.body.eventDate !== undefined ? req.body.eventDate : req.body.event_date;
-    const targetCtl = req.body.targetCtl !== undefined ? req.body.targetCtl : req.body.target_ctl;
     const reqGoalType = req.body.goalType !== undefined ? req.body.goalType : req.body.goal_type;
     const reqTargetMode = req.body.targetMode !== undefined ? req.body.targetMode : req.body.target_mode;
     const reqTargetValue = req.body.targetValue !== undefined ? req.body.targetValue : req.body.target_value;
@@ -555,7 +555,6 @@ router.post("/api/user/settings/coach", authenticateToken, (req, res) => {
       if (hasRealGoal) {
         const finalName = cleanEventName || (finalGoalType === 'physiological' ? 'Physiological Goal' : 'Target Goal');
         const finalDate = eventDate || '';
-        const finalCtl = targetCtl ? parseFloat(targetCtl) : 70;
         const finalMode = reqTargetMode || (finalGoalType === 'physiological' ? 'weight' : 'finish');
         const finalValue = reqTargetValue || '';
         const resolvedEventType =
@@ -570,7 +569,7 @@ router.post("/api/user/settings/coach", authenticateToken, (req, res) => {
             () => {
               db.run(
                 `INSERT INTO milestones (user_id, name, date, target_ctl, is_main, goal_type, target_mode, target_value, target_weight, target_vo2max, event_type) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)`,
-                [req.user.id, finalName, finalDate, finalCtl, finalGoalType, finalMode, finalValue, finalWeight, finalVo2, resolvedEventType],
+                [req.user.id, finalName, finalDate, targetCtlFor(resolvedEventType), finalGoalType, finalMode, finalValue, finalWeight, finalVo2, resolvedEventType],
                 () => {
                   require("../services/goals").afterGoalsChanged(req.user.id);
                   resolve();

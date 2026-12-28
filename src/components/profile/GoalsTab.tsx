@@ -28,32 +28,6 @@ export interface MilestoneRow {
   eventType: EventType | ''; // '' = detected from the name on the server
 }
 
-// Auto-calculate Target CTL based on Event Title and Distance Keywords
-export function calculateTargetCTL(eventName: string): number {
-  const name = (eventName || '').toLowerCase();
-
-  if (name.includes('140.6') || name.includes('full ironman') || (name.includes('ironman') && !name.includes('half') && !name.includes('70.3'))) {
-    return 130;
-  }
-  if (name.includes('70.3') || name.includes('half ironman') || name.includes('middle distance')) {
-    return 95;
-  }
-  if (name.includes('marathon') || name.includes('42.2') || name.includes('42k') || name.includes('42 km')) {
-    return 90;
-  }
-  if (name.includes('half marathon') || name.includes('21.1') || name.includes('21k') || name.includes('21 km') || name.includes('half')) {
-    return 70;
-  }
-  if (name.includes('olympic') || name.includes('standard') || name.includes('10k') || name.includes('10 km')) {
-    return 50;
-  }
-  if (name.includes('sprint') || name.includes('5k') || name.includes('5 km') || name.includes('park run') || name.includes('parkrun')) {
-    return 35;
-  }
-
-  return 70; // Default target CTL
-}
-
 export interface GoalsTabProps {
   onDone?: () => void;
   onSaved?: () => void;
@@ -271,7 +245,6 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({ onDone, onSaved }) => {
       id: m.id,
       name: m.eventName,
       date: m.eventDate,
-      target_ctl: calculateTargetCTL(m.eventName),
       is_main: m.isARace ? 1 : 0,
       goal_type: m.goalType,
       target_mode: m.targetMode,
@@ -288,11 +261,9 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({ onDone, onSaved }) => {
       await goalsStorage.setGoals(payload, user?.id);
 
       if (primaryGoal) {
-        const calculatedCTL = calculateTargetCTL(primaryGoal.eventName);
         await userApi.updateSettings({
           target_event: primaryGoal.eventName,
           event_date: primaryGoal.eventDate,
-          target_ctl: calculatedCTL,
           goal_type: primaryGoal.goalType,
           goalType: primaryGoal.goalType,
           target_weight: primaryGoal.targetWeight ? parseFloat(primaryGoal.targetWeight) : undefined,
@@ -309,7 +280,6 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({ onDone, onSaved }) => {
         await userApi.updateSettings({
           target_event: '',
           event_date: '',
-          target_ctl: 70,
           goal_type: 'race',
           goalType: 'race',
           target_weight: null,

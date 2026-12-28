@@ -42,7 +42,6 @@ import { getCoachAvatarSource, getCoachDisplayName } from '../../utils/avatarUti
 import { TodayActionButton } from '../home/today/TodayControls';
 import { MarkdownText } from '../chat/MarkdownText';
 import { EventDatePickerSheet } from '../ui/EventDatePickerSheet';
-import { calculateTargetCTL } from '../profile/GoalsTab';
 import { RaceNameField } from '../goal/RaceNameField';
 import { EventType } from '../../types/season';
 import { distanceChoices, pickedDistance, raceHints, RaceSuggestion } from '../../utils/racePick';
@@ -367,7 +366,6 @@ export default function OnboardingWizard() {
   const [targetMode, setTargetMode] = useState<'finish' | 'time'>('finish');
   const [targetValue, setTargetValue] = useState('');
   const [targetWeight, setTargetWeight] = useState('');
-  const [targetCtl, setTargetCtl] = useState(user?.target_ctl?.toString() || '75');
   // Age drives max HR (220 - age) and therefore the whole heart-rate zone
   // table, which is what every rooka score is now weighted by.
   const [age, setAge] = useState('');
@@ -412,13 +410,9 @@ export default function OnboardingWizard() {
 
   const hints = raceHints(pickedRace, raceDate, eventType);
 
-  const raceDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
   const handlePickRace = (race: RaceSuggestion) => {
     Haptics.selectionAsync();
-    if (raceDebounceRef.current) clearTimeout(raceDebounceRef.current);
     setRaceName(race.name);
-    setTargetCtl(calculateTargetCTL(race.name).toString());
     setEventType(pickedDistance(race));
     setPickedRace(race);
     if (race.date) {
@@ -436,14 +430,6 @@ export default function OnboardingWizard() {
       if (dateFromPickRef.current) setRaceDate('');
       dateFromPickRef.current = false;
     }
-    if (raceDebounceRef.current) clearTimeout(raceDebounceRef.current);
-    if (!text.trim() || text.trim().length < 3) {
-      return;
-    }
-    raceDebounceRef.current = setTimeout(() => {
-      const estimated = calculateTargetCTL(text);
-      setTargetCtl(estimated.toString());
-    }, 500);
   };
 
   const handleAthleteContextChange = (text: string) => {
@@ -767,7 +753,6 @@ export default function OnboardingWizard() {
             gender,
             targetEvent: raceName || (goalType === 'physiological' ? t('seasonPlan.healthGoal') : undefined),
             eventDate: raceDate || undefined,
-            targetCtl: targetCtl ? parseFloat(targetCtl) : undefined,
             goalType,
             goal_type: goalType,
             eventType: goalType === 'race' && eventType ? eventType : undefined,
@@ -790,7 +775,6 @@ export default function OnboardingWizard() {
           gender: gender,
           target_event: raceName || (goalType === 'physiological' ? t('seasonPlan.healthGoal') : undefined),
           event_date: raceDate || undefined,
-          target_ctl: targetCtl ? parseFloat(targetCtl) : undefined,
           goal_type: goalType,
           event_type: goalType === 'race' && eventType ? eventType : undefined,
           target_mode: targetMode,

@@ -1,4 +1,5 @@
 const seasonPlan = require('../services/seasonPlan');
+const { targetCtlFor } = require("../services/goalTargets");
 const express = require('express');
 const router = express.Router();
 const db = require('../services/db');
@@ -86,7 +87,6 @@ router.post("/api/milestones", authenticateToken, async (req, res) => {
     milestones.forEach((m) => {
       const goalName = m.name || m.eventName || '';
       const goalDate = m.date || m.eventDate || '';
-      const targetCtl = m.target_ctl || m.targetCtl || 70;
       const isMain = (m.is_main || m.isARace) ? 1 : 0;
       const goalType = m.goal_type || m.goalType || 'race';
       const targetMode = m.target_mode || m.targetMode || 'finish';
@@ -102,7 +102,7 @@ router.post("/api/milestones", authenticateToken, async (req, res) => {
         req.user.id,
         goalName,
         goalDate,
-        targetCtl,
+        targetCtlFor(eventType),
         isMain,
         goalType,
         targetMode,
