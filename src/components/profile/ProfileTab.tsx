@@ -2,7 +2,7 @@ import { RookaMark } from '../ui/RookaPoints';
 import React, { useState, useEffect, useMemo } from 'react';
 import { track } from '../../services/analytics';
 import { useTheme } from '@/hooks/use-theme';
-import { View, Text, Switch, TouchableOpacity, Alert, ActivityIndicator, TextInput, Platform } from 'react-native';
+import { View, Text, Switch, TouchableOpacity, Alert, ActivityIndicator, TextInput } from 'react-native';
 import * as Linking from 'expo-linking';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
@@ -62,7 +62,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
   const { activities } = useActivities();
   const { plan } = usePlan();
   const { tokenUsage } = useCoachChatStore();
-  const { presentCustomerCenter, presentPaywall, presentCodeRedemptionSheet } = useSubscription();
+  const { presentCustomerCenter, presentPaywall } = useSubscription();
   const { colorScheme, toggleColorScheme } = useColorScheme();
 
   const [titles, setTitles] = useState<UserTitle[]>([]);
@@ -776,25 +776,6 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
             </View>
             {user?.email_unverified && email === user.email ? <ConfirmEmail key={user.email} /> : null}
           </View>
-
-          {Platform.OS === 'ios' && (
-            <TouchableOpacity
-              onPress={async () => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                await presentCodeRedemptionSheet();
-              }}
-              className="p-3 bg-theme-bg rounded-xl flex-row items-center justify-between mt-1"
-            >
-              <View className="flex-row items-center">
-                <Ionicons name="gift-outline" size={18} color={theme.textSecondary} />
-                <View className="ml-3">
-                  <Text className="text-theme-text font-bold text-xs">{t('account.redeemPromoCode')}</Text>
-                  <Text className="text-theme-muted text-[11px] mt-0.5">{t('account.redeemPromoCodeDesc')}</Text>
-                </View>
-              </View>
-              <Ionicons name="chevron-forward" size={16} color={theme.textSecondary} />
-            </TouchableOpacity>
-          )}
 
           {/* A rooka code from a club or creator: a free period or a store offer. */}
           <DiscountCodeCard isMember={isPaidTier || isRookaPlus} />
