@@ -60,6 +60,8 @@ export interface BottomSheetModalProps {
    * another screen's modal from here: iOS refuses to present one while this is still closing.
    */
   onHidden?: () => void;
+  /** Android's back button, when the sheet shows a page within a page. Closes the sheet if left out. */
+  onBack?: () => void;
 }
 
 export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
@@ -72,6 +74,7 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
   showHandle = false,
   header,
   onHidden,
+  onBack,
 }) => {
   const { showModal, slideAnim: translateY, backdropOpacity, panHandlers, onSheetLayout } = useSheetPresentation(visible, onClose);
 
@@ -94,7 +97,7 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
       visible={showModal}
       transparent={true}
       animationType="none"
-      onRequestClose={onClose}
+      onRequestClose={onBack ?? onClose}
       statusBarTranslucent={true}
     >
       <KeyboardAvoidingView

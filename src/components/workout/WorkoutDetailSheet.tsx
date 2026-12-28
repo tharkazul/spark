@@ -231,6 +231,7 @@ export function WorkoutDetailSheet({
       visible={visible}
       onClose={onClose}
       onHidden={onHidden}
+      onBack={infoName ? () => setInfo(null) : undefined}
       showHandle
       header={
         infoName ? (
@@ -264,10 +265,11 @@ export function WorkoutDetailSheet({
           >
             {overview}
             {steps.length > 0 ? (
-              // Solid, so the steps don't show through while they pass under it.
+              // Solid, so the steps don't show through while they pass under it. The border is its
+              // edge where the sheet itself has the same colour (Android, iOS without glass).
               // The sticky wrapper takes over this view's own style, so the look is on the one inside.
               <View>
-                <View style={{ backgroundColor: theme.card }} className="px-3 pt-3 pb-2 rounded-inset">
+                <View style={{ backgroundColor: theme.card }} className="px-3 pt-3 pb-2 rounded-inset border border-theme-border">
                   <WorkoutIntensityChart steps={steps} sport={sport} size="pinned" />
                 </View>
               </View>

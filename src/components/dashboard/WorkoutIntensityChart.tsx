@@ -19,7 +19,8 @@ import {
   needsOwnZones,
   ZONE_HEIGHT,
 } from '../../utils/workoutChart';
-import { amountText, targetText } from '../../utils/stepText';
+import { amountText, targetText, ZoneRanges } from '../../utils/stepText';
+import { needsZones, ownRanges } from '../../utils/workoutOverview';
 
 const LARGE_HEIGHT = 130;
 /** On the workout page the chart stays in view over the steps, so it takes less room. */
@@ -50,8 +51,9 @@ export function WorkoutIntensityChart({ steps, sport, size = 'small' }: WorkoutI
   const [width, setWidth] = useState(0);
   // Kept with the steps it was tapped in, so an edit clears it.
   const [tapped, setTapped] = useState<{ steps: WorkoutStep[]; index: number } | null>(null);
-  const exact = useMemo(() => needsOwnZones(steps), [steps]);
-  const zones = useAthleteZones(sport, exact);
+  // The small shape only needs them to place an exact target; a tapped block also shows the range.
+  const wantsZones = useMemo(() => (size === 'small' ? needsOwnZones(steps) : needsZones(steps)), [steps, size]);
+  const zones = useAthleteZones(sport, wantsZones);
   const blocks = useMemo(() => buildChartBlocks(steps, sport, zones), [steps, sport, zones]);
 
   if (!Array.isArray(steps) || blocks.length === 0) return null;
@@ -175,7 +177,7 @@ export function WorkoutIntensityChart({ steps, sport, size = 'small' }: WorkoutI
       {selected !== null || size === 'large' ? (
         <View accessibilityLiveRegion="polite" className="bg-theme-inset rounded-inset px-3 py-2.5 mt-2">
           {selected !== null ? (
-            <BlockDetail block={blocks[selected]} />
+            <BlockDetail block={blocks[selected]} ranges={ownRanges(zones)} />
           ) : (
             <Text className="text-sm text-theme-muted">{t('workoutChart.tapHint')}</Text>
           )}
@@ -185,17 +187,18 @@ export function WorkoutIntensityChart({ steps, sport, size = 'small' }: WorkoutI
   );
 }
 
-/** "Interval 2/4 · 4 min · HR Zone 5", in the words of the step list. */
-function BlockDetail({ block }: { block: ChartBlock }) {
+/** "Interval 2/4 · 4 min · Z5 · 167–185 bpm", in the words of the step list. */
+function BlockDetail({ block, ranges }: { block: ChartBlock; ranges: ZoneRanges }) {
   const { t } = useLanguage();
   const { step, round, zone, estimated } = block;
   const name = step.exerciseName?.trim() || t(`stepRead.type_${step.type}`);
-  const target = targetText(step, t);
+  const target = targetText(step, t, ranges);
+  const exact = step.target_type === 'power.exact' || step.target_type === 'pace.exact';
   const rest = [
     amountText(step, false, t),
     target || t('workoutChart.noTarget'),
     // "≈ Z3" when the zone is only the usual one; an exact power or pace says which zone it falls in.
-    estimated ? (step.type === 'rest' ? '' : `≈ Z${zone}`) : step.target_type === 'power.exact' || step.target_type === 'pace.exact' ? `Z${zone}` : '',
+    estimated ? (step.type === 'rest' ? '' : `≈ Z${zone}`) : exact && !target.startsWith(`Z${zone} `) ? `Z${zone}` : '',
   ].filter(Boolean);
   return (
     <Text className="text-sm text-theme-text">
