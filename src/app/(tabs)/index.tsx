@@ -69,6 +69,8 @@ import { WeatherAttribution } from '../../components/ui/WeatherAttribution';
 
 import { AdaptPlanModal } from '../../components/dashboard/AdaptPlanModal';
 import { AddWorkoutModal } from '../../components/dashboard/AddWorkoutModal';
+import { PlannedWorkoutSheet } from '../../components/dashboard/PlannedWorkoutSheet';
+import { WhyThisWorkoutSheet } from '../../components/dashboard/WhyThisWorkoutSheet';
 import { InvitePartnerModal } from '../../components/dashboard/InvitePartnerModal';
 import { LogActivityModal } from '../../components/dashboard/LogActivityModal';
 import { LogNiggleModal } from '../../components/dashboard/LogNiggleModal';
@@ -274,7 +276,17 @@ export default function PlanningHomeScreen() {
 
   const [recordedWeight, setRecordedWeight] = useState<number>(user?.athlete_metrics?.weight_kg || 0);
   const [selectedWorkoutForEdit, setSelectedWorkoutForEdit] = useState<WorkoutItem | null>(null);
-  const [openWorkoutInEditMode, setOpenWorkoutInEditMode] = useState(false);
+  // The workout page, to read. It keeps its workout while it slides away.
+  const [workoutToRead, setWorkoutToRead] = useState<WorkoutItem | null>(null);
+  const [isWorkoutPageOpen, setIsWorkoutPageOpen] = useState(false);
+  const [whyWorkout, setWhyWorkout] = useState<WorkoutItem | null>(null);
+  // What a button on the workout page does once the page has closed: iOS shows no other
+  // sheet while one is still closing.
+  const afterWorkoutPageRef = useRef<(() => void) | null>(null);
+  const closeWorkoutPage = (next?: () => void) => {
+    afterWorkoutPageRef.current = next ?? null;
+    setIsWorkoutPageOpen(false);
+  };
 
   // Selected week start date (defaults to Monday of current week)
   const currentMonday = useMemo(() => getMonday(new Date()), []);
@@ -624,8 +636,20 @@ export default function PlanningHomeScreen() {
     from: 'today_card' | 'agenda' | 'other' = 'other'
   ) => {
     track('workout_opened', { sport: sportFamily(workout.type), from });
+    if (!options?.edit) {
+      setWorkoutToRead(workout);
+      setIsWorkoutPageOpen(true);
+      return;
+    }
+    openEditor(workout);
+  };
+
+  const openEditor = (workout: WorkoutItem) => {
+    if (!canEdit) {
+      presentPaywall('planning');
+      return;
+    }
     setSelectedWorkoutForEdit(workout);
-    setOpenWorkoutInEditMode(Boolean(options?.edit));
     if (workout.day && workout.dateStr) {
       const dayIdx = weeklyAgenda.findIndex(
         (d) => d.dayName === workout.day || d.dateStr === workout.dateStr
@@ -1192,15 +1216,38 @@ export default function PlanningHomeScreen() {
       </PagerLockContext.Provider>
 
       {/* Modals */}
+      <PlannedWorkoutSheet
+        visible={isWorkoutPageOpen}
+        workout={workoutToRead}
+        onClose={() => closeWorkoutPage()}
+        onHidden={() => {
+          const next = afterWorkoutPageRef.current;
+          afterWorkoutPageRef.current = null;
+          next?.();
+        }}
+        canEdit={canEdit}
+        hasAnyDevices={hasAnyDevices}
+        isSending={Boolean(workoutToRead && syncingWorkoutId === workoutToRead.id)}
+        isSent={Boolean(workoutToRead && (workoutToRead.isSynced || syncedWorkoutIds[workoutToRead.id]))}
+        onSendToDevice={handleSendSingleWorkout}
+        onEdit={(workout) => closeWorkoutPage(() => openEditor(workout))}
+        onInvite={(workout) => closeWorkoutPage(() => handleInvitePartner(workout))}
+        onWhy={(workout) => closeWorkoutPage(() => setWhyWorkout(workout))}
+        onOpenActivity={(act) => closeWorkoutPage(() => router.push({ pathname: '/activity/[id]', params: { id: String(act.id) } }))}
+        onOpenZones={() => closeWorkoutPage(() => router.navigate({ pathname: '/(tabs)/profile', params: { subtab: 'training' } }))}
+      />
+      <WhyThisWorkoutSheet
+        visible={whyWorkout !== null}
+        onClose={() => setWhyWorkout(null)}
+        workout={whyWorkout}
+        dayName={whyWorkout?.day || ''}
+      />
       <AddWorkoutModal
         visible={isAddModalOpen}
         targetDayName={targetAddDay.dayName}
         targetDateStr={targetAddDay.dateStr}
         targetFullDate={targetAddDay.fullDate}
         initialWorkout={selectedWorkoutForEdit}
-        isReadOnly={!canEdit && Boolean(selectedWorkoutForEdit)}
-        startInEditMode={openWorkoutInEditMode}
-        onUpgradePress={() => presentPaywall('planning')}
         onClose={() => {
           setIsAddModalOpen(false);
           setSelectedWorkoutForEdit(null);

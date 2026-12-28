@@ -25,9 +25,9 @@ db.run(`CREATE TABLE IF NOT EXISTS exercise_cues (
 )`);
 db.run(`ALTER TABLE exercise_cues ADD COLUMN youtube_video_id TEXT`, () => {});
 
-async function findYoutubeVideoId(exerciseName) {
+async function findYoutubeVideoId(exerciseName, swim = false) {
   try {
-    const q = encodeURIComponent(`${exerciseName} exercise form tutorial`);
+    const q = encodeURIComponent(swim ? `${exerciseName} swimming technique drill` : `${exerciseName} exercise form tutorial`);
     const res = await fetch(`https://www.youtube.com/results?search_query=${q}`, {
       headers: {
         "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
@@ -115,7 +115,9 @@ router.get("/api/exercises/cues", authenticateToken, userLimits.exerciseCues, as
   const name = String(req.query.name || "").trim().slice(0, 80);
   if (!name) return res.status(400).json({ error: "Exercise name is required." });
   const lang = i18n.normalizeLang(req.headers["x-app-language"] || req.query.lang || "en");
-  const key = name.toLowerCase().replace(/\s+/g, " ");
+  // A swim drill has its own entry: "kick" at the pool is not the gym exercise.
+  const swim = String(req.query.sport || "").toLowerCase() === "swim";
+  const key = `${swim ? "swim: " : ""}${name.toLowerCase().replace(/\s+/g, " ")}`;
 
   const cached = await new Promise((resolve) =>
     db.get(`SELECT cues_json, youtube_video_id FROM exercise_cues WHERE name_key = ? AND lang = ?`, [key, lang], (err, row) => resolve(err ? null : row))
@@ -128,7 +130,7 @@ router.get("/api/exercises/cues", authenticateToken, userLimits.exerciseCues, as
         const anyVideoRow = await new Promise((resolve) =>
           db.get(`SELECT youtube_video_id FROM exercise_cues WHERE name_key = ? AND youtube_video_id IS NOT NULL LIMIT 1`, [key], (err, row) => resolve(err ? null : row))
         );
-        youtubeVideoId = anyVideoRow?.youtube_video_id || (await findYoutubeVideoId(name));
+        youtubeVideoId = anyVideoRow?.youtube_video_id || (await findYoutubeVideoId(name, swim));
         if (youtubeVideoId) {
           db.run(`UPDATE exercise_cues SET youtube_video_id = ? WHERE name_key = ?`, [youtubeVideoId, key]);
         }
@@ -142,7 +144,7 @@ router.get("/api/exercises/cues", authenticateToken, userLimits.exerciseCues, as
   );
   const videoPromise = existingVideoRow?.youtube_video_id
     ? Promise.resolve(existingVideoRow.youtube_video_id)
-    : findYoutubeVideoId(name);
+    : findYoutubeVideoId(name, swim);
 
   if (!(await hasAiConsent(req.user.id))) {
     const youtubeVideoId = await videoPromise;
@@ -152,7 +154,7 @@ router.get("/api/exercises/cues", authenticateToken, userLimits.exerciseCues, as
   try {
     const [raw, youtubeVideoId] = await Promise.all([
       generateWithFallback(
-        `Exercise: "${name}"`,
+        swim ? `Swim drill or stroke: "${name}"` : `Exercise: "${name}"`,
         `You write form cues for amateur athletes. ${i18n.languageDirective(lang)}
 Return ONLY JSON: {"setup": "one short sentence on the starting position", "cues": ["3 short cues, max 12 words each"], "mistake": "the most common mistake, one short sentence"}.
 If the name is not a real exercise, return {"setup": "", "cues": [], "mistake": ""}.`,

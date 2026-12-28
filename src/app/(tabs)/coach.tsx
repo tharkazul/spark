@@ -1192,6 +1192,10 @@ export default function CoachScreen() {
             // go to the real one.
             router.push('/(tabs)');
           }}
+          onOpenZones={() => {
+            afterSheetRef.current = () => router.navigate({ pathname: '/(tabs)/profile', params: { subtab: 'training' } });
+            setIsWorkoutModalOpen(false);
+          }}
         />
         <InvitePartnerModal visible={!!inviteWorkout} onClose={() => setInviteWorkout(null)} workout={inviteWorkout} />
 

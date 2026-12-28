@@ -42,6 +42,7 @@ const crypto = require("crypto");
 const db = require("./db");
 const garmin = require("./garmin");
 const athleteZones = require("./athleteZones");
+const { strokeOf, drillOf, gearIn } = require("./swimTerms");
 
 // Same override as services/garmin.js, for tests against a fake server.
 const API_BASE = process.env.GARMIN_API_BASE || "https://apis.garmin.com";
@@ -95,33 +96,6 @@ const INTENSITY = {
 
 // HR zone -> the swim text intensity (1 recovery ... 7 all out) a swimmer can follow without a strap.
 const SWIM_INSTRUCTION_BY_HR_ZONE = { 1: 2, 2: 3, 3: 4, 4: 5, 5: 6 };
-
-// Read from the step name, in the languages rooka plans in (en, nl, de, fr, es, pt).
-const STROKES = [
-  ["IM", /\b(IM|medley|wisselslag|lagen|4 nages|estilos)\b/i],
-  ["BACKSTROKE", /\b(backstroke|back|rugslag|rücken|dos|espalda|costas)\b/i],
-  ["BREASTSTROKE", /\b(breaststroke|breast|schoolslag|brust|brasse|braza|bruços|brucos|peito)\b/i],
-  ["BUTTERFLY", /\b(butterfly|fly|vlinderslag|schmetterling|delfin|papillon|mariposa|borboleta)\b/i],
-  ["FREESTYLE", /\b(freestyle|free|crawl|borstcrawl|kraul|freistil|crol|libre|livre)\b/i],
-  ["CHOICE", /\b(choice|keuze|wahl|choix|escolha)\b/i],
-  ["MIXED", /\b(mixed|gemengd|gemischt|misto)\b/i],
-];
-const EQUIPMENT = [
-  ["SWIM_PULL_BUOY", /pull[\s-]?buoy|pullbuoy/i],
-  ["SWIM_FINS", /\b(fins|flippers|vinnen|flossen|palmes|aletas|barbatanas|nadadeiras)\b/i],
-  ["SWIM_KICKBOARD", /\b(kick\s?board|plankje|schwimmbrett|planche|prancha)\b/i],
-  ["SWIM_PADDLES", /\b(paddles|peddels|plaquettes|palas|palmares?)\b/i],
-  ["SWIM_SNORKEL", /\b(snorkel|schnorchel|tuba)\b/i],
-];
-const DRILLS = [
-  ["KICK", /\b(kick|benen|beine|beinschlag|battements|patada|pernada)\b/i],
-  ["PULL", /\b(pull|armen|arme|bras|brazos|braçada|bracada)\b|pull[\s-]?buoy/i],
-];
-
-function firstMatch(table, text) {
-  const hit = table.find(([, re]) => re.test(text));
-  return hit ? hit[0] : null;
-}
 
 // garmin_exercises.json entries the Training API's exercise list doesn't have (67):
 // these "category as exercise" entries (the list does have PLANK/PLANK, SQUAT/SQUAT
@@ -326,9 +300,9 @@ function workoutStep(step, sport, ctx) {
   if (sport === "LAP_SWIMMING") {
     out.targetType = null; // swim targets go in the secondary slot
     if (!rest) {
-      out.strokeType = firstMatch(STROKES, name);
-      out.drillType = firstMatch(DRILLS, name);
-      out.equipmentType = firstMatch(EQUIPMENT, name);
+      out.strokeType = strokeOf(name);
+      out.drillType = drillOf(name);
+      out.equipmentType = gearIn(name)[0] || null;
       const sec = (step.target_type === "pace.exact" || step.target_type === "pace.zone") && paceSeconds(step.target_value);
       const zone = parseInt(step.zone, 10);
       if (sec > 0) {

@@ -584,6 +584,9 @@ export interface ZonesResponse {
   powerZones: ZoneBandDto[] | null;
   maxHr: number | null;
   ftp: number | null;
+  /** What the zones in effect rest on; null when that is only a stand-in. Missing on an older server. */
+  hrBasis?: { kind: 'own' } | { kind: 'max_hr' | 'age'; value: number } | null;
+  powerBasis?: { kind: 'own' } | { kind: 'ftp'; value: number } | null;
   tables: { sport: string; kind: 'hr' | 'power'; source: string; updatedAt: string; zones: ZoneBandDto[] }[];
 }
 
@@ -664,9 +667,9 @@ export const seasonApi = {
   getSeason: () => apiClient<SeasonResponse>('/api/season'),
   createRacePlan: () => apiClient<{ success: boolean; racePlan: RacePlan }>('/api/season/race-plan', { method: 'POST' }),
   getAchievements: () => apiClient<{ achievements: Achievement[] }>('/api/achievements'),
-  getExerciseCues: (name: string) =>
+  getExerciseCues: (name: string, sport?: string) =>
     apiClient<{ cues: ExerciseCues | null; youtubeVideoId?: string | null; code?: string }>(
-      `/api/exercises/cues?name=${encodeURIComponent(name)}`
+      `/api/exercises/cues?name=${encodeURIComponent(name)}${sport ? `&sport=${encodeURIComponent(sport)}` : ''}`
     ),
 };
 

@@ -98,6 +98,7 @@ const COACH_CHAT_RULES = fs
   .trim()
   .replace("{{PLAIN_LANGUAGE_RULE}}", PLAIN_LANGUAGE_RULE)
   .replace("{{STRENGTH_RULE}}", strengthTraining.STRENGTH_RULE)
+  .replace("{{SWIM_STEP_RULE}}", require("../services/swimTerms").SWIM_STEP_RULE)
   .replace("{{STRENGTH_EXAMPLE_DETAILS}}", strengthTraining.STRENGTH_EXAMPLE_DETAILS)
   .replace("{{STRENGTH_EXAMPLE_STEPS}}", JSON.stringify(strengthTraining.STRENGTH_EXAMPLE_STEPS))
   .replace("{{TRAINING_METHODS}}", require("../services/trainingMethods").catalogueForChat());

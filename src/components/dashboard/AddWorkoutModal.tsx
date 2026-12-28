@@ -46,10 +46,6 @@ interface AddWorkoutModalProps {
   targetDateStr?: string;
   targetFullDate?: string;
   initialWorkout?: WorkoutItem | null;
-  isReadOnly?: boolean;
-  /** Open an existing workout straight in edit mode (the day card's Edit button). Otherwise it opens to read. */
-  startInEditMode?: boolean;
-  onUpgradePress?: () => void;
   onClose: () => void;
   onSave: (workout: Omit<WorkoutItem, 'id'>, existingId?: string) => void;
   onDelete?: (workoutId: string) => void;
@@ -150,15 +146,13 @@ const calculateRookaPoints = (sport: SportType, durationMins: number, stepList: 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 const quickDurations = [20, 30, 45, 60, 90];
 
+/** The workout editor, for a new workout or an existing one. Reading one is WorkoutDetailSheet. */
 export function AddWorkoutModal({
   visible,
   targetDayName = 'FRI',
   targetDateStr = 'Aug 7',
   targetFullDate,
   initialWorkout = null,
-  isReadOnly = false,
-  startInEditMode = false,
-  onUpgradePress,
   onClose,
   onSave,
   onDelete,
@@ -176,10 +170,6 @@ export function AddWorkoutModal({
   const [steps, setSteps] = useState<WorkoutStep[]>([]);
   const [customRooka, setCustomRooka] = useState<number | null>(null);
   const [isQuickBuildOpen, setIsQuickBuildOpen] = useState(false);
-  // An existing workout opens to read (athletes keep it open mid-session to see the next
-  // step); the editing controls only appear after tapping edit. A new workout starts editable.
-  const [isEditing, setIsEditing] = useState(false);
-  const canEditHere = isEditing && !isReadOnly;
   // An exercise's info page replaces the workout inside this sheet instead of stacking a second one.
   const [infoExercise, setInfoExercise] = useState<string | null>(null);
   const showExerciseInfo = useCallback((name: string) => setInfoExercise(name), []);
@@ -236,24 +226,11 @@ export function AddWorkoutModal({
 
   useEffect(() => {
     loadWorkout();
-    setIsEditing(!initialWorkout || startInEditMode);
     setInfoExercise(null);
     setIsGarminSynced(false);
     setIsAppleWatchSynced(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialWorkout, visible]);
-
-  const handleEditPress = () => {
-    if (isReadOnly) {
-      onClose();
-      onUpgradePress?.();
-      return;
-    }
-    Haptics.selectionAsync();
-    // Leaving edit mode without saving puts the workout back the way it was.
-    if (isEditing) loadWorkout();
-    setIsEditing(!isEditing);
-  };
 
   const handleDurationChange = (mins: number) => {
     setDurationMinutes(mins);
@@ -318,97 +295,85 @@ export function AddWorkoutModal({
   const listHeaderComponent = useMemo(
     () => (
       <View className="pt-3 gap-y-4">
-        {/* The coach's note on the session: worth having at hand while doing it */}
-        {!canEditHere && initialWorkout?.coachNote ? (
-          <View className="bg-theme-inset rounded-inset p-3 flex-row items-start gap-2">
-            <Ionicons name="chatbubble-ellipses-outline" size={14} color={theme.tint} style={{ marginTop: 2 }} />
-            <Text className="flex-1 text-sm text-theme-text leading-relaxed">{initialWorkout.coachNote}</Text>
-          </View>
-        ) : null}
-
-        {canEditHere && (
-          <>
-            {/* Sport Tiles Strip (64pt wide, 76pt high, 8pt gap) */}
-            <Reanimated.View entering={FadeInDown.duration(220)} exiting={FadeOut.duration(140)}>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={{ gap: 8 }}
-              >
-                {[
-                  { type: 'RUN' as SportType, label: t('sports.run', 'Run') },
-                  { type: 'BIKE' as SportType, label: t('sports.bike', 'Bike') },
-                  { type: 'SWIM' as SportType, label: t('sports.swim', 'Swim') },
-                  { type: 'STRENGTH' as SportType, label: t('sports.strength', 'Strength') },
-                  { type: 'MOBILITY' as SportType, label: t('sports.mobility', 'Mobility') },
-                ].map((item) => {
-                  const isSelected = selectedSport === item.type;
-                  return (
-                    <TouchableOpacity
-                      key={item.type}
-                      activeOpacity={0.8}
-                      onPress={() => handleSportSelect(item.type)}
-                      style={{ width: 64, height: 76 }}
-                      className={`rounded-inset items-center justify-center ${
-                        isSelected
-                          ? 'bg-theme-accent-soft border-[1.5px] border-theme-accent'
-                          : 'bg-transparent border border-transparent opacity-70'
-                      }`}
-                    >
-                      <SportMedallion sport={item.type} size={40} />
-                      <Text
-                        className={`text-xs font-semibold mt-1.5 ${
-                          isSelected ? 'text-theme-accent font-bold' : 'text-theme-muted'
-                        }`}
-                      >
-                        {item.label}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-            </Reanimated.View>
-
-            {/* Quick Duration Chips (R2-28: 20, 30, 45, 60, 90 min) */}
-            <Reanimated.View entering={FadeInDown.duration(220).delay(50)} exiting={FadeOut.duration(140)} className="flex-row items-center gap-2">
-              {quickDurations.map((mins) => {
-                const isSelected = durationMinutes === mins;
-                return (
-                  <TouchableOpacity
-                    key={`dur-${mins}`}
-                    onPress={() => handleDurationChange(mins)}
-                    activeOpacity={0.8}
-                    className={`flex-1 py-2 items-center justify-center rounded-button-md border ${
-                      isSelected
-                        ? 'bg-theme-accent/15 border-theme-accent'
-                        : 'bg-theme-inset border-theme-border/60'
+        {/* Sport Tiles Strip (64pt wide, 76pt high, 8pt gap) */}
+        <Reanimated.View entering={FadeInDown.duration(220)} exiting={FadeOut.duration(140)}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ gap: 8 }}
+          >
+            {[
+              { type: 'RUN' as SportType, label: t('sports.run', 'Run') },
+              { type: 'BIKE' as SportType, label: t('sports.bike', 'Bike') },
+              { type: 'SWIM' as SportType, label: t('sports.swim', 'Swim') },
+              { type: 'STRENGTH' as SportType, label: t('sports.strength', 'Strength') },
+              { type: 'MOBILITY' as SportType, label: t('sports.mobility', 'Mobility') },
+            ].map((item) => {
+              const isSelected = selectedSport === item.type;
+              return (
+                <TouchableOpacity
+                  key={item.type}
+                  activeOpacity={0.8}
+                  onPress={() => handleSportSelect(item.type)}
+                  style={{ width: 64, height: 76 }}
+                  className={`rounded-inset items-center justify-center ${
+                    isSelected
+                      ? 'bg-theme-accent-soft border-[1.5px] border-theme-accent'
+                      : 'bg-transparent border border-transparent opacity-70'
+                  }`}
+                >
+                  <SportMedallion sport={item.type} size={40} />
+                  <Text
+                    className={`text-xs font-semibold mt-1.5 ${
+                      isSelected ? 'text-theme-accent font-bold' : 'text-theme-muted'
                     }`}
                   >
-                    <Text
-                      className={`text-xs font-bold font-rajdhani tabular-nums ${
-                        isSelected ? 'text-theme-accent' : 'text-theme-text'
-                      }`}
-                    >
-                      {mins}m
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </Reanimated.View>
+                    {item.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </Reanimated.View>
 
-            {/* Build with rooka (Renamed from Quick Build) */}
-            <Reanimated.View entering={FadeInDown.duration(220).delay(100)} exiting={FadeOut.duration(140)}>
-              <Button
-                variant="secondary"
-                size="md"
-                label={t('dashboard.buildWithRooka', 'Build with rooka')}
-                leftIcon={<Ionicons name="flash" size={16} color={theme.tint} />}
-                onPress={() => setIsQuickBuildOpen(true)}
-                className="w-full"
-              />
-            </Reanimated.View>
-          </>
-        )}
+        {/* Quick Duration Chips (R2-28: 20, 30, 45, 60, 90 min) */}
+        <Reanimated.View entering={FadeInDown.duration(220).delay(50)} exiting={FadeOut.duration(140)} className="flex-row items-center gap-2">
+          {quickDurations.map((mins) => {
+            const isSelected = durationMinutes === mins;
+            return (
+              <TouchableOpacity
+                key={`dur-${mins}`}
+                onPress={() => handleDurationChange(mins)}
+                activeOpacity={0.8}
+                className={`flex-1 py-2 items-center justify-center rounded-button-md border ${
+                  isSelected
+                    ? 'bg-theme-accent/15 border-theme-accent'
+                    : 'bg-theme-inset border-theme-border/60'
+                }`}
+              >
+                <Text
+                  className={`text-xs font-bold font-rajdhani tabular-nums ${
+                    isSelected ? 'text-theme-accent' : 'text-theme-text'
+                  }`}
+                >
+                  {mins}m
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </Reanimated.View>
+
+        {/* Build with rooka (Renamed from Quick Build) */}
+        <Reanimated.View entering={FadeInDown.duration(220).delay(100)} exiting={FadeOut.duration(140)}>
+          <Button
+            variant="secondary"
+            size="md"
+            label={t('dashboard.buildWithRooka', 'Build with rooka')}
+            leftIcon={<Ionicons name="flash" size={16} color={theme.tint} />}
+            onPress={() => setIsQuickBuildOpen(true)}
+            className="w-full"
+          />
+        </Reanimated.View>
 
         {/* How long and how hard each step is; tap a block for its details */}
         {steps && steps.length > 0 && (
@@ -426,17 +391,15 @@ export function AddWorkoutModal({
         )}
 
         {steps.length === 0 && (
-          <Text className={canEditHere ? 'text-xs text-theme-muted' : 'text-sm text-theme-muted'}>
-            {!canEditHere
-              ? t('addWorkoutExtra.noStepsPlanned', { minutes: shownDuration })
-              : selectedSport === 'STRENGTH' || selectedSport === 'MOBILITY'
-                ? t('addWorkoutExtra.noExercisesYet')
-                : t('addWorkoutExtra.noStepsYet')}
+          <Text className="text-xs text-theme-muted">
+            {selectedSport === 'STRENGTH' || selectedSport === 'MOBILITY'
+              ? t('addWorkoutExtra.noExercisesYet')
+              : t('addWorkoutExtra.noStepsYet')}
           </Text>
         )}
       </View>
     ),
-    [selectedSport, durationMinutes, shownDuration, steps, canEditHere, initialWorkout, t]
+    [selectedSport, durationMinutes, shownDuration, steps, t]
   );
 
   if (!showModal) return null;
@@ -495,47 +458,14 @@ export function AddWorkoutModal({
                 ) : (
                   <View className="flex-row items-start gap-3 px-5 pb-3 border-b border-theme-border/60">
                     <View className="flex-1">
-                      {canEditHere ? (
-                        <TextInput
-                          value={title}
-                          onChangeText={setTitle}
-                          placeholder={t('dashboard.workoutNamePlaceholder', 'Workout name (optional)')}
-                          placeholderTextColor={theme.textSecondary}
-                          className="bg-theme-inset px-3.5 py-2.5 rounded-control text-sm font-semibold text-theme-text border border-theme-border"
-                        />
-                      ) : (
-                        <>
-                          <Text numberOfLines={2} className="text-xl font-bold text-theme-text">
-                            {title.trim() || sportLabel}
-                          </Text>
-                          <View className="flex-row items-center gap-1.5 mt-1">
-                            <SportMedallion sport={selectedSport} size={18} />
-                            <Text className="text-xs font-semibold text-theme-muted">
-                              {sportLabel}
-                              {dateStr ? ` · ${getLocalizedDayName(dayName, t)} ${dateStr}` : ''}
-                            </Text>
-                          </View>
-                        </>
-                      )}
+                      <TextInput
+                        value={title}
+                        onChangeText={setTitle}
+                        placeholder={t('dashboard.workoutNamePlaceholder', 'Workout name (optional)')}
+                        placeholderTextColor={theme.textSecondary}
+                        className="bg-theme-inset px-3.5 py-2.5 rounded-control text-sm font-semibold text-theme-text border border-theme-border"
+                      />
                     </View>
-                    {initialWorkout && (
-                      <TouchableOpacity
-                        onPress={handleEditPress}
-                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                        accessibilityRole="button"
-                        accessibilityLabel={t('common.edit', 'Edit')}
-                        accessibilityState={{ selected: canEditHere }}
-                        className={`w-10 h-10 rounded-full items-center justify-center ${
-                          canEditHere ? 'bg-theme-accent' : 'bg-theme-accent/10'
-                        }`}
-                      >
-                        <Ionicons
-                          name={isReadOnly ? 'lock-closed-outline' : 'create-outline'}
-                          size={19}
-                          color={canEditHere ? '#FFFFFF' : theme.tint}
-                        />
-                      </TouchableOpacity>
-                    )}
                   </View>
                 )}
               </View>
@@ -547,7 +477,6 @@ export function AddWorkoutModal({
             <WorkoutStepBuilder
               steps={steps}
               sport={selectedSport}
-              readOnly={!canEditHere}
               durationMinutes={durationMinutes}
               quickDurations={quickDurations}
               onDurationChange={handleDurationChange}
@@ -652,8 +581,7 @@ export function AddWorkoutModal({
                 />
               </View>
 
-              {canEditHere && (
-                <Reanimated.View entering={FadeInDown.duration(200)} exiting={FadeOut.duration(140)} className="flex-1">
+              <Reanimated.View entering={FadeInDown.duration(200)} exiting={FadeOut.duration(140)} className="flex-1">
                   <Button
                     variant="primary"
                     size="md"
@@ -662,12 +590,11 @@ export function AddWorkoutModal({
                     onPress={handleSave}
                     className="w-full"
                   />
-                </Reanimated.View>
-              )}
+              </Reanimated.View>
             </View>
 
             {/* Optional Delete action if editing existing workout */}
-            {initialWorkout && canEditHere && (
+            {initialWorkout && (
               <TouchableOpacity
                 onPress={handleDelete}
                 className="mt-2.5 items-center justify-center py-1.5"
@@ -682,7 +609,7 @@ export function AddWorkoutModal({
 
           {infoExercise && (
             <Reanimated.View entering={SlideInRight.duration(240)} className="flex-1 px-5" style={{ paddingBottom: safeBottom }}>
-              <ExerciseInfoView exerciseName={infoExercise} />
+              <ExerciseInfoView exerciseName={infoExercise} sport={selectedSport} />
             </Reanimated.View>
           )}
             </SheetSurface>

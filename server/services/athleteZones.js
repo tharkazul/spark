@@ -15,6 +15,9 @@ const zones = require("./zones");
 
 // The onboarding baseline fields are free-text labels, so the same value can
 // arrive under several spellings. Match generously, write back canonically.
+/** Used for scoring when neither a max HR nor an age is known. */
+const FALLBACK_MAX_HR = 190;
+
 const METRIC_ALIASES = {
   max_hr: ["max_hr", "maxhr", "max hr", "max heart rate", "maximum hr", "hr max"],
   resting_hr: ["resting_hr", "restinghr", "resting hr", "rest hr"],
@@ -49,17 +52,48 @@ function getAthleteMetrics(userId) {
   });
 }
 
+/**
+ * What the heart-rate table in effect rests on, for "Based on ..." under a workout:
+ *   { kind: "own" }                 the athlete's (or coach's) own table
+ *   { kind: "max_hr" | "age", value }  derived from a known max HR, or one estimated from age
+ *   null                            nothing known (the 190 bpm stand-in): not worth showing as theirs
+ */
+function hrBasisOf(table, source, metricMaxHr, age) {
+  if (!Array.isArray(table) || table.length === 0) return null;
+  if (source && source !== "derived") return { kind: "own" };
+  // A derived table's top is the max HR it was built from, which may be older than today's metric.
+  const value = Number(table[table.length - 1].max) || null;
+  if (!value) return null;
+  if (metricMaxHr && Math.round(metricMaxHr) === value) return { kind: "max_hr", value };
+  const fromAge = zones.maxHrFromAge(age);
+  // A few beats of room: the table keeps the age the athlete had when it was made.
+  if (fromAge && Math.abs(fromAge - value) <= 5) return { kind: "age", value };
+  return value === FALLBACK_MAX_HR ? null : { kind: "max_hr", value };
+}
+
+/** The same for power. A run or swim without a table of its own gets none: the default is cycling power. */
+function powerBasisOf(table, source, tableSport, sport, ftp) {
+  if (!Array.isArray(table) || table.length === 0) return null;
+  if (sport !== "Bike" && sport !== "default" && tableSport !== sport) return null;
+  if (source && source !== "derived") return { kind: "own" };
+  const threshold = table.find((z) => Number(z.zone) === 4);
+  const value = threshold && threshold.max ? Math.round(threshold.max / 1.05) : null;
+  if (ftp && (!value || Math.abs(value - ftp) <= 1)) return { kind: "ftp", value: Math.round(ftp) };
+  return value ? { kind: "ftp", value } : null;
+}
+
 function getSavedZones(userId) {
   return new Promise((resolve) => {
     db.all(
       `SELECT sport, kind, zones_json, source FROM athlete_zones WHERE user_id = ?`,
       [userId],
       (err, rows) => {
-        const out = {};
+        const out = { sources: {} };
         if (!err && rows) {
           for (const r of rows) {
             try {
               out[`${r.sport}:${r.kind}`] = JSON.parse(r.zones_json);
+              out.sources[`${r.sport}:${r.kind}`] = r.source;
             } catch (_) {}
           }
         }
@@ -80,7 +114,7 @@ function getUser(userId) {
 }
 
 /**
- * @returns {{ hrZones: array|null, powerZones: array|null, maxHr: number|null, ftp: number|null }}
+ * @returns {{ hrZones: array|null, powerZones: array|null, maxHr: number|null, ftp: number|null, hrBasis: object|null, powerBasis: object|null }}
  */
 async function resolveZonesForUser(userId, sport = "default") {
   const [saved, metrics, user] = await Promise.all([
@@ -104,9 +138,10 @@ async function resolveZonesForUser(userId, sport = "default") {
       ? "default"
       : null;
 
+  const age = zones.ageFromDateOfBirth(user && user.date_of_birth);
+  const sourceOf = (kind) => saved.sources[`${sport}:${kind}`] || saved.sources[`default:${kind}`] || null;
   if (!hrZones) {
-    const age = zones.ageFromDateOfBirth(user && user.date_of_birth);
-    const maxHr = metrics.max_hr || zones.maxHrFromAge(age) || 190;
+    const maxHr = metrics.max_hr || zones.maxHrFromAge(age) || FALLBACK_MAX_HR;
     hrZones = zones.buildHrZones(maxHr);
   }
   if (!powerZones) {
@@ -117,8 +152,10 @@ async function resolveZonesForUser(userId, sport = "default") {
     hrZones,
     powerZones,
     powerZonesSport,
-    maxHr: metrics.max_hr || zones.maxHrFromAge(zones.ageFromDateOfBirth(user && user.date_of_birth)) || null,
+    maxHr: metrics.max_hr || zones.maxHrFromAge(age) || null,
     ftp: metrics.ftp || null,
+    hrBasis: hrBasisOf(hrZones, sourceOf("hr"), metrics.max_hr, age),
+    powerBasis: powerBasisOf(powerZones, sourceOf("power"), powerZonesSport, sport, metrics.ftp),
   };
 }
 

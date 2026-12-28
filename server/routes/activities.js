@@ -60,6 +60,7 @@ const { stravaIdSql, noStravaDataSql, stravaUrl } = require('../services/stravaD
 const { stravaEnabled } = require('../services/stravaRemoval');
 const { reconcilePendingBenchmarks } = require('../services/benchmarks');
 const { STRENGTH_RULE, STRENGTH_EXAMPLE_STEPS, STRENGTH_EXAMPLE_DETAILS } = require('../services/strengthTraining');
+const { SWIM_STEP_RULE } = require('../services/swimTerms');
 
 router.get("/api/micro-plan", authenticateToken, (req, res) => {
   db.all(
@@ -1352,6 +1353,7 @@ router.post("/api/generate-plan", authenticateToken, requireAiConsent, userLimit
                - On Warmup and Cooldown steps, ALWAYS include "exerciseName" specifying the mobility drills or stretches (e.g., "Cossack Squats & Inchworms", "Couch Stretch & Pigeon Pose").
                - Base loads on RECENT STRENGTH SESSIONS and progress them.
             8b. ${STRENGTH_RULE}
+            8c. ${SWIM_STEP_RULE}
             9. TARGETS & METRIC PARITY MANDATE (CRITICAL):
                - METRIC PARITY RULE: The structured metric you assign to each step MUST strictly match the coaching metric you prescribe in your conversational text and workout 'details'!
                - EXACT RUNNING PACE: Whenever you prescribe a specific running pace in text or details (e.g. "run at 4:15 pace", "5:00 min/km", "threshold pace 4:05"): you MUST set "target_type": "pace.exact" and "target_value": "4:15" (pure mm:ss string, NEVER include "min/km" in target_value!). NEVER substitute or default to "heart.rate.zone" when you gave the athlete a pace target!

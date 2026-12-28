@@ -1,5 +1,6 @@
 const db = require("./db");
 const { mentionsRide } = require("./rideText");
+const { SWIM_STEP_RULE } = require("./swimTerms");
 const { hasAiConsent } = require("./aiConsent");
 const { resolveCoachName, PLAIN_LANGUAGE_RULE } = require("./coachPersona");
 const { generateWithFallback } = require("./ai");
@@ -1109,6 +1110,7 @@ ${datesListWithAvailability}
    - SESSION LENGTH: The app times a session from its steps: about 3 seconds per rep plus 15 seconds per set, plus every rest, warm-up and cool-down. The steps MUST add up to the length you state in 'description', 'details' or your summary. If you say 30 minutes, add sets, exercises or rest until the steps reach about 30 minutes.
    - For Warmup and Cooldown steps, ALWAYS include "exerciseName" describing the dynamic mobility or stretches (e.g. "Cossack Squats & Inchworms", "Couch Stretch & Pigeon Pose").
 7b. ${STRENGTH_RULE}
+7c. ${SWIM_STEP_RULE}
 8. WORKOUT DETAILS: Follow the DETAIL LEVEL block above for how much to write in 'details'. Keep 'steps_json' fully structured whatever the detail level, and keep 100% parity between the exercises named in 'details' and the step blocks in 'steps_json'.
 9. FORMAT: You must append a JSON code block at the very end of your response containing the array of 7 days:
 \`\`\`json

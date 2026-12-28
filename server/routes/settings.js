@@ -347,6 +347,8 @@ router.get("/api/user/zones", authenticateToken, async (req, res) => {
           powerZones: resolved.powerZones,
           maxHr: resolved.maxHr,
           ftp: resolved.ftp,
+          hrBasis: resolved.hrBasis,
+          powerBasis: resolved.powerBasis,
           tables,
         });
       }

@@ -9,7 +9,6 @@ import { WorkoutStep } from '../../types/plan';
 import { SportType } from '../../types/dashboard';
 import { makeStepId } from '../../utils/stepId';
 import { StepCard } from '../workout/StepCard';
-import { StepReadCard } from '../workout/StepReadCard';
 import { CARD_COLORS } from '../workout/StepCard.styles';
 import { stepMultiplier } from '../../domain/rookaScore';
 import { ScalePressable } from '@/components/ui/ScalePressable';
@@ -31,7 +30,6 @@ try {
 interface WorkoutStepBuilderProps {
   steps: WorkoutStep[];
   sport?: SportType | string;
-  readOnly?: boolean;
   durationMinutes?: number;
   quickDurations?: number[];
   onDurationChange?: (mins: number) => void;
@@ -43,7 +41,6 @@ interface WorkoutStepBuilderProps {
 const MemoizedHeader = React.memo(({
   ListHeaderComponent,
   stepsLength,
-  readOnly,
   handleAddStep,
   handleAddRepeat
 }: any) => {
@@ -55,8 +52,7 @@ const MemoizedHeader = React.memo(({
 
       {/* STRUCTURE BUILDER SECTION (One Surface Rule - no nested card container) */}
       <View className="my-3 flex-col gap-3">
-        {/* Section Header: only with the add-step buttons under it; reading, it's just a title over nothing */}
-        {!readOnly && (
+        {/* Section Header */}
         <View className="flex-row items-center justify-between pb-2 border-b border-theme-border/40">
           <View className="flex-row items-center gap-2">
             <View className="w-7 h-7 rounded-lg bg-theme-accent/15 items-center justify-center">
@@ -65,10 +61,8 @@ const MemoizedHeader = React.memo(({
             <Text className="text-sm font-bold text-theme-text">{t('dashboard.structure', 'Structure')}</Text>
           </View>
         </View>
-        )}
 
         {/* Add Interval Blocks */}
-        {!readOnly && (
         <Animated.View entering={FadeIn.duration(220)} exiting={FadeOut.duration(150)} layout={LinearTransition.duration(200)}>
           <View className="flex-row flex-wrap gap-2 mb-1">
             <ScalePressable
@@ -141,7 +135,6 @@ const MemoizedHeader = React.memo(({
             </Animated.View>
           )}
         </Animated.View>
-        )}
       </View>
 
       {/* Label for active step cards list */}
@@ -205,7 +198,6 @@ export function calculateWbRooka(steps: WorkoutStep[], isStrength: boolean, spor
 export function WorkoutStepBuilder({
   steps,
   sport,
-  readOnly = false,
   durationMinutes = 45,
   quickDurations = [15, 30, 45, 60, 90, 120],
   onDurationChange,
@@ -309,14 +301,6 @@ export function WorkoutStepBuilder({
   }, [steps, updateStepsAndNotify]);
 
   const renderItem = useCallback(({ item, drag, isActive }: { item: WorkoutStep; drag?: () => void; isActive?: boolean }) => {
-    if (readOnly) {
-      // Reading (often mid-session): plain large type instead of the editor's inputs.
-      return (
-        <Animated.View layout={LinearTransition.duration(200)}>
-          <StepReadCard step={item} isStrength={isStrength} sport={sport} />
-        </Animated.View>
-      );
-    }
     return (
       <Animated.View layout={isActive ? undefined : LinearTransition.duration(200)}>
         <ScaleDecorator>
@@ -324,9 +308,8 @@ export function WorkoutStepBuilder({
             step={item}
             isStrength={isStrength}
             sport={sport || 'RUN'}
-            readOnly={readOnly}
-            isActive={!readOnly && !!isActive}
-            drag={readOnly ? (() => {}) : (drag || (() => {}))}
+            isActive={!!isActive}
+            drag={drag || (() => {})}
             onUpdate={handleUpdateStep}
             onRemove={handleRemoveStep}
             onUpdateSub={handleUpdateSubStep}
@@ -336,7 +319,7 @@ export function WorkoutStepBuilder({
         </ScaleDecorator>
       </Animated.View>
     );
-  }, [isStrength, sport, readOnly, handleUpdateStep, handleRemoveStep, handleUpdateSubStep, handleRemoveSubStep, handleAddSubStep]);
+  }, [isStrength, sport, handleUpdateStep, handleRemoveStep, handleUpdateSubStep, handleRemoveSubStep, handleAddSubStep]);
 
   // Shown as a dashed drop-zone in the slot the dragged step will land in if released.
   const renderPlaceholder = useCallback(({ item }: { item: WorkoutStep }) => {
@@ -360,11 +343,10 @@ export function WorkoutStepBuilder({
     <MemoizedHeader
       ListHeaderComponent={ListHeaderComponent}
       stepsLength={steps.length}
-      readOnly={readOnly}
       handleAddStep={handleAddStep}
       handleAddRepeat={handleAddRepeat}
     />
-  ), [ListHeaderComponent, steps.length, readOnly, handleAddStep, handleAddRepeat]);
+  ), [ListHeaderComponent, steps.length, handleAddStep, handleAddRepeat]);
 
   return (
     <DraggableFlatListComponent
@@ -373,7 +355,6 @@ export function WorkoutStepBuilder({
       extraData={steps}
       keyExtractor={(item: any) => item.id!}
       onDragEnd={({ data }: any) => {
-        if (readOnly) return;
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         updateStepsAndNotify(data);
       }}

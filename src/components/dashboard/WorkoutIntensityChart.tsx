@@ -5,7 +5,7 @@ import Svg, { Line, Rect } from 'react-native-svg';
 
 import { zoneColor } from '@/constants/zoneColors';
 import { useLanguage } from '@/context/LanguageContext';
-import { usePowerZones } from '@/hooks/usePowerZones';
+import { useAthleteZones } from '@/hooks/useAthleteZones';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import type { WorkoutStep } from '../../types/plan';
 import { summarizeSteps } from '../../utils/stepSummary';
@@ -19,9 +19,11 @@ import {
   needsPowerZones,
   ZONE_HEIGHT,
 } from '../../utils/workoutChart';
-import { amountText, targetText } from '../workout/StepReadCard';
+import { amountText, targetText } from '../../utils/stepText';
 
 const LARGE_HEIGHT = 130;
+/** On the workout page the chart stays in view over the steps, so it takes less room. */
+const PINNED_HEIGHT = 92;
 const SMALL_HEIGHT = 36;
 const ZONE_LABEL_WIDTH = 24;
 const AXIS_HEIGHT = 18;
@@ -30,8 +32,11 @@ interface WorkoutIntensityChartProps {
   steps?: WorkoutStep[];
   /** The workout's sport, to turn distance steps into time. */
   sport?: string;
-  /** `large`: zone lines, minutes and tapping a block. `small`: only the shape. */
-  size?: 'small' | 'large';
+  /**
+   * `large`: zone lines, minutes and tapping a block. `pinned`: the same, lower, with the
+   * details only once a block is tapped. `small`: only the shape.
+   */
+  size?: 'small' | 'large' | 'pinned';
 }
 
 /**
@@ -45,7 +50,9 @@ export function WorkoutIntensityChart({ steps, sport, size = 'small' }: WorkoutI
   const [width, setWidth] = useState(0);
   // Kept with the steps it was tapped in, so an edit clears it.
   const [tapped, setTapped] = useState<{ steps: WorkoutStep[]; index: number } | null>(null);
-  const powerZones = usePowerZones(sport, useMemo(() => needsPowerZones(steps), [steps]));
+  const exactPower = useMemo(() => needsPowerZones(steps), [steps]);
+  const zones = useAthleteZones(sport, exactPower);
+  const powerZones = zones ? zones.powerZones : null;
   const blocks = useMemo(() => buildChartBlocks(steps, sport, powerZones), [steps, sport, powerZones]);
 
   if (!Array.isArray(steps) || blocks.length === 0) return null;
@@ -69,10 +76,10 @@ export function WorkoutIntensityChart({ steps, sport, size = 'small' }: WorkoutI
     );
   }
 
-  const large = size === 'large';
+  const large = size !== 'small';
   const last = blocks[blocks.length - 1];
   const total = last.start + last.seconds;
-  const height = large ? LARGE_HEIGHT : SMALL_HEIGHT;
+  const height = size === 'large' ? LARGE_HEIGHT : large ? PINNED_HEIGHT : SMALL_HEIGHT;
   const left = large ? ZONE_LABEL_WIDTH : 0;
   const plot = Math.max(0, width - left);
   const x = (seconds: number) => left + (seconds / total) * plot;
@@ -166,13 +173,15 @@ export function WorkoutIntensityChart({ steps, sport, size = 'small' }: WorkoutI
             : null}
         </View>
       </Pressable>
-      <View accessibilityLiveRegion="polite" className="bg-theme-inset rounded-inset px-3 py-2.5 mt-2">
-        {selected !== null ? (
-          <BlockDetail block={blocks[selected]} />
-        ) : (
-          <Text className="text-sm text-theme-muted">{t('workoutChart.tapHint')}</Text>
-        )}
-      </View>
+      {selected !== null || size === 'large' ? (
+        <View accessibilityLiveRegion="polite" className="bg-theme-inset rounded-inset px-3 py-2.5 mt-2">
+          {selected !== null ? (
+            <BlockDetail block={blocks[selected]} />
+          ) : (
+            <Text className="text-sm text-theme-muted">{t('workoutChart.tapHint')}</Text>
+          )}
+        </View>
+      ) : null}
     </View>
   );
 }

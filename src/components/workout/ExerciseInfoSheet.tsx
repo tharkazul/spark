@@ -20,12 +20,15 @@ if (Platform.OS !== 'web') {
 
 const youtubeVideoCache = new Map<string, string>();
 
-async function resolveClientYoutubeVideoId(exerciseName: string): Promise<string | null> {
-  const key = exerciseName.toLowerCase().trim();
+/** A swim drill is searched as one: "kick" at the pool is not the gym exercise. */
+const demoQuery = (name: string, swim: boolean) => (swim ? `${name} swimming technique drill` : `${name} exercise form tutorial`);
+
+async function resolveClientYoutubeVideoId(exerciseName: string, swim: boolean): Promise<string | null> {
+  const key = `${swim ? 'swim: ' : ''}${exerciseName.toLowerCase().trim()}`;
   const cached = youtubeVideoCache.get(key);
   if (cached) return cached;
   try {
-    const q = encodeURIComponent(`${exerciseName} exercise form tutorial`);
+    const q = encodeURIComponent(demoQuery(exerciseName, swim));
     const res = await fetch(`https://www.youtube.com/results?search_query=${q}`, {
       headers: {
         'Accept-Language': 'en-US,en;q=0.9',
@@ -53,6 +56,8 @@ export const ExerciseInfoContext = createContext<((exerciseName: string) => void
 
 interface ExerciseInfoViewProps {
   exerciseName: string;
+  /** The workout's sport: a swim gets drill videos and no muscle map. */
+  sport?: string;
 }
 
 /**
@@ -61,7 +66,8 @@ interface ExerciseInfoViewProps {
  * exercise on the server (shared, not personal) and need AI consent
  * only the first time anyone asks for cues.
  */
-export function ExerciseInfoView({ exerciseName }: ExerciseInfoViewProps) {
+export function ExerciseInfoView({ exerciseName, sport }: ExerciseInfoViewProps) {
+  const swim = String(sport || '').toUpperCase() === 'SWIM';
   const { t, language } = useLanguage();
   const theme = useTheme();
   const { user } = useUser();
@@ -69,7 +75,7 @@ export function ExerciseInfoView({ exerciseName }: ExerciseInfoViewProps) {
   const [youtubeVideoId, setYoutubeVideoId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const muscles = useMemo(() => musclesForExercise(exerciseName), [exerciseName]);
+  const muscles = useMemo(() => (swim ? null : musclesForExercise(exerciseName)), [exerciseName, swim]);
   const highlight = useMemo(() => (muscles ? highlightPartsFor(muscles) : null), [muscles]);
 
   useEffect(() => {
@@ -79,33 +85,33 @@ export function ExerciseInfoView({ exerciseName }: ExerciseInfoViewProps) {
     let active = true;
     setLoading(true);
     seasonApi
-      .getExerciseCues(exerciseName)
+      .getExerciseCues(exerciseName, swim ? 'swim' : undefined)
       .then(async (res) => {
         if (!active) return;
         setCues(res?.cues && res.cues.cues.length ? res.cues : null);
         if (res?.youtubeVideoId) {
           setYoutubeVideoId(res.youtubeVideoId);
         } else {
-          const fallbackId = await resolveClientYoutubeVideoId(exerciseName);
+          const fallbackId = await resolveClientYoutubeVideoId(exerciseName, swim);
           if (active && fallbackId) setYoutubeVideoId(fallbackId);
         }
       })
       .catch(async () => {
-        const fallbackId = await resolveClientYoutubeVideoId(exerciseName);
+        const fallbackId = await resolveClientYoutubeVideoId(exerciseName, swim);
         if (active && fallbackId) setYoutubeVideoId(fallbackId);
       })
       .finally(() => active && setLoading(false));
     return () => {
       active = false;
     };
-  }, [exerciseName, language]);
+  }, [exerciseName, language, swim]);
 
   const openDemo = () => {
     if (youtubeVideoId) {
       Linking.openURL(`https://www.youtube.com/watch?v=${youtubeVideoId}`).catch(() => {});
       return;
     }
-    const q = encodeURIComponent(`${exerciseName} exercise form`);
+    const q = encodeURIComponent(demoQuery(exerciseName, swim));
     Linking.openURL(`https://www.youtube.com/results?search_query=${q}`).catch(() => {});
   };
 
@@ -154,7 +160,7 @@ export function ExerciseInfoView({ exerciseName }: ExerciseInfoViewProps) {
             <AnatomicalBodyMap highlightParts={highlight} initialView={bestViewFor(muscles)} initialSize="small" />
           </View>
         </>
-      ) : (
+      ) : swim ? null : (
         <Text className="text-xs text-theme-muted mt-1">{t('exercise.noMuscleMap')}</Text>
       )}
 
