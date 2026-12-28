@@ -9,6 +9,7 @@ const { detectAthleteGoalDiscipline, getGoalDependentPromptContext } = require('
 const { sendSSEEvent } = require('../services/sse');
 const { hasAiConsent, ensureConsentPrompt } = require('../services/aiConsent');
 const athleteFacts = require('../services/athleteFacts');
+const { describeAvailability, benchmarkDate, fitWeekToAvailability } = require('../services/availabilityFit');
 
 // Helper to determine benchmark test name & sport based on user context
 function getBenchmarkInfoForUser(athleteContext, targetEvent) {
@@ -289,15 +290,14 @@ async function tailorOnboardingPlan(userId) {
   try {
     console.log(`[Onboarding] Background AI plan generation started for user ${userId}...`);
     const todayStr = new Date().toLocaleDateString('en-CA');
-    let availabilityText = 'No specific schedule boundaries set.';
-    if (trainingAvailability) {
-      try {
-        const availObj = typeof trainingAvailability === 'string' ? JSON.parse(trainingAvailability) : trainingAvailability;
-        availabilityText = Object.entries(availObj)
-          .map(([day, data]) => `- ${day.charAt(0).toUpperCase() + day.slice(1)}: ${data.status} (Max minutes: ${data.max_minutes})`)
-          .join('\n            ');
-      } catch (e) {}
-    }
+    const dates = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date();
+      d.setDate(d.getDate() + i);
+      return d.toLocaleDateString('en-CA');
+    });
+    const availMap = require('../services/workoutPlanning').parseAvailability(trainingAvailability);
+    const availabilityText = describeAvailability(dates, availMap);
+    const benchmarkDay = benchmarkDate(dates, availMap) || todayStr;
 
     const discipline = detectAthleteGoalDiscipline({ target_event: targetEvent, athlete_context: athleteContext }, []);
     const goalPrompt = getGoalDependentPromptContext(discipline);
@@ -316,11 +316,12 @@ CRITICAL RULES:
 0. LANGUAGE DIRECTIVE: All natural language workout descriptions and details MUST be written fluently in ${targetLanguageName}.
 1. SPORT TYPE: 'sport' must be exactly one of: 'Run', 'Bike', 'Swim', 'Strength', 'Rest'.
 2. You are generating an initial 7-day onboarding training plan starting on ${todayStr} (exactly 7 distinct consecutive days).
-3. BENCHMARK ASSESSMENT: Day 1 or Day 2 MUST contain the following Benchmark Assessment workout:
+3. BENCHMARK ASSESSMENT: ${benchmarkDay} MUST contain the following Benchmark Assessment workout:
    - Sport: "${benchmarkInfo.sport}"
    - Description: "${benchmarkInfo.desc}"
    - Details: "${benchmarkInfo.details}"
    - is_benchmark: true
+3b. SCHEDULE BOUNDARIES ARE HARD LIMITS: Never plan a workout on a REST DAY above, and keep each session, warm-up and cool-down included, within that day's maximum minutes.
 4. WORKOUT DETAILS & STEP PARITY (CRITICAL): This is the athlete's first week, so keep 'details' short and plain: the purpose and one effort cue in 1-2 sentences (e.g. "Easy enough to chat the whole way"). No drill lists, cadence numbers or fuelling amounts yet. Keep the benchmark details as given. Every exercise or station named in 'details' MUST have its matching structured step in 'steps_json'!
 4b. TARGETS & METRIC PARITY MANDATE:
    - If prescribing a target running pace (e.g. 4:15 min/km): set "target_type": "pace.exact" and "target_value": "4:15" (pure mm:ss string, NEVER include "min/km"). NEVER substitute or default to "heart.rate.zone" when prescribing a running pace!
@@ -332,7 +333,7 @@ Example format:
 \`\`\`json
 [
   {
-"date": "${todayStr}",
+"date": "${benchmarkDay}",
 "sport": "${benchmarkInfo.sport}",
 "description": "${benchmarkInfo.desc}",
 "target_rooka": ${benchmarkInfo.targetRooka},
@@ -343,7 +344,7 @@ Example format:
 ]
 \`\`\``;
 
-    const userPrompt = `I just completed my onboarding! Please generate my initial 7-day training schedule starting today (${todayStr}) in ${targetLanguageName}. Make sure Day 1 or Day 2 includes my ${benchmarkInfo.testName} benchmark test!`;
+    const userPrompt = `I just completed my onboarding! Please generate my initial 7-day training schedule starting today (${todayStr}) in ${targetLanguageName}. Put my ${benchmarkInfo.testName} benchmark test on ${benchmarkDay}.`;
 
     let aiReply = '';
     try {
@@ -360,7 +361,15 @@ Example format:
       } catch (e) {}
     }
 
-    if (Array.isArray(planData) && planData.length > 0) {
+    // The prompt asks for the athlete's days; this makes sure of it before the week is saved.
+    planData = Array.isArray(planData)
+      ? fitWeekToAvailability(planData, availMap, dates, {
+          lang: selectedLang,
+          isBenchmark: (day) => day.is_benchmark === true || day.description === benchmarkInfo.desc,
+        })
+      : [];
+
+    if (planData.length > 0) {
       const planDates = [...new Set(planData.map((d) => d.date).filter(Boolean))];
       if (planDates.length > 0) {
         await new Promise((resolve) =>
@@ -757,12 +766,8 @@ router.post('/finalize', authenticateToken, async (req, res) => {
     // Fit the template week to the athlete's training week (ROO-49): a session on a day off moves
     // to a free training day, and none runs longer than that day allows. Without AI consent this
     // template is the plan, so it has to respect the days the athlete just picked.
-    const { parseAvailability, repairAvailabilityViolations } = require('../services/workoutPlanning');
-    const availMap = parseAvailability(resolvedAvailability);
-    const plannedWeek = capStepsToAvailableMinutes(
-      repairAvailabilityViolations(baselinePlan, availMap, dates, selectedLang),
-      availMap,
-    );
+    const availMap = require('../services/workoutPlanning').parseAvailability(resolvedAvailability);
+    const plannedWeek = fitWeekToAvailability(baselinePlan, availMap, dates, { lang: selectedLang });
 
     // Clear existing rows for these dates and insert baseline plan
     const targetDates = [...new Set(plannedWeek.map((day) => day.date).filter(Boolean))];
@@ -917,31 +922,3 @@ Before we dial in structured training loads, we need to measure your current fit
 
 module.exports = router;
 module.exports.tailorOnboardingPlan = tailorOnboardingPlan;
-
-/**
- * Shortens the main (interval) time steps of each day so the session fits the day's maximum
- * minutes; warm-up and cool-down stay. Distance steps (the 5 km test) are left as they are.
- */
-function capStepsToAvailableMinutes(plan, availMap) {
-  const dayKeys = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
-  return plan.map((day) => {
-    if (!Array.isArray(day.steps) || day.steps.length === 0 || !day.date) return day;
-    const limit = availMap[dayKeys[new Date(`${day.date}T12:00:00Z`).getUTCDay()]]?.maxMinutes;
-    const timed = (st) => st.condition_type === 'time' && Number(st.condition_value) > 0;
-    const total = day.steps.filter(timed).reduce((sum, st) => sum + Number(st.condition_value), 0);
-    if (!limit || total <= limit) return day;
-    const fixed = day.steps.filter((st) => timed(st) && st.type !== 'interval').reduce((sum, st) => sum + Number(st.condition_value), 0);
-    const main = total - fixed;
-    if (main <= 0) return day;
-    const factor = Math.max(0, limit - fixed) / main;
-    return {
-      ...day,
-      steps: day.steps.map((st) =>
-        timed(st) && st.type === 'interval'
-          ? { ...st, condition_value: Math.max(10, Math.floor((Number(st.condition_value) * factor) / 5) * 5) }
-          : st,
-      ),
-    };
-  });
-}
-module.exports.capStepsToAvailableMinutes = capStepsToAvailableMinutes;
