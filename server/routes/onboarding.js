@@ -10,6 +10,14 @@ const { sendSSEEvent } = require('../services/sse');
 const { hasAiConsent, ensureConsentPrompt } = require('../services/aiConsent');
 const athleteFacts = require('../services/athleteFacts');
 const { describeAvailability, benchmarkDate, fitWeekToAvailability } = require('../services/availabilityFit');
+const seasonPlan = require('../services/seasonPlan');
+const { findRace } = require('../services/raceList');
+
+// Names of cycling races rarely say so ("Mallorca 312"), and those athletes shouldn't get a run test.
+function benchmarkEventFor(targetEvent) {
+  const listed = findRace(targetEvent);
+  return listed && listed.sport === 'Cycling' ? 'cycling' : targetEvent;
+}
 
 // Helper to determine benchmark test name & sport based on user context
 function getBenchmarkInfoForUser(athleteContext, targetEvent) {
@@ -285,7 +293,7 @@ async function tailorOnboardingPlan(userId) {
   const selectedLang = user.language || 'en';
   const targetLanguageName = ONBOARDING_LANG_NAMES[selectedLang] || 'English';
   const subTier = user.subscription_tier;
-  const benchmarkInfo = localizeBenchmarkInfo(getBenchmarkInfoForUser(athleteContext, targetEvent), selectedLang);
+  const benchmarkInfo = localizeBenchmarkInfo(getBenchmarkInfoForUser(athleteContext, benchmarkEventFor(targetEvent)), selectedLang);
 
   try {
     console.log(`[Onboarding] Background AI plan generation started for user ${userId}...`);
@@ -625,13 +633,18 @@ router.post('/finalize', authenticateToken, async (req, res) => {
 
     if (hasRealGoal) {
       const finalEventName = cleanEventName || (reqGoalType === 'physiological' ? 'Physiological Goal' : 'Target Goal');
+      // The distance the athlete picked; without one it's worked out from the name.
+      const reqEventType = req.body.eventType || req.body.event_type;
+      const eventType = reqGoalType === 'race'
+        ? (Object.hasOwn(seasonPlan.EVENT_TYPES, reqEventType) ? reqEventType : seasonPlan.detectEventType(finalEventName))
+        : null;
       await new Promise((resolve) => {
         db.run(
           `DELETE FROM milestones WHERE user_id = ? AND is_main = 1`,
           [userId],
           () => {
             db.run(
-              `INSERT INTO milestones (user_id, name, date, target_ctl, is_main, goal_type, target_mode, target_value, target_weight) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?)`,
+              `INSERT INTO milestones (user_id, name, date, target_ctl, is_main, goal_type, target_mode, target_value, target_weight, event_type) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?)`,
               [
                 userId,
                 finalEventName,
@@ -641,6 +654,7 @@ router.post('/finalize', authenticateToken, async (req, res) => {
                 reqTargetMode,
                 reqTargetValue,
                 reqTargetWeight,
+                eventType,
               ],
               () => resolve()
             );
@@ -658,7 +672,7 @@ router.post('/finalize', authenticateToken, async (req, res) => {
     // 3. Register baseline test entry into benchmark_tests table.
     // Clear any earlier still-pending onboarding baseline first so a user never
     // ends up with two competing "do your baseline test" assessments.
-    const benchmarkInfo = localizeBenchmarkInfo(getBenchmarkInfoForUser(athleteContext, targetEvent), selectedLang);
+    const benchmarkInfo = localizeBenchmarkInfo(getBenchmarkInfoForUser(athleteContext, benchmarkEventFor(targetEvent)), selectedLang);
     await new Promise((resolve) => {
       db.run(
         `DELETE FROM benchmark_tests WHERE user_id = ? AND coach_notes = 'Initial Onboarding Baseline Assessment' AND completed_at IS NULL`,

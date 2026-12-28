@@ -1,5 +1,6 @@
 import { apiClient } from './apiClient';
 import type { Achievement, ExerciseCues, RacePlan, SeasonResponse } from '../types/season';
+import type { RaceSuggestion } from '../utils/racePick';
 import type { AthleteFact, AthleteMetric, FactCategory } from '../types/facts';
 import { UserProfile, RecurringTraining, BenchmarkTest } from '../types/user';
 import { Activity } from '../types/activity';
@@ -592,6 +593,12 @@ export interface ZonesResponse {
   paceBasis?: { kind: 'threshold_pace' | 'css'; value: number } | null;
   tables: { sport: string; kind: 'hr' | 'power'; source: string; updatedAt: string; zones: ZoneBandDto[] }[];
 }
+
+export const racesApi = {
+  /** Races on rooka's own list that match what the athlete is typing. */
+  search: (query: string) =>
+    apiClient<{ races?: RaceSuggestion[] }>(`/api/races?q=${encodeURIComponent(query)}`).then((r) => r?.races ?? []),
+};
 
 export const zonesApi = {
   get: (sport: string = 'default') =>

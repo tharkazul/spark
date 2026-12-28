@@ -81,6 +81,7 @@ const webhooksRoutes = require("./routes/webhooks");
 app.use("/api/auth", authRoutes);
 app.use("/api/webhooks", webhooksRoutes);
 app.use("/api/onboarding", onboardingRoutes);
+app.use("/api/races", require("./routes/races"));
 app.use("/", onboardingRoutes);
 app.use("/", chatRoutes);
 app.use("/", socialRoutes);

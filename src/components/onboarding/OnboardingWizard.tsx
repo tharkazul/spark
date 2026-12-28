@@ -43,6 +43,9 @@ import { TodayActionButton } from '../home/today/TodayControls';
 import { MarkdownText } from '../chat/MarkdownText';
 import { EventDatePickerSheet } from '../ui/EventDatePickerSheet';
 import { calculateTargetCTL } from '../profile/GoalsTab';
+import { RaceNameField } from '../goal/RaceNameField';
+import { EventType } from '../../types/season';
+import { distanceChoices, pickedDistance, raceHints, RaceSuggestion } from '../../utils/racePick';
 import { OnboardingAvailabilityCard, WeekAvailability } from './OnboardingAvailabilityCard';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -357,6 +360,10 @@ export default function OnboardingWizard() {
     const existing = user?.event_date || '';
     return isPastDateString(existing) ? '' : existing;
   });
+  // '' = worked out from the name on the server
+  const [eventType, setEventType] = useState<EventType | ''>('');
+  const [pickedRace, setPickedRace] = useState<RaceSuggestion | null>(null);
+  const dateFromPickRef = useRef(false);
   const [targetMode, setTargetMode] = useState<'finish' | 'time'>('finish');
   const [targetValue, setTargetValue] = useState('');
   const [targetWeight, setTargetWeight] = useState('');
@@ -395,6 +402,7 @@ export default function OnboardingWizard() {
   const startYear = Math.max(2026, currentYearNum);
 
   const handleConfirmDate = (dateStr: string) => {
+    dateFromPickRef.current = false;
     setRaceDate(dateStr);
   };
 
@@ -402,10 +410,32 @@ export default function OnboardingWizard() {
     setShowDatePicker(true);
   };
 
+  const hints = raceHints(pickedRace, raceDate, eventType);
+
   const raceDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const handlePickRace = (race: RaceSuggestion) => {
+    Haptics.selectionAsync();
+    if (raceDebounceRef.current) clearTimeout(raceDebounceRef.current);
+    setRaceName(race.name);
+    setTargetCtl(calculateTargetCTL(race.name).toString());
+    setEventType(pickedDistance(race));
+    setPickedRace(race);
+    if (race.date) {
+      setRaceDate(race.date);
+      dateFromPickRef.current = true;
+    }
+  };
 
   const handleRaceNameChange = (text: string) => {
     setRaceName(text);
+    if (pickedRace) {
+      // Another name is another race: its date and distance no longer hold.
+      setPickedRace(null);
+      setEventType('');
+      if (dateFromPickRef.current) setRaceDate('');
+      dateFromPickRef.current = false;
+    }
     if (raceDebounceRef.current) clearTimeout(raceDebounceRef.current);
     if (!text.trim() || text.trim().length < 3) {
       return;
@@ -740,6 +770,7 @@ export default function OnboardingWizard() {
             targetCtl: targetCtl ? parseFloat(targetCtl) : undefined,
             goalType,
             goal_type: goalType,
+            eventType: goalType === 'race' && eventType ? eventType : undefined,
             targetMode,
             target_mode: targetMode,
             targetValue: targetValue || undefined,
@@ -761,6 +792,7 @@ export default function OnboardingWizard() {
           event_date: raceDate || undefined,
           target_ctl: targetCtl ? parseFloat(targetCtl) : undefined,
           goal_type: goalType,
+          event_type: goalType === 'race' && eventType ? eventType : undefined,
           target_mode: targetMode,
           target_value: targetValue || undefined,
           target_weight: targetWeight ? parseFloat(targetWeight) : undefined,
@@ -1297,13 +1329,12 @@ export default function OnboardingWizard() {
                             <Text className="text-xs font-bold text-theme-muted">
                               {t('onboarding.raceNameLabel')}
                             </Text>
-                            <TextInput
-                              editable={!isStreamingMessage}
-                              placeholder={t('onboarding.raceNamePlaceholder')}
-                              placeholderTextColor={theme.textSecondary}
+                            <RaceNameField
                               value={raceName}
+                              disabled={isStreamingMessage}
+                              formatDate={formatDateDisplay}
                               onChangeText={handleRaceNameChange}
-                              className="p-2.5 bg-theme-card border border-theme-border rounded-control text-theme-text text-xs font-bold"
+                              onPick={handlePickRace}
                             />
                           </View>
 
@@ -1328,7 +1359,54 @@ export default function OnboardingWizard() {
                               </Text>
                               <Ionicons name="calendar-outline" size={15} color={theme.tint} />
                             </Pressable>
+                            {hints.includes('noDate') ? (
+                              <Text className="text-xs text-theme-muted">{t('onboarding.raceNoDateHint')}</Text>
+                            ) : null}
+                            {hints.includes('days') && pickedRace?.date && pickedRace.lastDay ? (
+                              <Text className="text-xs text-theme-muted">
+                                {t('onboarding.raceDaysHint', {
+                                  from: formatDateDisplay(pickedRace.date),
+                                  to: formatDateDisplay(pickedRace.lastDay),
+                                })}
+                              </Text>
+                            ) : null}
                           </View>
+
+                          {/* Distance: drives the season plan */}
+                          {raceName.trim().length >= 3 ? (
+                            <View className="gap-1.5">
+                              <Text className="text-xs font-bold text-theme-muted">{t('onboarding.raceDistanceLabel')}</Text>
+                              <View className="flex-row flex-wrap gap-1.5">
+                                {distanceChoices(pickedRace).map((type) => {
+                                  const selected = eventType === type;
+                                  return (
+                                    <Pressable
+                                      key={type}
+                                      disabled={isStreamingMessage}
+                                      accessibilityRole="button"
+                                      accessibilityState={{ selected }}
+                                      onPress={() => {
+                                        Haptics.selectionAsync();
+                                        setEventType(selected ? '' : type);
+                                      }}
+                                      className={`px-3 py-2 rounded-full border ${
+                                        selected ? 'bg-theme-accent/15 border-theme-accent' : 'bg-theme-card border-theme-border'
+                                      }`}
+                                    >
+                                      <Text className={`text-xs font-bold ${selected ? 'text-theme-accent' : 'text-theme-text'}`}>
+                                        {t(`goal.event_${type.replace('.', '_')}` as any)}
+                                      </Text>
+                                    </Pressable>
+                                  );
+                                })}
+                              </View>
+                              {!eventType ? (
+                                <Text className="text-xs text-theme-muted">
+                                  {hints.includes('distance') ? t('onboarding.raceDistanceHint') : t('goal.eventTypeAuto')}
+                                </Text>
+                              ) : null}
+                            </View>
+                          ) : null}
 
                           {/* Target Selection: Finish vs Time */}
                           <View className="gap-1.5">
