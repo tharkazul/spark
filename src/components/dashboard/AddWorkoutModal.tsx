@@ -25,7 +25,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import { useSheetPresentation } from '../../hooks/use-sheet-presentation';
 import { WorkoutStepBuilder, calculateWbRooka } from './WorkoutStepBuilder';
 import { calculateWorkoutDurationMinutes } from '../../utils/format';
-import { WorkoutStructureBar } from './WorkoutStructureBar';
+import { WorkoutIntensityChart } from './WorkoutIntensityChart';
 import { QuickBuildModal } from './QuickBuildModal';
 import { DeviceSyncChip } from './DeviceSyncChip';
 import { Button } from '../ui/Button';
@@ -410,7 +410,7 @@ export function AddWorkoutModal({
           </>
         )}
 
-        {/* Structure Preview Bar (proportional, rounded-full matching dashboard view) */}
+        {/* How long and how hard each step is; tap a block for its details */}
         {steps && steps.length > 0 && (
           <Reanimated.View layout={LinearTransition.duration(220)} className="gap-y-1.5">
             <View className="flex-row justify-between items-center">
@@ -421,7 +421,7 @@ export function AddWorkoutModal({
                 {shownDuration} min
               </Text>
             </View>
-            <WorkoutStructureBar steps={steps} sport={selectedSport} className="my-0" />
+            <WorkoutIntensityChart steps={steps} sport={selectedSport} size="large" />
           </Reanimated.View>
         )}
 

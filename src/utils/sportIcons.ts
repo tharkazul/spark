@@ -3,6 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import type { ImageSourcePropType } from 'react-native';
 import { sportColor } from '../constants/theme';
 import { detectSubSport, SubSport } from './disciplineConfig';
+import { mentionsRide } from './rideText';
 
 export type IoniconsName = ComponentProps<typeof Ionicons>['name'];
 
@@ -29,16 +30,15 @@ export function getSportIconConfig(
 
   // 1. Cycling / Bike / Ride
   if (
-    sport.includes('ride') ||
+    mentionsRide(sport) ||
     sport.includes('bike') ||
     sport.includes('cycl') ||
-    sport.includes('virtualride') ||
     sport.includes('gravel') ||
     sport.includes('mtb') ||
     sport.includes('spinning') ||
     sport.includes('handcycle') ||
     sport.includes('velomobile') ||
-    name.includes('ride') ||
+    mentionsRide(name) ||
     name.includes('bike') ||
     name.includes('cycling') ||
     name.includes('spinning')

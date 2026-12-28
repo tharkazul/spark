@@ -1,4 +1,5 @@
 const db = require("./db");
+const { mentionsRide } = require("./rideText");
 const { hasAiConsent } = require("./aiConsent");
 const { resolveCoachName, PLAIN_LANGUAGE_RULE } = require("./coachPersona");
 const { generateWithFallback } = require("./ai");
@@ -370,7 +371,7 @@ function findRecurringSession(item, recurringByDate = {}) {
  */
 function plannedSportForRecurring(rt) {
   const s = `${rt.sport || ''} ${rt.title || ''}`.toLowerCase();
-  if (/spin|bike|ride|cycl/.test(s)) return 'Bike';
+  if (/spin|bike|cycl/.test(s) || mentionsRide(s)) return 'Bike';
   if (/swim/.test(s)) return 'Swim';
   if (/strength|gym|weight|lift|crossfit|wod|pilates|yoga|core|mobility/.test(s)) return 'Strength';
   return 'Run';

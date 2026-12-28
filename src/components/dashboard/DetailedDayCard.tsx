@@ -16,7 +16,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { calculateWorkoutDurationMinutes, formatDuration } from '../../utils/format';
 import { firstSentence } from '../../utils/stepSummary';
 import { getRestArt, getSportArt, SPORT_ART_FOCUS } from '../../utils/sportIcons';
-import { WorkoutStructureBar } from './WorkoutStructureBar';
+import { WorkoutIntensityChart } from './WorkoutIntensityChart';
 import { WhyThisWorkoutSheet } from './WhyThisWorkoutSheet';
 import { MethodChip } from '../training/MethodChip';
 import { TrainingMethodSheet } from '../training/TrainingMethodSheet';
@@ -111,7 +111,7 @@ function DoneBadge({ size = 18 }: { size?: number }) {
 
 /**
  * One day of the Week page. The open day (`isExpanded`) shows each session as a card
- * over its sport art: title, time and points, the steps bar, the actual activity once
+ * over its sport art: title, time and points, the intensity chart, the actual activity once
  * done, the coach's point, and Edit / Send / Invite, with the rest in the ⋯ menu.
  * Every other day is a single row with an art thumbnail; tapping it opens that day.
  */
@@ -403,7 +403,7 @@ export function DetailedDayCard({
                 </Pressable>
 
                 {workout.steps && workout.steps.length > 0 ? (
-                  <WorkoutStructureBar steps={workout.steps} sport={workout.type} className="my-0" />
+                  <WorkoutIntensityChart steps={workout.steps} sport={workout.type} />
                 ) : null}
 
                 {workout.matchedActivity ? <MatchedActualStrip activity={workout.matchedActivity} onPress={onSelectActivity} /> : null}

@@ -25,6 +25,8 @@
  */
 
 /** Muscle groups, in the order the card lists them. */
+import { mentionsRide } from '../utils/rideText';
+
 export const MUSCLE_GROUPS = [
   'quads',
   'calves',
@@ -135,7 +137,7 @@ export interface MuscleLoadActivity {
 export function sportKeyFor(activity: MuscleLoadActivity): keyof typeof SPORT_MUSCLE_SHARES {
   const raw = `${activity.sport_type || ''} ${activity.name || ''}`.toLowerCase();
   if (raw.includes('run') || raw.includes('treadmill')) return 'run';
-  if (raw.includes('ride') || raw.includes('bike') || raw.includes('cycl')) return 'bike';
+  if (mentionsRide(raw) || raw.includes('bike') || raw.includes('cycl')) return 'bike';
   if (raw.includes('swim')) return 'swim';
   if (
     raw.includes('strength') ||

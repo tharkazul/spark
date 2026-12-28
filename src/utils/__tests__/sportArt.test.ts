@@ -26,6 +26,16 @@ const cases: [string | undefined, string | undefined, string][] = [
   ['Tennis', undefined, 'racquet'],
   ['Run', 'Easy run', 'run'],
   ['Bike', 'Ride to tennis', 'bike'],
+  // Only a word that starts with "ride" is cycling.
+  ['Run', 'Aerobic base & strides', 'run'],
+  ['Run', 'Stride drills', 'run'],
+  ['Run', 'Bridesmaid 5k', 'run'],
+  [undefined, 'Long rides', 'bike'],
+  [undefined, 'Easy-ride', 'bike'],
+  ['VirtualRide', undefined, 'bike'],
+  ['EBikeRide', undefined, 'bike'],
+  ['MountainBikeRide', undefined, 'bike'],
+  ['GravelRide', undefined, 'bike'],
   ['Strength', 'Strength for hockey', 'strength'],
   ['Walk', 'Hike', 'hike'],
 ];

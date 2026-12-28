@@ -6,7 +6,7 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
 import { BottomSheetModal } from '../ui/BottomSheetModal';
 import { TodayActionButton, TodayIconButton } from '../home/today/TodayControls';
-import { WorkoutStructureBar } from '../dashboard/WorkoutStructureBar';
+import { WorkoutIntensityChart } from '../dashboard/WorkoutIntensityChart';
 import { useLanguage } from '../../context/LanguageContext';
 import { getLocaleTag } from '../../locales/i18n';
 import { ProposedWorkoutItem } from '../../types/chat';
@@ -192,7 +192,7 @@ export function ChatWorkoutSheet({
                 <Text className="text-xs font-semibold text-theme-muted uppercase tracking-wider mb-2">
                   {t('coach.workoutStructure', 'Workout structure')}
                 </Text>
-                <WorkoutStructureBar steps={steps} sport={sport} className="my-0" />
+                <WorkoutIntensityChart steps={steps} sport={sport} />
                 {parts.length > 0 && parts.length <= 3 ? (
                   <View className="flex-row items-stretch mt-3">
                     {parts.map((p, i) => (

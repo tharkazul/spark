@@ -62,6 +62,7 @@ import { useActivities } from '../../context/ActivityStore';
 import { useStravaPost } from '../../hooks/useStravaPost';
 import { getFullProfilePhotoUrl } from '../../utils/avatarUtils';
 import { Elevation } from '../../constants/theme';
+import { zoneColor } from '../../constants/zoneColors';
 
 import { Card } from '../ui/Card';
 import { SegmentedControl } from '../ui/SegmentedControl';
@@ -898,7 +899,6 @@ export const ActivityDetailView: React.FC<ActivityDetailViewProps> = ({
       return [];
     }
 
-    const ZONE_COLORS = ['#38BDF8', '#22C55E', '#EAB308', '#F97316', '#EF4444'];
     const totalSecs = rawZones.reduce((sum: number, z: any) => sum + (Number(z.time || z.seconds || (z.mins ? z.mins * 60 : 0)) || 0), 0);
     if (totalSecs <= 0) return [];
 
@@ -908,7 +908,7 @@ export const ActivityDetailView: React.FC<ActivityDetailViewProps> = ({
       const mins = Math.round(secs / 60);
       return {
         label: z.label || `Z${idx + 1}`,
-        color: z.color || ZONE_COLORS[idx % ZONE_COLORS.length],
+        color: zoneColor(idx + 1),
         percent: pct,
         mins,
       };

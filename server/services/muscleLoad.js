@@ -13,6 +13,7 @@
  */
 
 const db = require("./db");
+const { mentionsRide } = require("./rideText");
 
 const MUSCLE_GROUPS = ["quads", "calves", "hamstrings", "glutes", "core", "upper"];
 
@@ -60,7 +61,7 @@ function retentionAt(age) {
 function sportKeyFor(activity) {
   const raw = `${activity.sport_type || ""} ${activity.name || ""}`.toLowerCase();
   if (raw.includes("run") || raw.includes("treadmill")) return "run";
-  if (raw.includes("ride") || raw.includes("bike") || raw.includes("cycl")) return "bike";
+  if (mentionsRide(raw) || raw.includes("bike") || raw.includes("cycl")) return "bike";
   if (raw.includes("swim")) return "swim";
   if (
     raw.includes("strength") ||

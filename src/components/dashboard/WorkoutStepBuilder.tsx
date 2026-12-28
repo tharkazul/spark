@@ -313,7 +313,7 @@ export function WorkoutStepBuilder({
       // Reading (often mid-session): plain large type instead of the editor's inputs.
       return (
         <Animated.View layout={LinearTransition.duration(200)}>
-          <StepReadCard step={item} isStrength={isStrength} />
+          <StepReadCard step={item} isStrength={isStrength} sport={sport} />
         </Animated.View>
       );
     }

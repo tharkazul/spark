@@ -1712,6 +1712,12 @@ export const en = {
     exercisePlaceholder: "Exercise name (e.g. Core Plank / Squats)",
   },
   // A workout step as it reads mid-session (the sheet's read mode).
+  workoutChart: {
+    tapHint: "Tap a block for its details",
+    noTarget: "No target",
+    exerciseOne: "1 exercise",
+    exercises: "{count} exercises",
+  },
   stepRead: {
     type_warmup: "Warm-up",
     type_interval: "Interval",

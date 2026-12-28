@@ -21,7 +21,9 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { WorkoutStep, SportType } from '../../types/plan';
-import { styles, CARD_COLORS, ZONE_COLORS } from './StepCard.styles';
+import { styles, CARD_COLORS } from './StepCard.styles';
+import { zoneColor } from '@/constants/zoneColors';
+import { useStepColor } from '@/hooks/useStepColor';
 import { ScalePressable } from '@/components/ui/ScalePressable';
 import { useLanguage } from '@/context/LanguageContext';
 
@@ -195,7 +197,8 @@ const StepCardComponent = ({
   const isWeightTarget = targetType === 'weight';
   const isStrengthOrMobility = sport === 'STRENGTH' || sport === 'MOBILITY' || isStrength;
 
-  const colorConfig = CARD_COLORS[step.type as keyof typeof CARD_COLORS] || CARD_COLORS.default;
+  const typeColor = (CARD_COLORS[step.type as keyof typeof CARD_COLORS] || CARD_COLORS.default).bar;
+  const barColor = useStepColor(step, sport, isStrengthOrMobility) || typeColor;
 
   const animatedStyles = useAnimatedStyle(() => {
     return {
@@ -351,7 +354,7 @@ const StepCardComponent = ({
         <View className="flex-row items-center w-9 bg-slate-50/80 dark:bg-slate-900/40 border-r border-slate-100 dark:border-white/5 justify-center">
           <View
             className="absolute left-0 top-0 bottom-0 w-1.5"
-            style={{ backgroundColor: colorConfig.bar }}
+            style={{ backgroundColor: barColor }}
           />
           {!isSubStep && !readOnly && (
             <Animated.View entering={ZoomIn.duration(200)} exiting={ZoomOut.duration(150)} className="flex-1 w-full">
@@ -365,7 +368,7 @@ const StepCardComponent = ({
                 <Ionicons
                   name="reorder-three-outline"
                   size={22}
-                  color={isActive ? colorConfig.bar : '#94A3B8'}
+                  color={isActive ? barColor : '#94A3B8'}
                 />
               </TouchableOpacity>
             </Animated.View>
@@ -379,7 +382,7 @@ const StepCardComponent = ({
             <View className="flex-row items-center gap-1.5">
               <View
                 className="w-2 h-2 rounded-full"
-                style={{ backgroundColor: colorConfig.bar }}
+                style={{ backgroundColor: barColor }}
               />
               <Text className="text-xs font-extrabold text-theme-text">
                 {step.type ? step.type.charAt(0).toUpperCase() + step.type.slice(1) : ''}
@@ -546,7 +549,7 @@ const StepCardComponent = ({
                     })}
                   </View>
 
-                  {/* Sub-Selection: Zone Pills with ZONE_COLORS */}
+                  {/* Sub-Selection: Zone Pills in the zone colours */}
                   {isZoneTarget && (
                     <Animated.View
                       entering={FadeIn.duration(150)}
@@ -560,7 +563,6 @@ const StepCardComponent = ({
                       <View className="flex-row flex-wrap items-center gap-1.5">
                         {Array.from({ length: maxZone }, (_, i) => i + 1).map((z) => {
                           const isZoneSelected = step.zone === z;
-                          const zoneColor = ZONE_COLORS[z] || ZONE_COLORS[2];
                           return (
                             <ScalePressable
                               key={`z-${z}`}
@@ -571,8 +573,8 @@ const StepCardComponent = ({
                               activeScale={0.92}
                               haptic="selection"
                               style={{
-                                backgroundColor: isZoneSelected ? zoneColor.bg : undefined,
-                                borderColor: isZoneSelected ? zoneColor.border : undefined,
+                                backgroundColor: isZoneSelected ? zoneColor(z) : undefined,
+                                borderColor: isZoneSelected ? zoneColor(z) : undefined,
                               }}
                               className={`w-9 h-9 rounded-xl items-center justify-center border ${
                                 isZoneSelected
@@ -655,7 +657,7 @@ const StepCardComponent = ({
               {/* Vertical nesting track indicator */}
               <View
                 className="absolute left-0 top-1 bottom-3 w-0.5 rounded-full"
-                style={{ backgroundColor: colorConfig.bar, opacity: 0.35 }}
+                style={{ backgroundColor: barColor, opacity: 0.35 }}
               />
               <View className="flex-col gap-1.5">
                 {step.steps.map((subStep) => (

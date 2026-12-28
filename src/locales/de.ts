@@ -1714,6 +1714,12 @@ export const de: TranslationKeys = {
     exercisePlaceholder: "Übungsname (z. B. Core Plank / Squats)",
   },
   // A workout step as it reads mid-session (the sheet's read mode).
+  workoutChart: {
+    tapHint: "Tippe auf einen Block für Details",
+    noTarget: "Kein Zielwert",
+    exerciseOne: "1 Übung",
+    exercises: "{count} Übungen",
+  },
   stepRead: {
     type_warmup: "Aufwärmen",
     type_interval: "Intervall",

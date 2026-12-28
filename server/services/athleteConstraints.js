@@ -17,6 +17,7 @@
  * the lowest max_minutes wins, and any no_intensity applies.
  */
 const db = require("./db");
+const { mentionsRide } = require("./rideText");
 const i18n = require("./i18n");
 
 const KINDS = ["travel", "illness", "injury", "equipment", "schedule", "other"];
@@ -50,7 +51,7 @@ function canonicalSport(sport) {
   if (!v) return "Other";
   if (/^(rest|rust|ruhe|descanso|repos)\b/.test(v)) return "Rest";
   if (/run|jog|treadmill|lopen|lauf|carrera|course|trail/.test(v)) return "Run";
-  if (/bike|ride|cycl|zwift|spin|fiets|wielr|rad|bici|v[ée]lo|mtb/.test(v)) return "Bike";
+  if (/bike|cycl|zwift|spin|fiets|wielr|rad|bici|v[ée]lo|mtb/.test(v) || mentionsRide(v)) return "Bike";
   if (/swim|zwem|schwimm|nata|nage/.test(v)) return "Swim";
   if (/walk|hike|wandel|wander|camin|marche|randonn/.test(v)) return "Walk";
   if (/mobil|yoga|stretch|pilates/.test(v)) return "Mobility";

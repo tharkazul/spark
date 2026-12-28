@@ -14,6 +14,7 @@ import { PAYWALL_RESULT } from 'react-native-purchases-ui';
 import { useSubscription } from '../../context/SubscriptionStore';
 import { useUser } from '../../context/UserStore';
 import { hasSubscriptionTier } from '../../utils/permissions';
+import { mentionsRide } from '../../utils/rideText';
 
 interface TimingCardItem {
   phase: string;
@@ -108,7 +109,8 @@ function resolveFuelingItems(
   }
 
   const isBike =
-    /bike|cycl|ride/i.test(combinedContext) ||
+    /bike|cycl/i.test(combinedContext) ||
+    mentionsRide(combinedContext) ||
     todayWorkouts.some((w) => w.type === 'BIKE' || String(w.sport).toUpperCase() === 'BIKE');
   if (isBike) {
     return [
