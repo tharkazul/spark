@@ -22,6 +22,7 @@ const i18n = require("./i18n");
 const COPY = require("./yearReviewCopy");
 const seasonal = require("./seasonalMessages");
 const { garminAttribution } = require("./garminIngest");
+const { wahooAttribution } = require("./wahooIngest");
 const { detectClubSport } = require("./clubSport");
 const { resolveCoachName } = require("./coachPersona");
 const { userTimezone, zonedParts, localDateString } = require("./timezone");
@@ -104,12 +105,14 @@ function countFinishedPlans(plans, activities) {
 
 /**
  * Garmin wants its name visible on every shared image with its data: "Garmin <device>" when it all
- * comes from one device, otherwise "Garmin" as one of the sources. Null without Garmin data.
+ * comes from one device, otherwise "Garmin" as one of the sources. Wahoo is named next to it.
+ * Null without data from either.
  */
-function garminCredit(rows) {
+function sourceCredit(rows) {
   const labels = new Set(rows.map((r) => garminAttribution(r) || null));
-  if (labels.size === 1) return [...labels][0];
-  return [...labels].some(Boolean) ? "Garmin" : null;
+  const garmin = labels.size === 1 ? [...labels][0] : [...labels].some(Boolean) ? "Garmin" : null;
+  const wahoo = rows.some((r) => wahooAttribution(r)) ? "Wahoo" : null;
+  return [garmin, wahoo].filter(Boolean).join(" · ") || null;
 }
 
 /** Everything on the image as plain numbers. */
@@ -120,7 +123,7 @@ async function collectStats(user) {
   const from = joinedDay && joinedDay > `${YEAR}-01-01` ? joinedDay : `${YEAR}-01-01`;
 
   const rows = await all(
-    `SELECT name, sport_type, distance_km, moving_time_min, start_date, coach_analyzed, garmin_activity_id, garmin_device
+    `SELECT name, sport_type, distance_km, moving_time_min, start_date, coach_analyzed, garmin_activity_id, garmin_device, wahoo_workout_id
        FROM activities
       WHERE user_id = ? AND COALESCE(is_hidden, 0) = 0
         AND substr(start_date, 1, 10) BETWEEN ? AND ?
@@ -157,7 +160,7 @@ async function collectStats(user) {
     analysed: rows.filter((r) => r.coach_analyzed === 1).length,
     plansFinished: countFinishedPlans(plans, activities),
     messages: (chat && chat.n) || 0,
-    credit: garminCredit(rows),
+    credit: sourceCredit(rows),
   };
 }
 

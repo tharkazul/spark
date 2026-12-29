@@ -94,6 +94,9 @@ const madeFiles = () => fs.existsSync(y.IMAGE_DIR) ? fs.readdirSync(y.IMAGE_DIR)
     assert.strictEqual((await y.collectStats(sam)).credit, "Garmin", "Garmin next to other sources");
     await run(`UPDATE activities SET is_hidden = 1 WHERE user_id = ? AND strava_activity_id = '12345678902'`, [USER_ID]);
     assert.strictEqual((await y.collectStats(sam)).credit, null, "no Garmin data, no Garmin name");
+    await run(`UPDATE activities SET wahoo_workout_id = 'w' || id WHERE user_id = ? AND strava_activity_id IS NULL`, [USER_ID]);
+    assert.strictEqual((await y.collectStats(sam)).credit, "Wahoo", "Wahoo is named when it supplied a workout");
+    await run(`UPDATE activities SET wahoo_workout_id = NULL WHERE user_id = ?`, [USER_ID]);
     assert.ok(card.coach.includes("*1\u00a0planned workout*") && card.coach.includes("*1\u00a0message*"));
     assert.strictEqual(card.since, "Together since 14 March 2026");
     const many = ["bike", "run", "swim", "strength", "walk", "hockey"].map((sport, i) => ({ sport, minutes: 1000 - i * 100, km: 10 }));

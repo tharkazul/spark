@@ -144,7 +144,7 @@ module.exports = {
     alt: "Ton année avec rooka",
     hi: (name) => (name ? `Salut ${name} !` : "Salut !"),
     chat: {
-      Benjamin: "L’année est presque finie, alors je t’ai préparé de quoi regarder en arrière. Tu peux en être fier ou fière : partage-le avec celles et ceux qui t’ont encouragé.",
+      Benjamin: "L’année est presque finie, alors je t’ai préparé de quoi regarder en arrière. Bravo pour tout ce chemin : partage-le avec celles et ceux qui te soutiennent.",
       Leon: "J’ai calculé ton année, puis j’ai tout recalculé. Les chiffres sont justes. Tu as le droit de te vanter.",
       Elyanna: "J’ai attendu ce moment toute la journée ! 🥳 Voilà ce qu’on a fait ensemble. Montre-le à tout le monde, tu l’as bien mérité !",
     },
@@ -168,7 +168,7 @@ module.exports = {
     noWorkouts: "O primeiro treino espera por ti em 2027.",
     onlyWorkouts: "E todas contam.",
     ending: "Até\u00a02027.",
-    sports: { bike: "Ciclismo", run: "Corrida", swim: "Natação", strength: "Força", mobility: "Mobilidade", walk: "Caminhada", hike: "Trilhos", rowing: "Desportos náuticos", winter: "Desportos de inverno", racquet: "Raquetes", soccer: "Futebol", basketball: "Basquetebol", golf: "Golfe", combat: "Artes marciais", fitness: "Fitness", hockey: "Hóquei", volleyball: "Voleibol", rugby: "Râguebi", other: "Outros" },
+    sports: { bike: "Ciclismo", run: "Corrida", swim: "Natação", strength: "Força", mobility: "Mobilidade", walk: "Caminhada", hike: "Trilhos", rowing: "Desportos náuticos", winter: "Desportos de inverno", racquet: "Desportos de raquete", soccer: "Futebol", basketball: "Basquetebol", golf: "Golfe", combat: "Artes marciais", fitness: "Fitness", hockey: "Hóquei", volleyball: "Voleibol", rugby: "Râguebi", other: "Outros" },
     alt: "O teu ano com o rooka",
     hi: (name) => (name ? `Olá ${name}!` : "Olá!"),
     chat: {
