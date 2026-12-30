@@ -33,9 +33,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useKeyboardMotionContext } from '../../context/KeyboardMotionContext';
 import { Language, useLanguage } from '../../context/LanguageContext';
 import { usePlan } from '../../context/PlanStore';
+import { useSeason } from '../../context/SeasonStore';
 import { useUser } from '../../context/UserStore';
 import { apiClient } from '../../services/apiClient';
-import { racesApi } from '../../services/apiServices';
+import { planApi, racesApi, seasonApi } from '../../services/apiServices';
 import { answerNotificationsQuestion, shouldAskForNotifications } from '../../services/notificationService';
 import { dateOfBirthFromYear, maxHrFromBirthYear } from '../../utils/age';
 import { translateFor } from '../../locales/i18n';
@@ -50,6 +51,9 @@ import { currentTrainingAnswer, CurrentTrainingUnit, rangeLabel } from '../../ut
 import { OnboardingAvailabilityCard, WeekAvailability } from './OnboardingAvailabilityCard';
 import { BirthYearRoller } from './BirthYearRoller';
 import { OnboardingCurrentTrainingCard } from './OnboardingCurrentTrainingCard';
+import { OnboardingPlanCard, PlanAnswer } from './OnboardingPlanCard';
+import { PlanOverview, planOverview } from '../../utils/planOverview';
+import { markUsageNoticeShown } from '../../utils/usageNotice';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -75,6 +79,8 @@ export type ChatItemType =
   | 'card_goal'
   | 'card_schedule'
   | 'card_current_training'
+  | 'plan_building'
+  | 'card_plan'
   | 'card_notifications'
   | 'card_integrations'
   | 'card_paywall';
@@ -154,9 +160,11 @@ export default function OnboardingWizard() {
   const { user, refreshUser, updateUser } = useUser();
   const { t, language, setLanguage } = useLanguage();
   const { refreshPlan } = usePlan();
+  const { refresh: refreshSeason } = useSeason();
 
   // Onboarding Step Flow (0 = Welcome Hero, 1 = Language, 2 = Persona, 3 = Gender,
-  // 4 = Training week (ROO-49), 5 = About you, 6 = Goal, 7 = Current training (ROO-67) -> Finalize)
+  // 4 = Training week (ROO-49), 5 = About you, 6 = Goal, 7 = Current training (ROO-67) -> Finalize,
+  // then the plan overview (ROO-72) and the notifications question)
   const [currentStep, setCurrentStep] = useState(0);
   const totalSteps = 7;
 
@@ -191,12 +199,16 @@ export default function OnboardingWizard() {
   const lastCoachYRef = useRef(0);
   const contentHeightRef = useRef(0);
   const viewportHeightRef = useRef(0);
+  // A card with pictures or a chart gets its height later: follow it for a moment.
+  const followQuestionUntilRef = useRef(0);
+  const showQuestion = () => {
+    const end = Math.max(0, contentHeightRef.current - viewportHeightRef.current);
+    chatScrollViewRef.current?.scrollTo({ y: Math.min(end, Math.max(0, lastCoachYRef.current - 16)), animated: true });
+  };
+  const lastCoachId = [...timeline].reverse().find((n) => n.type === 'coach_text')?.id;
   const scrollToQuestion = () => {
-    const timer = setTimeout(() => {
-      const end = Math.max(0, contentHeightRef.current - viewportHeightRef.current);
-      chatScrollViewRef.current?.scrollTo({ y: Math.min(end, Math.max(0, lastCoachYRef.current - 16)), animated: true });
-    }, 250);
-    timeoutsRef.current.push(timer);
+    followQuestionUntilRef.current = Date.now() + 1500;
+    timeoutsRef.current.push(setTimeout(showQuestion, 250));
   };
 
   // --- Hero -> Chat handoff animation ---
@@ -267,6 +279,7 @@ export default function OnboardingWizard() {
 
   const handleBeginPress = () => {
     if (isHeroTransitioning) return;
+    markUsageNoticeShown(); // it's on this screen
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
 
     if (!heroAvatarBoxRef.current || !chatAvatarProbeRef.current) {
@@ -397,6 +410,12 @@ export default function OnboardingWizard() {
 
   const [trainingUnit, setTrainingUnit] = useState<CurrentTrainingUnit>('h');
 
+  // The plan overview (ROO-72). Once the plan is made, a changed answer makes it again.
+  const [overview, setOverview] = useState<PlanOverview | null>(null);
+  const [canChangePlan, setCanChangePlan] = useState(false);
+  const planMadeRef = useRef(false);
+  const currentTrainingRef = useRef<string | undefined>(undefined);
+
   const formatDateDisplay = (dateStr: string) => {
     if (!dateStr) return t('onboarding.raceDatePlaceholder') || 'Select Date';
     try {
@@ -485,6 +504,7 @@ export default function OnboardingWizard() {
 
   const [isStreamingMessage, setIsStreamingMessage] = useState(false);
   const TYPING_NODE_ID = 'coach_typing_indicator';
+  const BUILDING_NODE_ID = 'plan_building';
   const timeoutsRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const intervalsRef = useRef<ReturnType<typeof setInterval>[]>([]);
 
@@ -524,6 +544,7 @@ export default function OnboardingWizard() {
           scrollToBottom();
         } else {
           clearInterval(timer);
+          setTimeline((prev) => prev.map((n) => (n.id === coachNodeId ? { ...n, data: { said: true } } : n)));
           onDone?.();
         }
       }, wordMs);
@@ -659,6 +680,7 @@ export default function OnboardingWizard() {
       setTimeline((prev) =>
         prev.map((item) => (item.type === 'card_persona' ? { ...item, data: { selected: toneTitle } } : item))
       );
+      if (planMadeRef.current) updateUser({ coach_tone: toneString });
       appendCoachAckOnly(
         t('onboarding.updatedPersonaUser', { tone: toneTitle }),
         t('onboarding.updatedPersonaAck', { coach: coachName(toneString) }),
@@ -683,6 +705,7 @@ export default function OnboardingWizard() {
       setTimeline((prev) =>
         prev.map((item) => (item.type === 'card_gender' ? { ...item, data: { selected: genderVal } } : item))
       );
+      if (planMadeRef.current) updateUser({ gender: genderVal } as any);
       appendCoachAckOnly(
         t('onboarding.updatedGenderUser', { gender: genderLabel }),
         t('onboarding.updatedGenderAck', { gender: genderLabel })
@@ -691,9 +714,13 @@ export default function OnboardingWizard() {
   };
 
   const handleConfirmAvailability = (week: WeekAvailability, summary: string) => {
-    if (isStreamingMessage) return;
+    if (isStreamingMessage || isSubmitting) return;
     setAvailability(week);
-    if (currentStep === 4) {
+    if (planMadeRef.current) {
+      track('onboarding_plan_changed', { answer: 'days' });
+      markCompleted('card_schedule');
+      remakePlan(summary, week);
+    } else if (currentStep === 4) {
       setCurrentStep(5);
       appendCoachPromptAndCard(summary, coachLine('contextPrompt', coachTone), 'card_about_you', {
         type: 'card_schedule',
@@ -705,12 +732,78 @@ export default function OnboardingWizard() {
     }
   };
 
+  const markCompleted = (type: ChatItemType) =>
+    setTimeline((prev) => prev.map((n) => (n.type === type ? { ...n, data: { ...n.data, completed: true } } : n)));
+
+  /** An answer on the plan overview was tapped: the coach asks that question again. */
+  const handleChangeAnswer = (answer: PlanAnswer) => {
+    if (isStreamingMessage || isSubmitting) return;
+    Haptics.selectionAsync();
+    const card: ChatItemType = answer === 'days' ? 'card_schedule' : 'card_goal';
+    // One card for each question: the one further up would show the old answer.
+    setTimeline((prev) => prev.filter((n) => n.type !== 'card_plan' && n.type !== card));
+    appendCoachPromptAndCard(
+      t(answer === 'days' ? 'onboarding.planChangeDaysUser' : 'onboarding.planChangeGoalUser'),
+      t('onboarding.planChangeAck'),
+      card
+    );
+  };
+
+  const remakePlan = (userText: string | null, week: WeekAvailability = availability) => {
+    setTimeline((prev) => [
+      ...prev.filter((n) => n.type !== 'card_plan' && n.type !== 'card_notifications'),
+      ...(userText ? [{ id: `user_${Date.now()}`, type: 'user_text' as const, text: userText }] : []),
+    ]);
+    handleCompleteSetup(week);
+  };
+
+  const askNotificationsOrFinish = async () => {
+    if (await shouldAskForNotifications()) {
+      appendCoachPromptAndCard(null, coachLine('notificationsPrompt', coachTone), 'card_notifications');
+    } else {
+      await finishOnboarding();
+    }
+  };
+
+  const handleStartPlan = async () => {
+    if (isStreamingMessage || isSubmitting) return;
+    Haptics.selectionAsync();
+    track('onboarding_plan_started');
+    markCompleted('card_plan');
+    setIsSubmitting(true);
+    try {
+      await askNotificationsOrFinish();
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  /** What the server planned, or null: then onboarding goes on without the overview. */
+  const loadOverview = async (): Promise<PlanOverview | null> => {
+    const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 8000));
+    const load = async () => {
+      const [season, plan] = await Promise.all([seasonApi.getSeason(), planApi.getMicroPlan()]);
+      return planOverview(season?.season, plan, new Date().toLocaleDateString('en-CA'));
+    };
+    return Promise.race([load().catch(() => null), timeout]);
+  };
+
+  /** "Marathon · finish", "Marathon · 3:45", the name of another goal, or "No race yet". */
+  const goalLabel = (): string => {
+    if (goalType !== 'race') return raceName.trim() || (targetWeight ? `${targetWeight} kg` : t('onboarding.planNoGoal'));
+    if (!raceName.trim()) return t('onboarding.planNoGoal');
+    const target = targetMode === 'time' && targetValue.trim() ? targetValue.trim() : t('onboarding.planGoalFinish');
+    const event = overview?.season ? t(`goal.event_${overview.season.eventType.replace('.', '_')}`) : raceName.trim();
+    return `${event} · ${target}`;
+  };
+
   /** The plan is saved; marks the account as onboarded and opens the chat. */
   const finishOnboarding = async () => {
     try {
       await updateUser({ onboarding_completed: true } as any);
     } catch (_) {}
-    // The plan was loaded at login, before this wizard made one.
+    // The plan and season were loaded at login, before this wizard made them.
+    refreshSeason().catch(() => {}); // not waited for: only the Goal page needs it
     await Promise.all([refreshUser(), refreshPlan().catch(() => {})]);
     router.replace('/(tabs)/coach');
   };
@@ -744,7 +837,14 @@ export default function OnboardingWizard() {
   };
 
   const handleConfirmGoal = async () => {
-    if (isStreamingMessage || isSubmitting || currentStep !== 6) return;
+    if (isStreamingMessage || isSubmitting) return;
+    if (planMadeRef.current) {
+      track('onboarding_plan_changed', { answer: 'goal' });
+      markCompleted('card_goal');
+      remakePlan([raceName.trim(), raceDate ? formatDateDisplay(raceDate) : ''].filter(Boolean).join(' · ') || null);
+      return;
+    }
+    if (currentStep !== 6) return;
     setIsSubmitting(true);
     const unit = await currentTrainingUnit();
     setIsSubmitting(false);
@@ -782,11 +882,28 @@ export default function OnboardingWizard() {
       ]);
       scrollToBottom();
     }
-    await handleCompleteSetup(currentTrainingAnswer(range, trainingUnit));
+    currentTrainingRef.current = currentTrainingAnswer(range, trainingUnit);
+    markCompleted('card_current_training');
+    await handleCompleteSetup();
   };
 
-  const handleCompleteSetup = async (currentTraining?: string) => {
+  /** Makes the plan, or makes it again after a changed answer, and shows the overview. */
+  const handleCompleteSetup = async (week: WeekAvailability = availability) => {
     setIsSubmitting(true);
+    const again = planMadeRef.current;
+    const race = goalType === 'race' && raceDate ? raceName.trim() : '';
+    setTimeline((prev) => [
+      ...prev,
+      {
+        id: BUILDING_NODE_ID,
+        type: 'plan_building',
+        text: race ? t('onboarding.planBuildingRace', { race }) : t('onboarding.planBuilding'),
+        coachTone,
+      },
+    ]);
+    scrollToBottom();
+    // Long enough to read the line, however fast the server is
+    const readable = new Promise((resolve) => setTimeout(resolve, 1200));
 
     try {
       const formattedMetricsContext = metrics
@@ -818,13 +935,14 @@ export default function OnboardingWizard() {
           : generatedContext;
 
       try {
-        await apiClient('/api/onboarding/finalize', {
+        const result = await apiClient<{ canRevise?: boolean }>('/api/onboarding/finalize', {
           method: 'POST',
           body: JSON.stringify({
             coachTone,
             athleteContext: fullContext,
-            trainingAvailability: availability,
-            currentTraining,
+            trainingAvailability: week,
+            currentTraining: currentTrainingRef.current,
+            revise: again || undefined,
             gender,
             targetEvent: raceName || (goalType === 'physiological' ? t('seasonPlan.healthGoal') : undefined),
             eventDate: raceDate || undefined,
@@ -841,12 +959,13 @@ export default function OnboardingWizard() {
             language: language || 'en',
           }),
         });
+        setCanChangePlan(result?.canRevise === true);
       } catch (e) {
         console.warn('Finalize onboarding call warning:', e);
         await updateUser({
           coach_tone: coachTone,
           athlete_context: fullContext,
-          training_availability: availability as any,
+          training_availability: week as any,
           gender: gender,
           target_event: raceName || (goalType === 'physiological' ? t('seasonPlan.healthGoal') : undefined),
           event_date: raceDate || undefined,
@@ -858,18 +977,22 @@ export default function OnboardingWizard() {
         } as any);
       }
 
-      track('onboarding_completed', { seconds: Math.round((Date.now() - (onboardingStartedAtRef.current ?? Date.now())) / 1000) });
-      if (await shouldAskForNotifications()) {
-        appendCoachPromptAndCard(null, coachLine('notificationsPrompt', coachTone), 'card_notifications', {
-          type: 'card_current_training',
-          key: 'completed',
-          val: true,
-        });
+      planMadeRef.current = true;
+      if (!again) {
+        track('onboarding_completed', { seconds: Math.round((Date.now() - (onboardingStartedAtRef.current ?? Date.now())) / 1000) });
+      }
+      const [made] = await Promise.all([loadOverview(), readable]);
+      setTimeline((prev) => prev.filter((n) => n.id !== BUILDING_NODE_ID));
+      setOverview(made);
+      if (made) {
+        if (!again) track('onboarding_step_viewed', { step: 'plan_overview' });
+        appendCoachPromptAndCard(null, coachLine('planPrompt', coachTone), 'card_plan');
       } else {
-        await finishOnboarding();
+        await askNotificationsOrFinish();
       }
     } catch (err: any) {
       console.error('Onboarding save error:', err);
+      setTimeline((prev) => prev.filter((n) => n.id !== BUILDING_NODE_ID));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
     } finally {
       setIsSubmitting(false);
@@ -956,6 +1079,7 @@ export default function OnboardingWizard() {
             }}
             onContentSizeChange={(_, h) => {
               contentHeightRef.current = h;
+              if (Date.now() < followQuestionUntilRef.current) showQuestion();
             }}
           >
             {timeline.map((node) => {
@@ -1011,13 +1135,16 @@ export default function OnboardingWizard() {
                           </Text>
                           {t('onboarding.termsDisclaimer')}
                         </Text>
+                        <Text className="text-theme-muted text-xs text-center leading-relaxed mt-3">
+                          {t('usageStats.welcomeNote')}
+                        </Text>
                       </View>
                     </Reanimated.View>
                   </View>
                 );
               }
 
-              if (node.type === 'coach_typing') {
+              if (node.type === 'coach_typing' || node.type === 'plan_building') {
                 return (
                   <View key={node.id} className="flex-row items-start gap-3 mb-4 pr-4">
                     <View className="relative">
@@ -1030,6 +1157,7 @@ export default function OnboardingWizard() {
                       <View className="flex-row items-center gap-1.5 mb-1">
                         <Text className="text-theme-text font-extrabold text-xs font-rajdhani">{coachName(node.coachTone ?? '')}</Text>
                       </View>
+                      {node.text ? <Text className="text-theme-muted text-sm mb-1">{node.text}</Text> : null}
                       <TypingDots />
                     </View>
                   </View>
@@ -1043,7 +1171,7 @@ export default function OnboardingWizard() {
                     key={node.id}
                     className="flex-row items-start gap-3 mb-4 pr-4"
                     onLayout={(e) => {
-                      lastCoachYRef.current = Math.max(lastCoachYRef.current, e.nativeEvent.layout.y);
+                      if (node.id === lastCoachId) lastCoachYRef.current = e.nativeEvent.layout.y;
                     }}
                   >
                     <View className="relative" ref={node.id === 'node_welcome_banner' ? firstChatAvatarRef : undefined}>
@@ -1056,7 +1184,8 @@ export default function OnboardingWizard() {
                       <View className="flex-row items-center gap-1.5 mb-1">
                         <Text className="text-theme-text font-extrabold text-xs font-rajdhani">{coachName(node.coachTone ?? '')}</Text>
                       </View>
-                      <MarkdownText content={node.text || ''} isUser={false} />
+                      {/* A new key once it's all said: iOS can keep showing the text from a word or two earlier */}
+                      <MarkdownText key={node.data?.said ? 'said' : 'saying'} content={node.text || ''} isUser={false} />
                     </View>
                   </View>
                 );
@@ -1202,7 +1331,7 @@ export default function OnboardingWizard() {
                   <OnboardingAvailabilityCard
                     key={node.id}
                     saved={availability}
-                    disabled={isStreamingMessage}
+                    disabled={isStreamingMessage || isSubmitting}
                     completed={!!node.data?.completed}
                     onNext={handleConfirmAvailability}
                   />
@@ -1575,6 +1704,24 @@ export default function OnboardingWizard() {
                     loading={isSubmitting}
                     completed={!!node.data?.completed}
                     onBuild={handleBuildPlan}
+                  />
+                );
+              }
+
+              if (node.type === 'card_plan') {
+                if (!overview) return null;
+                return (
+                  <OnboardingPlanCard
+                    key={node.id}
+                    overview={overview}
+                    availability={availability}
+                    goalLabel={goalLabel()}
+                    formatDate={formatDateDisplay}
+                    canChange={canChangePlan}
+                    disabled={isStreamingMessage || isSubmitting}
+                    completed={!!node.data?.completed}
+                    onChange={handleChangeAnswer}
+                    onStart={handleStartPlan}
                   />
                 );
               }

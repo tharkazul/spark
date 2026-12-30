@@ -47,8 +47,11 @@ const EVENTS = {
   signup_started: { props: { method: METHODS }, dims: [["method"]] },
   signup_completed: { props: { method: METHODS }, dims: [["method"]] },
   login_completed: { props: { method: METHODS }, dims: [["method"]] },
-  onboarding_step_viewed: { props: { step: ["welcome", "language", "coach_style", "coach_gender", "availability", "about_you", "goal", "current_training"] }, dims: [["step"]] },
+  onboarding_step_viewed: { props: { step: ["welcome", "language", "coach_style", "coach_gender", "availability", "about_you", "goal", "current_training", "plan_overview"] }, dims: [["step"]] },
   onboarding_completed: { props: { seconds: { int: [0, 86400] } } },
+  // Plan overview at the end of onboarding (ROO-72)
+  onboarding_plan_changed: { props: { answer: ["days", "goal"] }, dims: [["answer"]] },
+  onboarding_plan_started: { props: {} },
   ai_consent_shown: { props: { where: ["onboarding", "coach", "shortcut", "settings"] }, dims: [["where"]] },
   ai_consent_answered: { props: { answer: ["allow", "not_now", "off"], where: ["onboarding", "coach", "shortcut", "settings"] }, dims: [["answer"], ["where", "answer"]] },
   notifications_answered: { props: { granted: BOOL }, dims: [["granted"]] },
@@ -302,6 +305,8 @@ const FUNNEL_STEPS = [
   "onboarding_goal",
   "onboarding_current_training",
   "onboarding_completed",
+  "onboarding_plan_overview",
+  "onboarding_plan_started",
   "ai_allowed",
   "device_connected",
   "first_coach_message",
@@ -319,7 +324,7 @@ function stepsReached(events, signup) {
     reached.add("opened_app");
     const props = JSON.parse(e.props_json || "{}");
     if (e.name === "onboarding_step_viewed" && props.step) reached.add(`onboarding_${props.step}`);
-    if (e.name === "onboarding_completed") reached.add("onboarding_completed");
+    if (e.name === "onboarding_completed" || e.name === "onboarding_plan_started") reached.add(e.name);
     if (e.name === "ai_consent_answered" && props.answer === "allow") reached.add("ai_allowed");
     if (e.name === "integration_connected") reached.add("device_connected");
     if (e.name === "coach_message_sent") reached.add("first_coach_message");

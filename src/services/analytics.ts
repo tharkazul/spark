@@ -30,6 +30,8 @@ export type UsageEventName =
   | 'login_completed'
   | 'onboarding_step_viewed'
   | 'onboarding_completed'
+  | 'onboarding_plan_changed'
+  | 'onboarding_plan_started'
   | 'ai_consent_shown'
   | 'ai_consent_answered'
   | 'notifications_answered'

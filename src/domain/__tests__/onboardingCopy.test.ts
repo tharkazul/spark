@@ -3,7 +3,7 @@ import { dictionaries, pickLanguage, SUPPORTED_LANGUAGES } from '../../locales/i
 
 // Leon and Elyanna have their own version of the scripted onboarding lines; the
 // plain key is Benjamin's. A missing one would show up as Benjamin's or English.
-const LINES = ['genderPrompt', 'availabilityPrompt', 'contextPrompt', 'notificationsPrompt'];
+const LINES = ['genderPrompt', 'availabilityPrompt', 'contextPrompt', 'goalPrompt', 'currentTrainingPrompt', 'planPrompt', 'notificationsPrompt'];
 for (const language of SUPPORTED_LANGUAGES) {
   const { onboarding, auth, seasonPlan } = dictionaries[language];
   for (const line of LINES) {

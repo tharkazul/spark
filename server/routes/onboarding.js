@@ -533,7 +533,9 @@ router.post('/finalize', authenticateToken, async (req, res) => {
         `SELECT u.onboarding_completed,
                 u.subscription_tier,
                 u.daily_token_limit,
-                (SELECT COUNT(*) FROM micro_plan WHERE user_id = u.id) AS plan_count
+                (SELECT COUNT(*) FROM micro_plan WHERE user_id = u.id) AS plan_count,
+                (u.onboarding_ai_pending = 1
+                  AND NOT EXISTS (SELECT 1 FROM chat_history c WHERE c.user_id = u.id AND c.role = 'user')) AS untouched
            FROM users u WHERE u.id = ?`,
         [userId],
         (err, row) => resolve(err ? null : row),
@@ -553,7 +555,11 @@ router.post('/finalize', authenticateToken, async (req, res) => {
     // is still 0 (older rows, a restored database), and requiring both flags
     // let that account rebuild its plan from scratch. Repair the flag so the
     // athlete also stops being sent back into the wizard on every launch.
-    if (existing && existing.plan_count > 0 && !req.body.force) {
+    // The plan overview at the end of onboarding (ROO-72) lets the athlete change an answer. That
+    // rebuild is only for the ready-made week nobody has used yet: no AI consent, nothing said.
+    const revising = req.body.revise === true && existing?.untouched === 1;
+
+    if (existing && existing.plan_count > 0 && !req.body.force && !revising) {
       if (existing.onboarding_completed !== 1) {
         await new Promise((resolve) =>
           db.run(`UPDATE users SET onboarding_completed = 1 WHERE id = ?`, [userId], () => resolve()),
@@ -948,6 +954,16 @@ Before we dial in structured training loads, we need to measure your current fit
     // The AI consent question is the coach's first message, ahead of the welcome.
     await ensureConsentPrompt(userId);
 
+    // A changed answer can change the test the welcome talks about: it replaces the first one.
+    if (revising) {
+      await new Promise((resolve) =>
+        db.run(
+          `DELETE FROM chat_history WHERE user_id = ? AND role = 'coach' AND mood = 'motivated' AND payload_json IS NULL`,
+          [userId],
+          () => resolve(),
+        ),
+      );
+    }
     await new Promise((resolve) => {
       db.run(
         `INSERT INTO chat_history (user_id, role, content, mood) VALUES (?, 'coach', ?, 'motivated')`,
@@ -956,9 +972,15 @@ Before we dial in structured training loads, we need to measure your current fit
       );
     });
 
+    const consented = await hasAiConsent(userId);
+    if (!consented) {
+      await new Promise((resolve) => db.run(`UPDATE users SET onboarding_ai_pending = 1 WHERE id = ?`, [userId], () => resolve()));
+    }
+
     // 6. Respond immediately to the client so account activation is instant (<100ms)
     res.json({
       success: true,
+      canRevise: !consented,
       message: 'Onboarding finalized, initial plan and baseline test ready!',
       benchmark: benchmarkInfo
     });
@@ -966,11 +988,7 @@ Before we dial in structured training loads, we need to measure your current fit
     // 7. Tailor the 7-day schedule with the AI coach and generate a quest — but
     // only once the athlete has agreed to AI processing. Until then the
     // template plan above stands, and the tailoring runs when they accept.
-    if (await hasAiConsent(userId)) {
-      setImmediate(() => tailorOnboardingPlan(userId));
-    } else {
-      db.run(`UPDATE users SET onboarding_ai_pending = 1 WHERE id = ?`, [userId]);
-    }
+    if (consented) setImmediate(() => tailorOnboardingPlan(userId));
   } catch (err) {
     console.error('Error finalizing onboarding:', err);
     res.status(500).json({ error: 'Failed to finalize onboarding setup.' });

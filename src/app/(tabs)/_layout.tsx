@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert, AppState } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { RookaMark } from '../../components/ui/RookaPoints';
 import {
   createMaterialTopTabNavigator,
@@ -16,6 +15,7 @@ import { DynamicDateIcon } from '../../components/ui/DynamicDateIcon';
 import { useUser } from '../../context/UserStore';
 import { HeaderLayoutProvider } from '../../context/HeaderLayoutContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { markUsageNoticeShown, usageNoticeShown } from '../../utils/usageNotice';
 
 const MaterialTopTabs = createMaterialTopTabNavigator();
 
@@ -62,12 +62,10 @@ function useTabsRebuildKey() {
   return rebuildKey;
 }
 
-const USAGE_NOTICE_KEY = 'rooka.usageStatsNoticeShown';
-
 /**
  * Tells each athlete once that usage statistics are recorded and where to turn them off
- * (the privacy policy promises notice before a change applies). Waits until onboarding
- * is done, so it never interrupts it.
+ * (the privacy policy promises notice before a change applies). New athletes read it on the
+ * welcome screen instead, so it doesn't cover the coach's first message.
  */
 function useUsageStatsNotice(ready: boolean, enabled: boolean) {
   const { t } = useLanguage();
@@ -75,10 +73,10 @@ function useUsageStatsNotice(ready: boolean, enabled: boolean) {
   useEffect(() => {
     if (!ready || !enabled) return;
     let cancelled = false;
-    AsyncStorage.getItem(USAGE_NOTICE_KEY)
+    usageNoticeShown()
       .then((shown) => {
         if (shown || cancelled) return;
-        AsyncStorage.setItem(USAGE_NOTICE_KEY, '1').catch(() => {});
+        markUsageNoticeShown();
         Alert.alert(t('usageStats.noticeTitle'), t('usageStats.noticeBody'), [
           { text: t('usageStats.noticeSettings'), onPress: () => router.push('/(tabs)/profile') },
           { text: t('usageStats.noticeOk'), style: 'cancel' },
