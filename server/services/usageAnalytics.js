@@ -188,6 +188,23 @@ function sanitizeEvent(raw) {
 const cleanText = (value, max) => (typeof value === "string" ? value.replace(/[^\w.() -]/g, "").slice(0, max) : null);
 
 /**
+ * Runs `work` in a transaction that waits for the ones already open (the coach saving a plan, for
+ * example): the server has one database connection, so two at once make one of them fail.
+ */
+async function inTransaction(label, work) {
+  const release = await db.beginSerializedTransaction(label);
+  try {
+    await work();
+    await run("COMMIT");
+  } catch (err) {
+    await run("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    release();
+  }
+}
+
+/**
  * Stores a batch from the app. userId is null before login. Nothing is stored for an
  * athlete who turned usage statistics off, or for an account that no longer exists.
  * Resolves to the number of events stored.
@@ -210,19 +227,14 @@ async function recordEvents(userId, body) {
   const clean = events.map(sanitizeEvent).filter(Boolean);
   if (!clean.length) return 0;
 
-  await run("BEGIN");
-  try {
+  await inTransaction("usage_events", async () => {
     for (const e of clean) {
       await run(
         `INSERT INTO app_events (user_id, session_id, name, props_json, platform, app_version, update_id, day) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         [userId || null, sessionId, e.name, JSON.stringify(e.props), platform, appVersion, updateId, day],
       );
     }
-    await run("COMMIT");
-  } catch (err) {
-    await run("ROLLBACK").catch(() => {});
-    throw err;
-  }
+  });
   const since = await get(`SELECT value FROM app_analytics_meta WHERE key = 'collecting_since'`);
   if (!since) await run(`INSERT OR IGNORE INTO app_analytics_meta (key, value) VALUES ('collecting_since', ?)`, [day]);
   return clean.length;
@@ -267,8 +279,7 @@ async function rollupPeriod(period, start, end) {
     }
   }
 
-  await run("BEGIN");
-  try {
+  await inTransaction("usage_rollup", async () => {
     await run(`DELETE FROM app_event_rollup WHERE period = ? AND period_start = ?`, [period, start]);
     for (const r of rows) {
       await run(
@@ -276,11 +287,7 @@ async function rollupPeriod(period, start, end) {
         r,
       );
     }
-    await run("COMMIT");
-  } catch (err) {
-    await run("ROLLBACK").catch(() => {});
-    throw err;
-  }
+  });
 }
 
 const FUNNEL_STEPS = [

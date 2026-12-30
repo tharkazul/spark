@@ -307,7 +307,32 @@ async function sendDataRequestEmail({ athlete, zipPath, sizeBytes, counts, photo
   });
 }
 
+/** Tells rutger@rooka.io that Google refuses AI requests over the spending cap (services/aiCapAlert.js). */
+async function sendAiCapEmail({ keys, answeredBy }) {
+  const transporter = getTransporter();
+  const from = process.env.EMAIL_FROM || `rooka System <${process.env.SMTP_USER}>`;
+  const when = new Date().toLocaleString("en-GB", { timeZone: "Europe/Amsterdam", dateStyle: "medium", timeStyle: "short" });
+  return transporter.sendMail({
+    from,
+    to: "rutger@rooka.io",
+    subject: answeredBy ? "[rooka AI] Spending cap reached, running on the backup" : "[rooka AI] Spending cap reached, the coach is down",
+    text: [
+      answeredBy
+        ? `Google refused an AI request because the monthly spending cap is reached. A backup answered (${answeredBy}), so athletes don't notice yet.`
+        : "Google refused an AI request because the monthly spending cap is reached, and no backup could answer. Athletes now see that rooka is catching their breath: no coach replies and no new plans.",
+      "",
+      `Time: ${when} (Amsterdam)`,
+      `Refused: ${keys.join(", ")}`,
+      "",
+      "Raise the cap or check the spend: https://aistudio.google.com/spend",
+      "",
+      "You get this at most once a day for as long as it lasts.",
+    ].join("\n"),
+  });
+}
+
 module.exports = {
+  sendAiCapEmail,
   sendDataRequestEmail,
   getTransporter,
   verifyEmailConnection,

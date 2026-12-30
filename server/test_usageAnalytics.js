@@ -65,6 +65,26 @@ async function addEvent(userId, day, name, props = {}, session = `s-${userId}-${
   await usage.setUsageStatsEnabled(1, true);
   ok("Turning usage statistics off deletes the athlete's events and stops new ones");
 
+  // --- Waiting for another save ------------------------------------------------------
+  // The coach is saving a plan while two phones send statistics and the summaries are made.
+  const release = await db.beginSerializedTransaction("chat");
+  const waiting = Promise.all([usage.recordEvents(1, batch), usage.recordEvents(2, batch), usage.runRollup({ days: 1 })]);
+  waiting.catch(() => {});
+  await dbRun(`UPDATE users SET username = 'anna b' WHERE id = 1`);
+  await new Promise((r) => setTimeout(r, 50));
+  await dbRun("ROLLBACK");
+  release();
+  assert.deepStrictEqual((await waiting).slice(0, 2), [1, 1]);
+  assert.strictEqual((await dbGet(`SELECT COUNT(*) AS n FROM app_events WHERE user_id IN (1, 2)`)).n, 2, "statistics survive the other save being undone");
+  assert.strictEqual((await dbGet(`SELECT username FROM users WHERE id = 1`)).username, "anna", "and don't save half of it");
+  // The other way round: a save that starts while statistics are being stored
+  const storing = usage.recordEvents(1, batch);
+  const next = await db.beginSerializedTransaction("chat");
+  await dbRun("COMMIT");
+  next();
+  assert.strictEqual(await storing, 1);
+  ok("Statistics and other saves wait for each other");
+
   // --- Summaries -----------------------------------------------------------------
   await dbRun(`DELETE FROM app_events`);
   await dbRun(`INSERT OR REPLACE INTO app_analytics_meta (key, value) VALUES ('collecting_since', '2026-08-03')`);

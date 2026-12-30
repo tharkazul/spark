@@ -1,6 +1,7 @@
 const crypto = require("crypto");
 const { GoogleGenAI } = require("@google/genai");
 const db = require("./db");
+const { isSpendingCapError, reportSpendingCap } = require("./aiCapAlert");
 
 // --- GEMINI MODEL REGISTRY ---
 // Primary model + automatic fallback so a momentary 429/503 on 3.8 Flash (or key 2)
@@ -195,6 +196,7 @@ async function generateWithFallback(
   options = {}
 ) {
   let lastError = null;
+  const cappedKeys = []; // configs refused because Google's monthly spending cap was reached
 
   // Backstop for the per-route and per-job consent checks: an athlete who
   // hasn't accepted AI processing never has data sent to Gemini.
@@ -296,15 +298,18 @@ async function generateWithFallback(
       }
 
       console.log(`✅ AI Success using ${config.name}!`);
+      if (cappedKeys.length) reportSpendingCap({ keys: cappedKeys, answeredBy: config.name });
       return result.text;
     } catch (error) {
       console.warn(`⚠️ ${config.name} failed. Reason: ${error.message}`);
+      if (isSpendingCapError(error)) cappedKeys.push(config.name);
       lastError = error;
       // The loop continues to the next config automatically
     }
   }
 
   console.error("❌ CRITICAL: All Gemini fallback models failed.");
+  if (cappedKeys.length) reportSpendingCap({ keys: cappedKeys, answeredBy: null });
   throw new Error(
     "rooka is currently catching their breath. Please try again in a moment.",
   );
