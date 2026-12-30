@@ -9,8 +9,9 @@ const { detectAthleteGoalDiscipline, getGoalDependentPromptContext } = require('
 const { sendSSEEvent } = require('../services/sse');
 const { hasAiConsent, ensureConsentPrompt } = require('../services/aiConsent');
 const athleteFacts = require('../services/athleteFacts');
-const { describeAvailability, benchmarkDate, fitWeekToAvailability } = require('../services/availabilityFit');
+const { describeAvailability, benchmarkDate, fitWeekToAvailability, minutesOf, dayLimit } = require('../services/availabilityFit');
 const seasonPlan = require('../services/seasonPlan');
+const currentTraining = require('../services/currentTraining');
 const { targetCtlFor } = require("../services/goalTargets");
 const { findRace } = require('../services/raceList');
 
@@ -253,6 +254,22 @@ function localizeBenchmarkInfo(info, lang) {
   return { ...info, testName: t[0], desc: t[1], details: t[2], warmupName, cooldownName };
 }
 
+// Under the test for someone who hardly trains yet: an all-out 5 km is a lot to ask of them.
+const EASY_START_NOTE = {
+  en: 'New to this? Keep it steady. Taking walking breaks or stopping early is fine.',
+  nl: 'Net begonnen? Houd het rustig. Stukken wandelen of eerder stoppen is prima.',
+  de: 'Neu dabei? Geh es ruhig an. Gehpausen oder früher aufhören ist völlig in Ordnung.',
+  es: '¿Estás empezando? Tómatelo con calma. Puedes caminar a ratos o parar antes.',
+  fr: 'Vous débutez ? Allez-y doucement. Marcher par moments ou vous arrêter plus tôt ne pose aucun problème.',
+  pt: 'Estás a começar? Vai com calma. Podes caminhar em algumas partes ou parar mais cedo.',
+};
+
+function benchmarkFor({ athleteContext, targetEvent, lang, answer }) {
+  const info = localizeBenchmarkInfo(getBenchmarkInfoForUser(athleteContext, benchmarkEventFor(targetEvent)), lang);
+  if (!answer || !currentTraining.isBeginner(answer)) return info;
+  return { ...info, details: `${info.details} ${EASY_START_NOTE[lang] || EASY_START_NOTE.en}` };
+}
+
 // POST /finalize or POST /api/onboarding/finalize
 const ONBOARDING_LANG_NAMES = {
   nl: 'Dutch (Nederlands)',
@@ -273,7 +290,7 @@ async function tailorOnboardingPlan(userId) {
   const dbGet = (sql, params) => new Promise((resolve) => db.get(sql, params, (err, row) => resolve(err ? null : row)));
 
   const user = await dbGet(
-    `SELECT coach_tone, athlete_context, training_availability, gender, language, subscription_tier FROM users WHERE id = ?`,
+    `SELECT coach_tone, athlete_context, training_availability, gender, language, subscription_tier, current_training FROM users WHERE id = ?`,
     [userId],
   );
   if (!user) return;
@@ -284,7 +301,7 @@ async function tailorOnboardingPlan(userId) {
   await new Promise((resolve) => db.run(`UPDATE users SET onboarding_ai_pending = 0 WHERE id = ?`, [userId], () => resolve()));
   if (!baselinePending) return;
 
-  const milestone = await dbGet(`SELECT name, date FROM milestones WHERE user_id = ? AND is_main = 1 ORDER BY date DESC LIMIT 1`, [userId]);
+  const milestone = await dbGet(`SELECT name, date, event_type FROM milestones WHERE user_id = ? AND is_main = 1 ORDER BY date DESC LIMIT 1`, [userId]);
   const coachTone = user.coach_tone;
   const athleteContext = user.athlete_context;
   const trainingAvailability = user.training_availability;
@@ -294,7 +311,8 @@ async function tailorOnboardingPlan(userId) {
   const selectedLang = user.language || 'en';
   const targetLanguageName = ONBOARDING_LANG_NAMES[selectedLang] || 'English';
   const subTier = user.subscription_tier;
-  const benchmarkInfo = localizeBenchmarkInfo(getBenchmarkInfoForUser(athleteContext, benchmarkEventFor(targetEvent)), selectedLang);
+  const answer = currentTraining.parseAnswer(user.current_training);
+  const benchmarkInfo = benchmarkFor({ athleteContext, targetEvent, lang: selectedLang, answer });
 
   try {
     console.log(`[Onboarding] Background AI plan generation started for user ${userId}...`);
@@ -307,6 +325,13 @@ async function tailorOnboardingPlan(userId) {
     const availMap = require('../services/workoutPlanning').parseAvailability(trainingAvailability);
     const availabilityText = describeAvailability(dates, availMap);
     const benchmarkDay = benchmarkDate(dates, availMap) || todayStr;
+    const currentTrainingRule = answer
+      ? `\n3c. ${currentTraining.firstWeekRule(
+          answer,
+          seasonPlan.EVENT_TYPES[milestone?.event_type] || seasonPlan.EVENT_TYPES.other,
+          seasonPlan.parseAvailabilityMinutes(trainingAvailability).weekly,
+        )}`
+      : '';
 
     const discipline = detectAthleteGoalDiscipline({ target_event: targetEvent, athlete_context: athleteContext }, []);
     const goalPrompt = getGoalDependentPromptContext(discipline);
@@ -330,7 +355,7 @@ CRITICAL RULES:
    - Description: "${benchmarkInfo.desc}"
    - Details: "${benchmarkInfo.details}"
    - is_benchmark: true
-3b. SCHEDULE BOUNDARIES ARE HARD LIMITS: Never plan a workout on a REST DAY above, and keep each session, warm-up and cool-down included, within that day's maximum minutes.
+3b. SCHEDULE BOUNDARIES ARE HARD LIMITS: Never plan a workout on a REST DAY above, and keep each session, warm-up and cool-down included, within that day's maximum minutes.${currentTrainingRule}
 4. WORKOUT DETAILS & STEP PARITY (CRITICAL): This is the athlete's first week, so keep 'details' short and plain: the purpose and one effort cue in 1-2 sentences (e.g. "Easy enough to chat the whole way"). No drill lists, cadence numbers or fuelling amounts yet. Keep the benchmark details as given. Every exercise or station named in 'details' MUST have its matching structured step in 'steps_json'!
 4b. TARGETS & METRIC PARITY MANDATE:
    - If prescribing a target running pace (e.g. 4:15 min/km): set "target_type": "pace.exact" and "target_value": "4:15" (pure mm:ss string, NEVER include "min/km"). NEVER substitute or default to "heart.rate.zone" when prescribing a running pace!
@@ -475,20 +500,18 @@ router.post('/finalize', authenticateToken, async (req, res) => {
       const zoneModel = require('../services/zones');
       const athleteZones = require('../services/athleteZones');
 
-      if (dateOfBirth) {
+      // The app asks for a birth year and sends 1 January of it, so the age goes up every year.
+      const validBirth = /^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth || "") && zoneModel.isUsableAge(zoneModel.ageFromDateOfBirth(dateOfBirth));
+      if (validBirth) {
         await new Promise((resolve) =>
           db.run(`UPDATE users SET date_of_birth = ? WHERE id = ?`, [dateOfBirth, userId], () => resolve())
         );
-      }
-
-      // An impossible age is left out, not refused: app versions that still send one treat an
-      // error here as "done" and would leave the athlete without a plan.
-      const resolvedAge = zoneModel.isUsableAge(age) ? Number(age) : zoneModel.ageFromDateOfBirth(dateOfBirth);
-      const maxHr = zoneModel.maxHrFromAge(resolvedAge);
-      if (maxHr) {
-        await new Promise((resolve) =>
-          athleteFacts.setMetric(userId, "max_hr", String(maxHr), "onboarding").then(resolve, resolve)
-        );
+        // "onboarding" is the estimate from an age given to an older app version.
+        await athleteZones.refreshAgeEstimate(userId, { replaces: ["onboarding"] });
+      } else if (zoneModel.isUsableAge(age)) {
+        // Older app versions send an age. An impossible one is left out, not refused: they treat an
+        // error here as "done" and would leave the athlete without a plan.
+        await athleteFacts.setMetric(userId, "max_hr", String(zoneModel.maxHrFromAge(Number(age))), "onboarding").catch(() => {});
       }
       return await athleteZones.seedDefaultZones(userId);
     } catch (errZones) {
@@ -516,6 +539,14 @@ router.post('/finalize', authenticateToken, async (req, res) => {
         (err, row) => resolve(err ? null : row),
       ),
     );
+
+    // What they say they train now (ROO-67). Skipping the question leaves an earlier answer alone.
+    const answer = currentTraining.parseAnswer(req.body.currentTraining);
+    if (answer) {
+      await new Promise((resolve) =>
+        db.run(`UPDATE users SET current_training = ? WHERE id = ?`, [`${answer.unit}:${answer.range}`, userId], () => resolve()),
+      );
+    }
 
     // An existing plan is on its own sufficient evidence that this is not a
     // first run — an account can carry a full plan while `onboarding_completed`
@@ -629,6 +660,7 @@ router.post('/finalize', authenticateToken, async (req, res) => {
         ? parseFloat(req.body.target_weight)
         : null;
     const cleanEventName = (targetEvent && typeof targetEvent === 'string') ? targetEvent.trim() : '';
+    let goalEventType = null;
     const hasRealGoal = Boolean(cleanEventName.length > 0 || (reqTargetWeight && reqTargetWeight > 0));
 
     if (hasRealGoal) {
@@ -638,6 +670,7 @@ router.post('/finalize', authenticateToken, async (req, res) => {
       const eventType = reqGoalType === 'race'
         ? (Object.hasOwn(seasonPlan.EVENT_TYPES, reqEventType) ? reqEventType : seasonPlan.detectEventType(finalEventName))
         : null;
+      goalEventType = eventType;
       await new Promise((resolve) => {
         db.run(
           `DELETE FROM milestones WHERE user_id = ? AND is_main = 1`,
@@ -672,7 +705,7 @@ router.post('/finalize', authenticateToken, async (req, res) => {
     // 3. Register baseline test entry into benchmark_tests table.
     // Clear any earlier still-pending onboarding baseline first so a user never
     // ends up with two competing "do your baseline test" assessments.
-    const benchmarkInfo = localizeBenchmarkInfo(getBenchmarkInfoForUser(athleteContext, benchmarkEventFor(targetEvent)), selectedLang);
+    const benchmarkInfo = benchmarkFor({ athleteContext, targetEvent, lang: selectedLang, answer });
     await new Promise((resolve) => {
       db.run(
         `DELETE FROM benchmark_tests WHERE user_id = ? AND coach_notes = 'Initial Onboarding Baseline Assessment' AND completed_at IS NULL`,
@@ -781,7 +814,17 @@ router.post('/finalize', authenticateToken, async (req, res) => {
     // to a free training day, and none runs longer than that day allows. Without AI consent this
     // template is the plan, so it has to respect the days the athlete just picked.
     const availMap = require('../services/workoutPlanning').parseAvailability(resolvedAvailability);
-    const plannedWeek = fitWeekToAvailability(baselinePlan, availMap, dates, { lang: selectedLang });
+    const startWeek = answer
+      ? currentTraining.sizeTemplateWeek(baselinePlan, answer, {
+          unit: (seasonPlan.EVENT_TYPES[goalEventType] || seasonPlan.EVENT_TYPES.other).unit,
+          testMinutes: minutesOf(baselinePlan[0].steps, baselinePlan[0].sport),
+          room: dates.map((date) => {
+            const limit = dayLimit(date, availMap);
+            return limit.available ? (limit.maxMinutes ?? Infinity) : 0;
+          }),
+        })
+      : baselinePlan;
+    const plannedWeek = fitWeekToAvailability(startWeek, availMap, dates, { lang: selectedLang });
 
     // Clear existing rows for these dates and insert baseline plan
     const targetDates = [...new Set(plannedWeek.map((day) => day.date).filter(Boolean))];

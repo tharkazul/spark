@@ -145,4 +145,4 @@ function fitWeekToAvailability(plan, availMap, dates, { lang = "en", isBenchmark
   });
 }
 
-module.exports = { describeAvailability, benchmarkDate, capSteps, minutesOf, fitWeekToAvailability };
+module.exports = { dayLimit, describeAvailability, benchmarkDate, capSteps, minutesOf, fitWeekToAvailability };

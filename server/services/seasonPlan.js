@@ -23,6 +23,7 @@
 const crypto = require("crypto");
 // (dedupeActivities below is shared with achievements.js)
 const db = require("./db");
+const currentTraining = require("./currentTraining");
 
 // ---------------------------------------------------------------------------
 // Event catalogue
@@ -132,9 +133,10 @@ function weeksBetween(mondayA, mondayB) {
  * @param {number|null} p.capVolume   weekly cap in the event unit, or null
  * @param {Array<number|null>} p.capLong   per long session cap, or null
  * @param {number} p.recoveryEvery    4 (3 loading + 1 recovery) or 3
+ * @param {number|null} p.maxLongShare  most of a time-based week its long sessions may take, or null
  * @returns {Array<object>}
  */
-function computeSkeleton({ eventType, weeks, weekOffset = 0, start, capVolume = null, capLong = [], recoveryEvery = 4, minPhase = null }) {
+function computeSkeleton({ eventType, weeks, weekOffset = 0, start, capVolume = null, capLong = [], recoveryEvery = 4, minPhase = null, maxLongShare = null }) {
   const cfg = EVENT_TYPES[eventType] || EVENT_TYPES.other;
   const total = weekOffset + weeks;
   const nTaper = Math.min(cfg.taper.length, total);
@@ -170,6 +172,15 @@ function computeSkeleton({ eventType, weeks, weekOffset = 0, start, capVolume = 
     return from + (peakVal - from) * (k / K);
   };
 
+  // The long sessions build to the event's distance whatever the week holds, so for someone who
+  // starts small they would outgrow the whole week.
+  const fitLong = (long, volume) => {
+    if (!maxLongShare || cfg.unit !== "min") return long;
+    const minutes = cfg.long.reduce((sum, l, j) => sum + (l.unit === "km" ? long[j] * DEFAULT_EASY_PACE_MIN_PER_KM : long[j]), 0);
+    const factor = Math.min(1, (volume * maxLongShare) / minutes);
+    return long.map((v) => v * factor);
+  };
+
   const rows = [];
   let lastLoadVol = capVolume ? Math.min(start.volume, capVolume) : start.volume;
   let lastLoadLong = cfg.long.map((_, j) => Math.min(start.long[j], longPeaks[j]));
@@ -202,6 +213,7 @@ function computeSkeleton({ eventType, weeks, weekOffset = 0, start, capVolume = 
           cfg.long[j].sport === "Run" ? Math.min(v, Math.max(volume * cfg.longShareCap, Math.min(start.long[j], longPeaks[j]))) : v
         );
       }
+      long = fitLong(long, volume);
       lastLoadVol = volume;
       lastLoadLong = long;
     }
@@ -333,7 +345,7 @@ function parseAvailabilityMinutes(raw) {
 }
 
 async function gatherInputs(userId, { now = new Date() } = {}) {
-  const user = await dbGet(`SELECT id, training_availability, date_of_birth FROM users WHERE id = ?`, [userId]);
+  const user = await dbGet(`SELECT id, training_availability, date_of_birth, current_training FROM users WHERE id = ?`, [userId]);
   const goal = await getMainRaceGoal(userId, { now });
   if (!user || !goal) return null;
   const eventType = goal.event_type && EVENT_TYPES[goal.event_type] ? goal.event_type : detectEventType(goal.name);
@@ -372,8 +384,12 @@ async function gatherInputs(userId, { now = new Date() } = {}) {
   const longestAnyMin = acts.reduce((m, a) => Math.max(m, a.moving_time_min || 0), 0);
 
   const hasHistory = cfg.unit === "km" ? runKm >= 3 : totalMin >= 60;
-  const startVolume = hasHistory ? (cfg.unit === "km" ? runKm : totalMin) : DEFAULT_START[cfg.unit];
-  const startLong = cfg.long.map((l) => {
+  // What the athlete said they train counts until there are two weeks of workouts.
+  const answer = currentTraining.parseAnswer(user.current_training);
+  const historyReady = hasHistory && currentTraining.hasTwoWeeks(cfg.unit === "km" ? runs : acts, todayStr(now));
+  const said = answer && !historyReady ? currentTraining.seasonStart(answer, cfg) : null;
+  const startVolume = said ? said.volume : hasHistory ? (cfg.unit === "km" ? runKm : totalMin) : DEFAULT_START[cfg.unit];
+  const startLong = said ? said.long : cfg.long.map((l) => {
     // In running plans the long run starts at no more than 60% of the starting week.
     if (l.sport === "Run" && cfg.unit === "km") return Math.min(longestRunKm >= 2 ? longestRunKm : l.fallbackStart, Math.max(3, startVolume * 0.6));
     if (l.sport === "Run") return longestRunKm >= 2 ? longestRunKm : l.fallbackStart;
@@ -389,7 +405,8 @@ async function gatherInputs(userId, { now = new Date() } = {}) {
     capLong = cfg.long.map((l) => (l.unit === "km" ? avail.longestDay / easyPace : avail.longestDay));
   }
   // Without a schedule, the plan never asks for more than the event usually needs.
-  const effectiveCap = capVolume ?? cfg.recommendedPeak;
+  let effectiveCap = capVolume ?? cfg.recommendedPeak;
+  if (said) effectiveCap = Math.min(capVolume ?? Infinity, currentTraining.volumeCeiling(answer, cfg));
 
   const ageYears = (() => {
     if (!user.date_of_birth) return null;
@@ -408,7 +425,10 @@ async function gatherInputs(userId, { now = new Date() } = {}) {
     cfg,
     raceDate: String(goal.date).slice(0, 10),
     start: { volume: Math.min(startVolume, effectiveCap), long: startLong },
-    estimatedStart: !hasHistory,
+    estimatedStart: Boolean(said) || !hasHistory,
+    historyReady,
+    maxLongShare: said ? currentTraining.MAX_LONG_SHARE : null,
+    currentTraining: answer ? user.current_training : null,
     capVolume: effectiveCap,
     capLong,
     recoveryEvery,
@@ -423,9 +443,12 @@ async function gatherInputs(userId, { now = new Date() } = {}) {
 }
 
 function hashInputs(inputs) {
+  const parts = [inputs.eventType, inputs.raceDate, inputs.goal.name, inputs.availabilityHash, inputs.recoveryEvery];
+  // Only when given, so the seasons of athletes who were never asked keep their hash.
+  if (inputs.currentTraining) parts.push(inputs.currentTraining);
   return crypto
     .createHash("sha1")
-    .update(JSON.stringify([inputs.eventType, inputs.raceDate, inputs.goal.name, inputs.availabilityHash, inputs.recoveryEvery]))
+    .update(JSON.stringify(parts))
     .digest("hex");
 }
 
@@ -488,6 +511,7 @@ async function regenerateSeason(userId, inputs = null, { now = new Date() } = {}
     capLong: inp.capLong,
     recoveryEvery: inp.recoveryEvery,
     minPhase,
+    maxLongShare: inp.maxLongShare,
   });
 
   const flags = {
@@ -524,7 +548,8 @@ async function regenerateSeason(userId, inputs = null, { now = new Date() } = {}
 
 /**
  * Regenerates when the inputs changed (goal, date, event type, availability,
- * age band) or when no plan exists yet. Returns true if it regenerated.
+ * age band, current training), when no plan exists yet, or once when an estimated start can
+ * make way for two weeks of real workouts. Returns true if it regenerated.
  * `now` fixes the clock (tests); it defaults to the real one.
  */
 async function ensureSeasonFresh(userId, { now = new Date() } = {}) {
@@ -533,10 +558,11 @@ async function ensureSeasonFresh(userId, { now = new Date() } = {}) {
     await regenerateSeason(userId, null, { now });
     return false;
   }
-  const meta = await dbGet(`SELECT inputs_hash FROM season_meta WHERE user_id = ?`, [userId]);
+  const meta = await dbGet(`SELECT inputs_hash, flags_json FROM season_meta WHERE user_id = ?`, [userId]);
   const thisMonday = mondayOf(todayStr(now));
   const current = await dbGet(`SELECT 1 AS ok FROM season_weeks WHERE user_id = ? AND week_start = ?`, [userId, thisMonday]);
-  if (!meta || meta.inputs_hash !== hashInputs(inp) || !current) {
+  const outgrewEstimate = Boolean(meta) && inp.historyReady && safeJson(meta.flags_json, {}).estimatedStart === true;
+  if (!meta || meta.inputs_hash !== hashInputs(inp) || !current || outgrewEstimate) {
     await regenerateSeason(userId, inp, { now });
     await require('./athleteFacts').syncGoalMilestones(userId).catch(() => {});
     return true;
@@ -685,11 +711,25 @@ async function getSeasonPromptBlock(userId, weekStart) {
   return lines.join("\n");
 }
 
+/** What a new athlete said they train, for a week without season targets; "" once workouts tell more. */
+async function getCurrentTrainingBlock(userId, { now = new Date() } = {}) {
+  const user = await dbGet(`SELECT current_training FROM users WHERE id = ?`, [userId]);
+  const answer = currentTraining.parseAnswer(user?.current_training);
+  if (!answer) return "";
+  const acts = await dbAll(
+    `SELECT start_date FROM activities WHERE user_id = ? AND substr(start_date, 1, 10) >= ? AND (is_hidden IS NULL OR is_hidden = 0)`,
+    [userId, addDays(todayStr(now), -28)]
+  );
+  return currentTraining.hasTwoWeeks(acts, todayStr(now)) ? "" : currentTraining.plannerRule(answer);
+}
+
 module.exports = {
+  getCurrentTrainingBlock,
   EVENT_TYPES,
   detectEventType,
   computeSkeleton,
   gatherInputs,
+  parseAvailabilityMinutes,
   regenerateSeason,
   ensureSeasonFresh,
   adaptSeasonToReality,

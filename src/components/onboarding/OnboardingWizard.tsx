@@ -35,8 +35,9 @@ import { Language, useLanguage } from '../../context/LanguageContext';
 import { usePlan } from '../../context/PlanStore';
 import { useUser } from '../../context/UserStore';
 import { apiClient } from '../../services/apiClient';
+import { racesApi } from '../../services/apiServices';
 import { answerNotificationsQuestion, shouldAskForNotifications } from '../../services/notificationService';
-import { AGE_MAX, AGE_MIN, isUsableAge } from '../../utils/age';
+import { dateOfBirthFromYear, maxHrFromBirthYear } from '../../utils/age';
 import { translateFor } from '../../locales/i18n';
 import { getCoachAvatarSource, getCoachDisplayName } from '../../utils/avatarUtils';
 import { TodayActionButton } from '../home/today/TodayControls';
@@ -45,7 +46,10 @@ import { EventDatePickerSheet } from '../ui/EventDatePickerSheet';
 import { RaceNameField } from '../goal/RaceNameField';
 import { EventType } from '../../types/season';
 import { distanceChoices, pickedDistance, raceHints, RaceSuggestion } from '../../utils/racePick';
+import { currentTrainingAnswer, CurrentTrainingUnit, rangeLabel } from '../../utils/currentTraining';
 import { OnboardingAvailabilityCard, WeekAvailability } from './OnboardingAvailabilityCard';
+import { BirthYearRoller } from './BirthYearRoller';
+import { OnboardingCurrentTrainingCard } from './OnboardingCurrentTrainingCard';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -67,8 +71,10 @@ export type ChatItemType =
   | 'card_language'
   | 'card_persona'
   | 'card_gender'
-  | 'card_context_event'
+  | 'card_about_you'
+  | 'card_goal'
   | 'card_schedule'
+  | 'card_current_training'
   | 'card_notifications'
   | 'card_integrations'
   | 'card_paywall';
@@ -133,8 +139,14 @@ function TypingDots() {
   );
 }
 
+const COACH_TONES = [
+  { tone: 'Empathetic but demanding elite endurance coach.', label: 'onboarding.toneEmpatheticShort' },
+  { tone: 'Strict with data, but with a dry, snarky British sense of humor.', label: 'onboarding.toneStrictShort' },
+  { tone: 'Enthusiastic cheerleader, extremely positive and forgiving.', label: 'onboarding.toneCheerleaderShort' },
+];
+
 // Usage statistics names for the wizard's steps, in order.
-const ONBOARDING_STEP_NAMES = ['welcome', 'language', 'coach_style', 'coach_gender', 'availability', 'goal'];
+const ONBOARDING_STEP_NAMES = ['welcome', 'language', 'coach_style', 'coach_gender', 'availability', 'about_you', 'goal', 'current_training'];
 
 export default function OnboardingWizard() {
     const theme = useTheme();
@@ -144,9 +156,9 @@ export default function OnboardingWizard() {
   const { refreshPlan } = usePlan();
 
   // Onboarding Step Flow (0 = Welcome Hero, 1 = Language, 2 = Persona, 3 = Gender,
-  // 4 = Training week (ROO-49), 5 = Goal & Age -> Finalize)
+  // 4 = Training week (ROO-49), 5 = About you, 6 = Goal, 7 = Current training (ROO-67) -> Finalize)
   const [currentStep, setCurrentStep] = useState(0);
-  const totalSteps = 5;
+  const totalSteps = 7;
 
   // Usage statistics: where athletes stop during onboarding.
   const onboardingStartedAtRef = useRef<number | null>(null);
@@ -173,6 +185,18 @@ export default function OnboardingWizard() {
     setTimeout(() => {
       chatScrollViewRef.current?.scrollToEnd({ animated: true });
     }, 150);
+  };
+
+  // A card can be taller than the screen: stop at the coach's question above it, not at the end.
+  const lastCoachYRef = useRef(0);
+  const contentHeightRef = useRef(0);
+  const viewportHeightRef = useRef(0);
+  const scrollToQuestion = () => {
+    const timer = setTimeout(() => {
+      const end = Math.max(0, contentHeightRef.current - viewportHeightRef.current);
+      chatScrollViewRef.current?.scrollTo({ y: Math.min(end, Math.max(0, lastCoachYRef.current - 16)), animated: true });
+    }, 250);
+    timeoutsRef.current.push(timer);
   };
 
   // --- Hero -> Chat handoff animation ---
@@ -368,11 +392,10 @@ export default function OnboardingWizard() {
   const [targetWeight, setTargetWeight] = useState('');
   // Age drives max HR (220 - age) and therefore the whole heart-rate zone
   // table, which is what every rooka score is now weighted by.
-  const [age, setAge] = useState('');
-  const [ageTouched, setAgeTouched] = useState(false);
-  const ageInvalid = age !== '' && !isUsableAge(age);
-  // "3" is on its way to "35": wait for a second digit, or for the athlete to leave the field.
-  const showAgeError = ageInvalid && (age.length > 1 || ageTouched);
+  // The year is kept rather than the age, so both follow every new year.
+  const [birthYear, setBirthYear] = useState<number | null>(null);
+
+  const [trainingUnit, setTrainingUnit] = useState<CurrentTrainingUnit>('h');
 
   const formatDateDisplay = (dateStr: string) => {
     if (!dateStr) return t('onboarding.raceDatePlaceholder') || 'Select Date';
@@ -544,7 +567,7 @@ export default function OnboardingWizard() {
             ...prev,
             { id: `card_${cardType}_${Date.now()}`, type: cardType },
           ]);
-          scrollToBottom();
+          scrollToQuestion();
           setIsStreamingMessage(false);
         }, 300);
         timeoutsRef.current.push(t);
@@ -672,7 +695,7 @@ export default function OnboardingWizard() {
     setAvailability(week);
     if (currentStep === 4) {
       setCurrentStep(5);
-      appendCoachPromptAndCard(summary, coachLine('contextPrompt', coachTone), 'card_context_event', {
+      appendCoachPromptAndCard(summary, coachLine('contextPrompt', coachTone), 'card_about_you', {
         type: 'card_schedule',
         key: 'completed',
         val: true,
@@ -706,12 +729,63 @@ export default function OnboardingWizard() {
     }
   };
 
-  const handleConfirmContextAndEvent = async () => {
-    if (isStreamingMessage || isSubmitting || ageInvalid) return;
-    await handleCompleteSetup(false);
+  const handleConfirmAboutYou = () => {
+    if (isStreamingMessage || currentStep !== 5) return;
+    Haptics.selectionAsync();
+    setCurrentStep(6);
+    const said = [athleteContext.trim(), birthYear ? t('onboarding.birthYearUser', { year: birthYear }) : '']
+      .filter(Boolean)
+      .join('\n');
+    appendCoachPromptAndCard(said || null, coachLine('goalPrompt', coachTone), 'card_goal', {
+      type: 'card_about_you',
+      key: 'completed',
+      val: true,
+    });
   };
 
-  const handleCompleteSetup = async (isTrial: boolean = false) => {
+  const handleConfirmGoal = async () => {
+    if (isStreamingMessage || isSubmitting || currentStep !== 6) return;
+    setIsSubmitting(true);
+    const unit = await currentTrainingUnit();
+    setIsSubmitting(false);
+    setTrainingUnit(unit);
+    setCurrentStep(7);
+    const said = [raceName.trim(), raceDate ? formatDateDisplay(raceDate) : ''].filter(Boolean).join(' · ');
+    appendCoachPromptAndCard(said || null, coachLine('currentTrainingPrompt', coachTone), 'card_current_training', {
+      type: 'card_goal',
+      key: 'completed',
+      val: true,
+    });
+  };
+
+  /** Running races are asked in km. The server reads the distance from a name; without it, hours. */
+  const currentTrainingUnit = async (): Promise<CurrentTrainingUnit> => {
+    if (goalType !== 'race') return 'h';
+    if (eventType) return ['5k', '10k', 'half', 'marathon'].includes(eventType) ? 'km' : 'h';
+    if (!raceName.trim()) return 'h';
+    const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 2500));
+    const type = await Promise.race([racesApi.type(raceName.trim()).catch(() => null), timeout]);
+    return type?.unit === 'km' ? 'km' : 'h';
+  };
+
+  const handleBuildPlan = async (range: string | null) => {
+    if (isStreamingMessage || isSubmitting) return;
+    Haptics.selectionAsync();
+    if (range) {
+      setTimeline((prev) => [
+        ...prev,
+        {
+          id: `user_${Date.now()}`,
+          type: 'user_text',
+          text: t('onboarding.currentTrainingUser', { amount: rangeLabel(range, trainingUnit) }),
+        },
+      ]);
+      scrollToBottom();
+    }
+    await handleCompleteSetup(currentTrainingAnswer(range, trainingUnit));
+  };
+
+  const handleCompleteSetup = async (currentTraining?: string) => {
     setIsSubmitting(true);
 
     try {
@@ -750,6 +824,7 @@ export default function OnboardingWizard() {
             coachTone,
             athleteContext: fullContext,
             trainingAvailability: availability,
+            currentTraining,
             gender,
             targetEvent: raceName || (goalType === 'physiological' ? t('seasonPlan.healthGoal') : undefined),
             eventDate: raceDate || undefined,
@@ -762,7 +837,7 @@ export default function OnboardingWizard() {
             target_value: targetValue || undefined,
             targetWeight: targetWeight ? parseFloat(targetWeight) : undefined,
             target_weight: targetWeight ? parseFloat(targetWeight) : undefined,
-            age: age ? parseInt(age, 10) : undefined,
+            dateOfBirth: birthYear ? dateOfBirthFromYear(birthYear) : undefined,
             language: language || 'en',
           }),
         });
@@ -786,7 +861,7 @@ export default function OnboardingWizard() {
       track('onboarding_completed', { seconds: Math.round((Date.now() - (onboardingStartedAtRef.current ?? Date.now())) / 1000) });
       if (await shouldAskForNotifications()) {
         appendCoachPromptAndCard(null, coachLine('notificationsPrompt', coachTone), 'card_notifications', {
-          type: 'card_context_event',
+          type: 'card_current_training',
           key: 'completed',
           val: true,
         });
@@ -876,6 +951,12 @@ export default function OnboardingWizard() {
             contentContainerStyle={{ paddingBottom: 140 }}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
+            onLayout={(e) => {
+              viewportHeightRef.current = e.nativeEvent.layout.height;
+            }}
+            onContentSizeChange={(_, h) => {
+              contentHeightRef.current = h;
+            }}
           >
             {timeline.map((node) => {
               if (node.type === 'welcome_hero' && currentStep === 0) {
@@ -958,7 +1039,13 @@ export default function OnboardingWizard() {
               if (node.type === 'coach_text') {
                 if (!node.text?.trim()) return null;
                 return (
-                  <View key={node.id} className="flex-row items-start gap-3 mb-4 pr-4">
+                  <View
+                    key={node.id}
+                    className="flex-row items-start gap-3 mb-4 pr-4"
+                    onLayout={(e) => {
+                      lastCoachYRef.current = Math.max(lastCoachYRef.current, e.nativeEvent.layout.y);
+                    }}
+                  >
                     <View className="relative" ref={node.id === 'node_welcome_banner' ? firstChatAvatarRef : undefined}>
                       <Image
                         source={getCoachAvatarSource(node.coachTone)}
@@ -1036,98 +1123,28 @@ export default function OnboardingWizard() {
                   >
                     <Text className="text-theme-text font-bold text-sm">{t('onboarding.chooseToneTitle')}</Text>
 
-                    <Pressable
-                      disabled={isStreamingMessage}
-                      onPress={() =>
-                        handleSelectPersonaChoice(
-                          'Empathetic but demanding elite endurance coach.',
-                          t('onboarding.toneEmpatheticShort')
-                        )
-                      }
-                      className="p-3.5 rounded-xl border border-theme-border bg-theme-bg"
-                      style={
-                        node.data?.selected === t('onboarding.toneEmpatheticShort')
-                          ? { borderColor: theme.tint, backgroundColor: accentAlpha(0.1) }
-                          : undefined
-                      }
-                    >
-                      <View className="flex-row items-center">
-                        <View className="w-10 h-10 rounded-full overflow-hidden border border-theme-border mr-3 bg-theme-bg">
-                          <Image
-                            source={getCoachAvatarSource('Empathetic but demanding elite endurance coach.')}
-                            className="w-full h-full"
-                          />
-                        </View>
-                        <View className="flex-1">
-                          <Text className="text-theme-text font-bold text-xs">{t('onboarding.toneEmpatheticTitle')}</Text>
-                          <Text className="text-theme-muted text-xs mt-0.5">
-                            {t('onboarding.toneEmpatheticDesc')}
-                          </Text>
-                        </View>
-                      </View>
-                    </Pressable>
-
-                    <Pressable
-                      disabled={isStreamingMessage}
-                      onPress={() =>
-                        handleSelectPersonaChoice(
-                          'Strict with data, but with a dry, snarky British sense of humor.',
-                          t('onboarding.toneStrictShort')
-                        )
-                      }
-                      className="p-3.5 rounded-xl border border-theme-border bg-theme-bg"
-                      style={
-                        node.data?.selected === t('onboarding.toneStrictShort')
-                          ? { borderColor: theme.tint, backgroundColor: accentAlpha(0.1) }
-                          : undefined
-                      }
-                    >
-                      <View className="flex-row items-center">
-                        <View className="w-10 h-10 rounded-full overflow-hidden border border-theme-border mr-3 bg-theme-bg">
-                          <Image
-                            source={getCoachAvatarSource('Strict with data, but with a dry, snarky British sense of humor.')}
-                            className="w-full h-full"
-                          />
-                        </View>
-                        <View className="flex-1">
-                          <Text className="text-theme-text font-bold text-xs">{t('onboarding.toneStrictTitle')}</Text>
-                          <Text className="text-theme-muted text-xs mt-0.5">
-                            {t('onboarding.toneStrictDesc')}
-                          </Text>
-                        </View>
-                      </View>
-                    </Pressable>
-
-                    <Pressable
-                      disabled={isStreamingMessage}
-                      onPress={() =>
-                        handleSelectPersonaChoice(
-                          'Enthusiastic cheerleader, extremely positive and forgiving.',
-                          t('onboarding.toneCheerleaderShort')
-                        )
-                      }
-                      className="p-3.5 rounded-xl border border-theme-border bg-theme-bg"
-                      style={
-                        node.data?.selected === t('onboarding.toneCheerleaderShort')
-                          ? { borderColor: theme.tint, backgroundColor: accentAlpha(0.1) }
-                          : undefined
-                      }
-                    >
-                      <View className="flex-row items-center">
-                        <View className="w-10 h-10 rounded-full overflow-hidden border border-theme-border mr-3 bg-theme-bg">
-                          <Image
-                            source={getCoachAvatarSource('Enthusiastic cheerleader, extremely positive and forgiving.')}
-                            className="w-full h-full"
-                          />
-                        </View>
-                        <View className="flex-1">
-                          <Text className="text-theme-text font-bold text-xs">{t('onboarding.toneCheerleaderTitle')}</Text>
-                          <Text className="text-theme-muted text-xs mt-0.5">
-                            {t('onboarding.toneCheerleaderDesc')}
-                          </Text>
-                        </View>
-                      </View>
-                    </Pressable>
+                    {COACH_TONES.map(({ tone, label }) => {
+                      const title = t(label as any);
+                      return (
+                        <Pressable
+                          key={tone}
+                          disabled={isStreamingMessage}
+                          onPress={() => handleSelectPersonaChoice(tone, title)}
+                          accessibilityRole="button"
+                          className="p-3 rounded-xl border border-theme-border bg-theme-bg flex-row items-center gap-3"
+                          style={
+                            node.data?.selected === title
+                              ? { borderColor: theme.tint, backgroundColor: accentAlpha(0.1) }
+                              : undefined
+                          }
+                        >
+                          <View className="w-12 h-12 rounded-full overflow-hidden border border-theme-border bg-theme-bg">
+                            <Image source={getCoachAvatarSource(tone)} className="w-full h-full" />
+                          </View>
+                          <Text className="flex-1 text-theme-text font-bold text-sm">{title}</Text>
+                        </Pressable>
+                      );
+                    })}
                   </View>
                 );
               }
@@ -1192,7 +1209,7 @@ export default function OnboardingWizard() {
                 );
               }
 
-              if (node.type === 'card_context_event') {
+              if (node.type === 'card_about_you') {
                 const isCompleted = !!node.data?.completed;
                 return (
                   <View
@@ -1214,46 +1231,45 @@ export default function OnboardingWizard() {
                       style={{ textAlignVertical: 'top' }}
                     />
 
-                    {/* Age — required for heart-rate zones */}
-                    <View className="bg-theme-bg border border-theme-border rounded-xl p-3 gap-2">
-                      <Text className="text-theme-text font-bold text-xs">
-                        {t('onboarding.ageTitle')}
+                    <View className="gap-2">
+                      <Text className="text-theme-text font-semibold text-xs">{t('onboarding.birthYearTitle')}</Text>
+                      <BirthYearRoller
+                        value={birthYear}
+                        onChange={setBirthYear}
+                        disabled={isStreamingMessage}
+                        label={t('onboarding.birthYearTitle')}
+                      />
+                      <Text className="text-theme-muted text-xs text-center">
+                        {birthYear
+                          ? t('onboarding.birthYearMaxHr', { bpm: maxHrFromBirthYear(birthYear) })
+                          : t('onboarding.birthYearHint')}
                       </Text>
-                      <Text className="text-theme-muted text-xs">
-                        {t('onboarding.ageSubtitle')}
-                      </Text>
-                      <View className="flex-row items-center gap-2">
-                        <TextInput
-                          editable={!isStreamingMessage}
-                          value={age}
-                          accessibilityLabel={t('onboarding.ageTitle')}
-                          onBlur={() => setAgeTouched(true)}
-                          onChangeText={(v) => setAge(v.replace(/[^0-9]/g, '').slice(0, 3))}
-                          keyboardType="number-pad"
-                          style={{ color: theme.tint }}
-                          className="w-16 p-2.5 bg-theme-card border border-theme-border rounded-control text-sm font-bold text-center"
-                        />
-                        <Text className="text-theme-muted text-sm">
-                          {t('onboarding.ageYears')}
-                        </Text>
-                        {isUsableAge(age) ? (
-                          <Text className="text-theme-muted text-xs ml-1">
-                            {t('onboarding.ageMaxHr', { bpm: String(220 - Number(age)) })}
-                          </Text>
-                        ) : null}
-                      </View>
-                      {showAgeError ? (
-                        <Text className="text-semantic-error text-xs font-semibold" accessibilityLiveRegion="polite">
-                          {t('onboarding.ageOutOfRange', { min: String(AGE_MIN), max: String(AGE_MAX) })}
-                        </Text>
-                      ) : null}
                     </View>
 
-                    {/* Main Goal & Target Setup */}
-                    <View className="bg-theme-bg border border-theme-border rounded-xl p-3 gap-3">
-                      <Text className="text-theme-muted text-xs font-bold">
-                        {t('onboarding.targetEventTitle')}
-                      </Text>
+                    <Pressable
+                      disabled={isCompleted || isStreamingMessage}
+                      onPress={handleConfirmAboutYou}
+                      accessibilityRole="button"
+                      accessibilityState={{ disabled: isCompleted }}
+                      style={isCompleted ? { opacity: 0.5 } : undefined}
+                      className="w-full py-3.5 bg-theme-accent-strong rounded-xl items-center justify-center"
+                    >
+                      <Text className="text-white font-bold text-sm">{t('onboarding.availabilityNextBtn')}</Text>
+                    </Pressable>
+                  </View>
+                );
+              }
+
+              if (node.type === 'card_goal') {
+                const isCompleted = !!node.data?.completed;
+                return (
+                  <View
+                    key={node.id}
+                    className="bg-theme-card border border-theme-border rounded-card p-4 mb-5 gap-4 shadow-sm"
+                    style={!isCompleted ? { borderColor: accentAlpha(0.5) } : undefined}
+                  >
+                    <Text className="text-theme-text font-bold text-sm">{t('onboarding.targetEventTitle')}</Text>
+                    <View className="gap-3">
 
                       {/* GOAL TYPE SELECTOR: RACE vs PHYSIOLOGICAL */}
                       <View className="flex-row bg-theme-inset p-1 rounded-xl">
@@ -1531,22 +1547,35 @@ export default function OnboardingWizard() {
                     </View>
 
                     <Pressable
-                      disabled={isCompleted || isStreamingMessage || isSubmitting || ageInvalid}
-                      onPress={handleConfirmContextAndEvent}
+                      disabled={isCompleted || isStreamingMessage || isSubmitting}
+                      onPress={handleConfirmGoal}
                       accessibilityRole="button"
-                      accessibilityState={{ disabled: isCompleted || ageInvalid }}
-                      style={isCompleted || ageInvalid ? { opacity: 0.5 } : undefined}
-                      className="w-full py-3.5 bg-theme-accent-strong rounded-xl items-center justify-center shadow-md mt-1"
+                      accessibilityState={{ disabled: isCompleted }}
+                      style={isCompleted ? { opacity: 0.5 } : undefined}
+                      className="w-full py-3.5 bg-theme-accent-strong rounded-xl items-center justify-center"
                     >
                       {isSubmitting && !isCompleted ? (
                         <ActivityIndicator size="small" color="#FFFFFF" />
                       ) : (
                         <Text className="text-white font-bold text-sm">
-                          {t('onboarding.buildPlanBtn')}
+                          {t('onboarding.availabilityNextBtn')}
                         </Text>
                       )}
                     </Pressable>
                   </View>
+                );
+              }
+
+              if (node.type === 'card_current_training') {
+                return (
+                  <OnboardingCurrentTrainingCard
+                    key={node.id}
+                    unit={trainingUnit}
+                    disabled={isStreamingMessage || isSubmitting}
+                    loading={isSubmitting}
+                    completed={!!node.data?.completed}
+                    onBuild={handleBuildPlan}
+                  />
                 );
               }
 

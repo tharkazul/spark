@@ -1,5 +1,5 @@
 import { apiClient } from './apiClient';
-import type { Achievement, ExerciseCues, RacePlan, SeasonResponse } from '../types/season';
+import type { Achievement, EventType, ExerciseCues, RacePlan, SeasonResponse, SeasonUnit } from '../types/season';
 import type { RaceSuggestion } from '../utils/racePick';
 import type { AthleteFact, AthleteMetric, FactCategory } from '../types/facts';
 import { UserProfile, RecurringTraining, BenchmarkTest } from '../types/user';
@@ -601,6 +601,8 @@ export const racesApi = {
   /** Races on rooka's own list that match what the athlete is typing. */
   search: (query: string) =>
     apiClient<{ races?: RaceSuggestion[] }>(`/api/races?q=${encodeURIComponent(query)}`).then((r) => r?.races ?? []),
+  /** The distance rooka reads in a race name, and what its weeks are counted in. */
+  type: (name: string) => apiClient<{ eventType: EventType; unit: SeasonUnit }>(`/api/races/type?name=${encodeURIComponent(name)}`),
 };
 
 export const zonesApi = {

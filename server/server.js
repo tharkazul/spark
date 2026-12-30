@@ -310,6 +310,17 @@ cron.schedule('*/15 * * * *', () => {
   );
 });
 
+// A max heart rate estimated from the birth year moves with the athlete's age
+cron.schedule('10 4 * * *', () => {
+  require("./services/athleteZones")
+    .refreshAgeEstimates()
+    .then((n) => n && console.log(`[Zones] max heart rate updated with age for ${n} athlete(s)`))
+    .catch((err) => console.error("[CRON] Age estimate job failed:", err));
+}, {
+  scheduled: true,
+  timezone: "Europe/Amsterdam"
+});
+
 // Wahoo deletes tokens after 60 days; keep idle athletes connected, and clear data of connections Wahoo ended
 cron.schedule('50 3 * * *', () => {
   require("./services/wahoo")

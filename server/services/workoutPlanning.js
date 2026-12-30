@@ -816,10 +816,12 @@ async function generateWeeklyPlanForUser(userId, targetDates = null, options = {
   }
 
   // 6. Macro phase & PMC fitness metrics. The season plan sets this week's targets.
-  const seasonBlock = await seasonPlan.getSeasonPromptBlock(userId, dates[0]).catch((e) => {
+  let seasonBlock = await seasonPlan.getSeasonPromptBlock(userId, dates[0]).catch((e) => {
     console.warn(`[PlanGen] Season block failed for user ${userId}:`, e.message);
     return "";
   });
+  // Without a race there are no weekly targets; what a new athlete said they train is the best start.
+  if (!seasonBlock) seasonBlock = await seasonPlan.getCurrentTrainingBlock(userId).catch(() => "");
   const phase = await getUserMacroPhase(userId);
   const { ctl, atl, tsb } = await calculateUserFitnessMetrics(userId);
   const goalContext = await getUserGoalPromptContext(userId, user);

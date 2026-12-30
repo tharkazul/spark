@@ -75,7 +75,10 @@ async function addEvent(userId, day, name, props = {}, session = `s-${userId}-${
     ["onboarding_step_viewed", { step: "language" }],
     ["onboarding_step_viewed", { step: "coach_style" }],
     ["onboarding_step_viewed", { step: "coach_gender" }],
+    ["onboarding_step_viewed", { step: "availability" }],
+    ["onboarding_step_viewed", { step: "about_you" }],
     ["onboarding_step_viewed", { step: "goal" }],
+    ["onboarding_step_viewed", { step: "current_training" }],
     ["onboarding_completed", {}],
     ["ai_consent_answered", { answer: "allow", where: "onboarding" }],
     ["integration_connected", { service: "garmin" }],
@@ -103,7 +106,10 @@ async function addEvent(userId, day, name, props = {}, session = `s-${userId}-${
     onboarding_language: 2,
     onboarding_coach_style: 1,
     onboarding_coach_gender: 1,
+    onboarding_availability: 1,
+    onboarding_about_you: 1,
     onboarding_goal: 1,
+    onboarding_current_training: 1,
     onboarding_completed: 1,
     ai_allowed: 1,
     device_connected: 1,
@@ -117,7 +123,7 @@ async function addEvent(userId, day, name, props = {}, session = `s-${userId}-${
   ok("Retention: both active in their first week, one in their second");
 
   const day3 = await dbGet(`SELECT users, events FROM app_event_rollup WHERE period = 'day' AND period_start = '2026-08-03' AND name = '*' AND dim = ''`);
-  assert.deepStrictEqual([day3.users, day3.events], [1, 10]);
+  assert.deepStrictEqual([day3.users, day3.events], [1, 13]);
   const week = await dbGet(`SELECT users FROM app_event_rollup WHERE period = 'week' AND period_start = '2026-08-03' AND name = '*' AND dim = ''`);
   assert.strictEqual(week.users, 2);
   const paid = await dbGet(`SELECT events FROM app_event_rollup WHERE period = 'day' AND name = 'paywall_closed' AND dim = 'from,result' AND dim_value = 'coach|purchased'`);
@@ -146,12 +152,12 @@ async function addEvent(userId, day, name, props = {}, session = `s-${userId}-${
   // --- Raw data goes, the charts stay ------------------------------------------
   const dec1 = new Date("2026-12-01T12:00:00Z");
   const result = await usage.runRollup({ now: dec1 });
-  assert.strictEqual(result.purged, 18);
+  assert.strictEqual(result.purged, 21);
   assert.strictEqual((await dbGet(`SELECT COUNT(*) AS n FROM app_events WHERE day < ?`, [addDays("2026-12-01", -90)])).n, 0);
   const funnelAfter = Object.fromEntries((await dbAll(`SELECT step, users FROM app_cohort_funnel WHERE cohort_week = '2026-08-03'`)).map((r) => [r.step, r.users]));
   assert.deepStrictEqual(funnelAfter, funnel);
   const day3After = await dbGet(`SELECT users, events FROM app_event_rollup WHERE period = 'day' AND period_start = '2026-08-03' AND name = '*' AND dim = ''`);
-  assert.deepStrictEqual([day3After.users, day3After.events], [1, 10]);
+  assert.deepStrictEqual([day3After.users, day3After.events], [1, 13]);
   const retAfter = await dbAll(`SELECT week_offset, active_users FROM app_cohort_retention WHERE cohort_week = '2026-08-03' ORDER BY week_offset`);
   assert.deepStrictEqual(retAfter.slice(0, 2).map((r) => [r.week_offset, r.active_users]), [[0, 2], [1, 1]]);
   const after = await usage.overview({ days: 365, now: dec1 });

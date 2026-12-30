@@ -102,7 +102,7 @@ export function OnboardingAvailabilityCard({
       t('onboarding.availabilityUser', {
         days: choice.days.length,
         minutes: formatSessionLength(choice.normalMinutes),
-        day: dayLong(choice.longDay),
+        day: dayShort(choice.longDay).slice(0, 3),
         long: formatSessionLength(choice.longMinutes),
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -117,10 +117,7 @@ export function OnboardingAvailabilityCard({
       className="bg-theme-card border border-theme-border rounded-card p-4 mb-5 gap-4 shadow-sm"
       style={!completed ? { borderColor: accentAlpha(0.5) } : undefined}
     >
-      <View className="gap-1">
-        <Text className="text-theme-text font-bold text-sm">{t('onboarding.availabilityTitle')}</Text>
-        <Text className="text-theme-muted text-xs">{t('onboarding.availabilitySubtitle')}</Text>
-      </View>
+      <Text className="text-theme-text font-bold text-sm">{t('onboarding.availabilityTitle')}</Text>
 
       <View className="gap-2">
         <Text className="text-theme-text font-semibold text-xs">{t('onboarding.availabilityDaysLabel')}</Text>
@@ -202,19 +199,18 @@ export function OnboardingAvailabilityCard({
             </Pressable>
           ))}
         </View>
-        <Text className="text-theme-muted text-xs">{t('onboarding.availabilityHint')}</Text>
       </View>
 
       <Pressable
         disabled={disabled || !enoughDays}
         onPress={() => onNext(availabilityFromChoice(choice), summary)}
-        className="flex-row items-center justify-center gap-x-2 py-3.5 rounded-2xl"
-        style={{ backgroundColor: enoughDays ? theme.tint : theme.border, opacity: disabled ? 0.6 : 1 }}
+        className={`flex-row items-center justify-center gap-x-2 py-3.5 rounded-xl ${enoughDays ? 'bg-theme-accent-strong' : 'bg-theme-border'}`}
+        style={disabled ? { opacity: 0.6 } : undefined}
       >
         <Text className="text-white font-bold text-sm">
           {completed ? t('onboarding.availabilityUpdateBtn') : t('onboarding.availabilityNextBtn')}
         </Text>
-        <Ionicons name={completed ? 'checkmark' : 'arrow-forward'} size={16} color="#FFFFFF" />
+        {completed ? <Ionicons name="checkmark" size={16} color="#FFFFFF" /> : null}
       </Pressable>
     </View>
   );

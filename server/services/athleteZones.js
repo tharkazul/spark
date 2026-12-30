@@ -319,7 +319,52 @@ async function seedDefaultZones(userId) {
   return { hrZones, powerZones };
 }
 
+/** Marks a max HR worked out from the birth year, so a measured or typed one is never replaced. */
+const AGE_SOURCE = "birth year";
+
+/**
+ * Keeps the estimated max HR (220 - age) and the zones made from it in step with the athlete's age.
+ * Leaves a max HR from anywhere else alone (except from the sources in "replaces"), and a zone
+ * table the athlete made.
+ * @returns {Promise<boolean>} whether anything changed
+ */
+async function refreshAgeEstimate(userId, { replaces = [] } = {}) {
+  const user = await getUser(userId);
+  const age = zones.ageFromDateOfBirth(user && user.date_of_birth);
+  if (!zones.isUsableAge(age)) return false;
+  const maxHr = zones.maxHrFromAge(age);
+  const known = (await athleteFacts.listMetrics(userId)).filter((m) => m.key === "max_hr");
+  if (known.some((m) => m.source !== AGE_SOURCE && !replaces.includes(m.source))) return false;
+  if (known.length && known[0].source === AGE_SOURCE && Number(known[0].value) === maxHr) return false;
+  await athleteFacts.setMetric(userId, "max_hr", String(maxHr), AGE_SOURCE);
+  const table = (await getHrTables(userId)).default;
+  if (table && table.source === "derived") {
+    await saveZones(userId, "default", "hr", zones.buildHrZones(maxHr), "derived");
+  }
+  return true;
+}
+
+/** Daily: the athletes whose estimate moved with their age. */
+async function refreshAgeEstimates() {
+  const ids = await new Promise((resolve, reject) =>
+    db.all(`SELECT id FROM users WHERE date_of_birth IS NOT NULL AND date_of_birth != ''`, [], (err, rows) =>
+      err ? reject(err) : resolve(rows.map((r) => r.id))
+    )
+  );
+  let changed = 0;
+  for (const id of ids) {
+    const did = await refreshAgeEstimate(id).catch((err) => {
+      console.error(`[Zones] age estimate for user ${id} failed:`, err.message);
+      return false;
+    });
+    if (did) changed++;
+  }
+  return changed;
+}
+
 module.exports = {
+  refreshAgeEstimate,
+  refreshAgeEstimates,
   normaliseMetricKey,
   getAthleteMetrics,
   resolveZonesForUser,
