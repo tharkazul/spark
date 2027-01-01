@@ -79,6 +79,7 @@ const messages = {
   "push.inviteAccepted.title": "Convite aceite!",
   "push.inviteAccepted.body": "{name} juntou-se ao teu treino de {sport} a {date}!",
   "push.coachAnalyzed.title": "{coach} analisou a tua {sport}!",
+  "push.nap.title": "{coach} depois da tua sesta",
   "push.morning.title": "Bom dia da parte de {coach}!",
   "push.raceDay.title": "DIA DE PROVA: boa sorte da parte de {coach}!",
   "push.weeklyPlanReady.title": "Plano de treino semanal pronto",

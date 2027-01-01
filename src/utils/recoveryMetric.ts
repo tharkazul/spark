@@ -25,6 +25,13 @@ export interface RecoveryMetricSummary {
   verdict: RecoveryVerdict | null;
 }
 
+/** The nap on the day of the night shown, as "47m" or "1h 05m"; null without one. */
+export function napLabel(days: AppleHealthDailyBiometrics[], date: string | null): string | null {
+  const nap = Math.round(days.find((d) => d.date === date)?.nap_minutes ?? 0);
+  if (!(nap > 0)) return null;
+  return nap < 60 ? `${nap}m` : `${Math.floor(nap / 60)}h ${String(nap % 60).padStart(2, '0')}m`;
+}
+
 /** Merges recent days and today by date; today's non-empty values win. Oldest to newest. */
 export function mergeBiometrics(
   history: AppleHealthDailyBiometrics[],

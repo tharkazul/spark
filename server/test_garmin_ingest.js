@@ -31,6 +31,8 @@ const fakeUtils = {
   processActivityCoachAnalysis: async (userId, activity) => analyses.push({ userId, activity }),
 };
 ingest.deps.utils = () => fakeUtils;
+const napMessages = [];
+ingest.deps.sendNapMessage = async (userId, naps) => napMessages.push({ userId, naps: naps.length });
 ingest.deps.sendSSEEvent = (userId, name, data) => events.push({ userId, name, data });
 
 /** Google polyline decoder, to check the stored route. */
@@ -462,6 +464,22 @@ const summary = (fields) => ({
   assert.strictEqual(offWrist.sleep_end_at, null, "an off-wrist night has no wake-up time: the morning message waits for the athlete's latest time");
   const withStages = await get(`SELECT sleep_end_at FROM biometrics WHERE user_id = 1 AND date = '2026-10-23'`);
   assert.strictEqual(withStages.sleep_end_at, 1761174500, "the end of the last stage when Garmin sends the stages");
+  // Naps are in the night's own summary, outside its duration.
+  const napDay = { userId: "garmin-u1", summaryId: "s4", calendarDate: "2026-10-22", startTimeInSeconds: 1761080000, durationInSeconds: 25200, validation: "ENHANCED_FINAL" };
+  const nap = { napStartTimeInSeconds: 1761130000, napOffsetInSeconds: 7200, napDurationInSeconds: 1500, napValidation: "AUTO" };
+  const sleptAndNapped = async () => {
+    const r = await get(`SELECT sleep_minutes, nap_minutes, sleep_end_at FROM biometrics WHERE user_id = 1 AND date = '2026-10-22'`);
+    return [r.sleep_minutes, r.nap_minutes, r.sleep_end_at];
+  };
+  await push("sleeps", { sleeps: [napDay] });
+  assert.deepStrictEqual(await sleptAndNapped(), [420, 0, 1761105200], "no nap");
+  await push("sleeps", { sleeps: [{ ...napDay, totalNapDurationInSeconds: 1500, naps: [nap] }] });
+  assert.deepStrictEqual(await sleptAndNapped(), [420, 25, 1761105200], "a nap leaves the night and its end alone");
+  await push("sleeps", { sleeps: [{ ...napDay, naps: [nap, { ...nap, napDurationInSeconds: 900 }] }] });
+  assert.deepStrictEqual(await sleptAndNapped(), [420, 40, 1761105200], "two naps, without Garmin's own total");
+  await push("sleeps", { sleeps: [napDay] });
+  assert.deepStrictEqual(await sleptAndNapped(), [420, 0, 1761105200], "a deleted nap goes away");
+  assert.deepStrictEqual(napMessages, [{ userId: 1, naps: 1 }, { userId: 1, naps: 2 }], "the coach hears about naps, not about nights without one");
   const weighIn = await get(`SELECT * FROM biometrics WHERE user_id = 1 AND date = '2026-10-26'`);
   assert.deepStrictEqual([weighIn.weight_kg, weighIn.body_fat_percent, weighIn.bmi], [70.9, 14.2, 22.1], "weighed at 00:30 on the scale's clock: that day");
   console.log("✅ Sleeps (with when the night ended), body composition and VO2 max land in the Apple Health columns and HRV in its own, by the athlete's day");

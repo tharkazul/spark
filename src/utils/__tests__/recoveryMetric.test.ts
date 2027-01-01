@@ -1,7 +1,7 @@
 /// <reference types="node" />
 // Run: npx sucrase-node src/utils/__tests__/recoveryMetric.test.ts
 import assert from 'assert';
-import { mergeBiometrics, summarizeRecoveryMetric } from '../recoveryMetric';
+import { mergeBiometrics, napLabel, summarizeRecoveryMetric } from '../recoveryMetric';
 
 // Rutger's own nights from 26 Nov to 3 Dec 2026 (Garmin RMSSD, resting HR, sleep minutes).
 const rows = [
@@ -43,4 +43,8 @@ const apple = summarizeRecoveryMetric([{ date: '2026-12-01', hrv_sdnn: 45 } as a
 assert.deepStrictEqual(apple.points.map((p) => p.val), [45]);
 assert.strictEqual(apple.verdict, null, 'one reading: no normal yet');
 
+// Naps: next to the night, never in it.
+const napDays = [{ date: '2026-12-02', sleep_minutes: 400, nap_minutes: 65 }, { date: '2026-12-03', sleep_minutes: 420, nap_minutes: 25 }, { date: '2026-12-04', sleep_minutes: 430, nap_minutes: 0 }] as any;
+assert.deepStrictEqual(['2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', null].map((d) => napLabel(napDays, d)), ['1h 05m', '25m', null, null, null]);
+assert.strictEqual(summarizeRecoveryMetric(napDays.slice(0, 2), 'sleep', null).latest, 420, 'a nap is not added to the night');
 console.log('✅ recoveryMetric: merge, normal, delta and verdict match the tiles');

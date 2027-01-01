@@ -2213,6 +2213,7 @@ export const nl: TranslationKeys = {
     recoveryWhyHrvSwings: "Je HRV schommelt deze week meer dan normaal.",
     recoveryWhyRhrRise: "Je rusthartslag ligt deze week {delta} bpm boven je normale niveau.",
     metricSleep: "Slaap",
+    sleepNap: '+ {time} dutje',
     metricHrv: "HRV",
     metricRestingHr: "Rusthartslag",
     metricRestingHrShort: "Rustpols",

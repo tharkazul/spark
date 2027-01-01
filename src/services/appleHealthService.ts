@@ -846,6 +846,8 @@ export interface AppleHealthDailyBiometrics {
   sleep_rem_minutes?: number | null;
   sleep_core_minutes?: number | null;
   sleep_awake_minutes?: number | null;
+  /** Daytime naps (Garmin only), not part of sleep_minutes. */
+  nap_minutes?: number | null;
   steps?: number | null;
   active_calories?: number | null;
   weight_kg?: number | null;

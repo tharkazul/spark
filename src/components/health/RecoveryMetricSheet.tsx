@@ -11,7 +11,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { track } from '../../services/analytics';
 import { assessRecoveryTrend } from '../../services/appleHealthService';
 import type { AppleHealthDailyBiometrics, HrvSource } from '../../services/appleHealthService';
-import { RecoveryMetricKey, summarizeRecoveryMetric } from '../../utils/recoveryMetric';
+import { RecoveryMetricKey, napLabel, summarizeRecoveryMetric } from '../../utils/recoveryMetric';
 
 interface RecoveryMetricSheetProps {
   /** The metric to explain, or null when the sheet is closed. */
@@ -56,6 +56,7 @@ export function RecoveryMetricSheet({ metric, onClose, days, hrvSource, onAskCoa
   const trend = useMemo(() => (days.length ? assessRecoveryTrend(days[days.length - 1], days) : null), [days]);
   if (!metric || !s) return null;
 
+  const nap = metric === 'sleep' ? napLabel(days, s.latestDate) : null;
   const unit = metric === 'hrv' ? 'ms' : metric === 'rhr' ? 'bpm' : '';
   const fmt = (v: number | null) => (v === null ? '–' : metric === 'sleep' ? formatSleep(v) : `${Math.round(v)} ${unit}`);
   const shortDate = (iso: string) =>
@@ -142,6 +143,7 @@ export function RecoveryMetricSheet({ metric, onClose, days, hrvSource, onAskCoa
               <Text style={{ fontVariant: ['tabular-nums'] }} className="text-4xl font-bold font-rajdhani text-theme-text mt-0.5">
                 {fmt(s.latest)}
               </Text>
+              {nap ? <Text className="text-sm text-theme-muted">{t('home.sleepNap', { time: nap })}</Text> : null}
             </View>
             {deltaText ? (
               <View className="items-end pb-1.5">

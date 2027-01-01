@@ -2213,6 +2213,7 @@ export const fr: TranslationKeys = {
     recoveryWhyHrvSwings: "Votre VFC varie plus que d'habitude cette semaine.",
     recoveryWhyRhrRise: "Votre fréquence cardiaque au repos cette semaine est {delta} bpm au-dessus de votre normale.",
     metricSleep: "Sommeil",
+    sleepNap: '+ {time} de sieste',
     metricHrv: "VFC",
     metricRestingHr: "FC au repos",
     metricRestingHrShort: "FC repos",

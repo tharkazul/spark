@@ -2213,6 +2213,7 @@ export const de: TranslationKeys = {
     recoveryWhyHrvSwings: "Deine HRV schwankt diese Woche stärker als sonst.",
     recoveryWhyRhrRise: "Dein Ruhepuls liegt diese Woche {delta} bpm über deinem Normalwert.",
     metricSleep: "Schlaf",
+    sleepNap: '+ {time} Nickerchen',
     metricHrv: "HRV",
     metricRestingHr: "Ruhepuls",
     metricRestingHrShort: "Ruhepuls",

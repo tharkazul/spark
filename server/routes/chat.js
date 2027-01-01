@@ -445,7 +445,7 @@ router.post("/api/chat", authenticateToken, requireAiConsent, async (req, res) =
 
               const recentBiometrics = await new Promise((resolve) => {
                 db.all(
-                  `SELECT date, resting_hr, avg_hr, hrv_sdnn, hrv_rmssd, sleep_minutes, sleep_deep_minutes, sleep_rem_minutes, sleep_core_minutes, sleep_awake_minutes, steps, active_calories, weight_kg, vo2_max 
+                  `SELECT date, resting_hr, avg_hr, hrv_sdnn, hrv_rmssd, sleep_minutes, sleep_deep_minutes, sleep_rem_minutes, sleep_core_minutes, sleep_awake_minutes, nap_minutes, steps, active_calories, weight_kg, vo2_max 
                    FROM biometrics WHERE user_id = ? ORDER BY date DESC LIMIT 7`,
                   [req.user.id],
                   (err, rows) => resolve(rows || [])
@@ -484,6 +484,8 @@ router.post("/api/chat", authenticateToken, requireAiConsent, async (req, res) =
                   }
                   const sleepDateLabel = latestSleepBio.date === todayStr ? "Today" : latestSleepBio.date;
                   lines.push(`- Last Night Sleep (${sleepDateLabel}): ${h}h ${m}m total${stageStr}`);
+                  // A nap counts for the rest of its own day only.
+                  if (latestSleepBio.date === todayStr && latestSleepBio.nap_minutes > 0) lines.push(`- Nap today: ${Math.round(latestSleepBio.nap_minutes)}m, on top of the night`);
                 }
 
                 let avgRhrVal = null;

@@ -260,6 +260,9 @@ const messages = {
     coachAnalyzed: {
       title: { en: "{coach} analyzed your {sport}!", nl: "{coach} heeft je {sport} geanalyseerd!", de: "{coach} hat deine Einheit analysiert: {sport}!", es: "¡{coach} ha analizado tu {sport}!", fr: "{coach} a analysé ta {sport} !" },
     },
+    nap: {
+      title: { en: "{coach} after your nap", nl: "{coach} na je dutje", de: "{coach} nach deinem Nickerchen", es: "{coach} después de tu siesta", fr: "{coach} après ta sieste" },
+    },
     morning: {
       title: { en: "Good morning from {coach}!", nl: "Goedemorgen van {coach}!", de: "Guten Morgen von {coach}!", es: "¡Buenos días de parte de {coach}!", fr: "Bonjour de la part de {coach} !" },
     },

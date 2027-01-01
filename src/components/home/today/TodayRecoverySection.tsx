@@ -24,7 +24,7 @@ import {
 } from '../../../services/appleHealthService';
 import { keepIfSame } from '../../../utils/keepIfSame';
 import { computeReadinessScore, readinessBand } from '../../../utils/readinessScore';
-import { RecoveryMetricKey } from '../../../utils/recoveryMetric';
+import { RecoveryMetricKey, napLabel } from '../../../utils/recoveryMetric';
 
 interface TodayRecoverySectionProps {
   /** Asks the coach to adjust today's session when recovery is low. */
@@ -166,7 +166,7 @@ export function TodayRecoverySection({ onAskAdjust, isRestDay = false, onAskCoac
       trend: strain.trend,
       history,
       hrvSource,
-      sleep: { value: latestSleep, tone: tone(sleepDelta, 15, true) },
+      sleep: { value: latestSleep, tone: tone(sleepDelta, 15, true), nap: napLabel(days, sleepDays[sleepDays.length - 1]?.date ?? null) },
       hrv: { value: latestHrv, tone: tone(hrvDelta, 3, true) },
       rhr: { value: latestRhr, tone: tone(rhrDelta, 2, false) },
     };
@@ -216,6 +216,21 @@ export function TodayRecoverySection({ onAskAdjust, isRestDay = false, onAskCoac
               <Empty />
             )}
           </View>
+          {view.sleep.nap ? (
+            // Under the hours; a longer word (German) takes the space below the icon.
+            <View className="flex-row">
+              <View style={{ width: 38, flexShrink: 1 }} />
+              <Text
+                className="text-sm text-theme-muted"
+                style={{ flexShrink: 0, maxWidth: '100%' }}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}
+              >
+                {t('home.sleepNap', { time: view.sleep.nap })}
+              </Text>
+            </View>
+          ) : null}
         </Tile>
       </View>
 

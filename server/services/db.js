@@ -970,6 +970,8 @@ db.serialize(() => {
   db.run(`ALTER TABLE biometrics ADD COLUMN sleep_rem_minutes REAL`, (err) => {});
   db.run(`ALTER TABLE biometrics ADD COLUMN sleep_core_minutes REAL`, (err) => {});
   db.run(`ALTER TABLE biometrics ADD COLUMN sleep_awake_minutes REAL`, (err) => {});
+  // Daytime naps (Garmin only), not part of sleep_minutes. 0: a night came in without a nap.
+  db.run(`ALTER TABLE biometrics ADD COLUMN nap_minutes REAL`, (err) => {});
   // When the watch says the night ended (Unix seconds, Garmin only): the morning message waits for it.
   db.run(`ALTER TABLE biometrics ADD COLUMN sleep_end_at INTEGER`, (err) => {});
   db.run(`ALTER TABLE biometrics ADD COLUMN steps INTEGER`, (err) => {});

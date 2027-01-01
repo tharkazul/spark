@@ -2211,6 +2211,7 @@ export const en = {
     recoveryWhyHrvSwings: "Your HRV has been swinging more than usual this week.",
     recoveryWhyRhrRise: "Your resting heart rate this week is {delta} bpm above your normal.",
     metricSleep: "Sleep",
+    sleepNap: '+ {time} nap',
     metricHrv: "HRV",
     metricRestingHr: "Resting HR",
     metricRestingHrShort: "Rest HR",

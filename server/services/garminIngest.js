@@ -46,6 +46,7 @@ const deps = {
   utils: () => require("./utils"),
   sendSSEEvent: (...args) => require("./sse").sendSSEEvent(...args),
   downloadFile: (...args) => require("./garmin").downloadFile(...args),
+  sendNapMessage: (...args) => require("./napMessage").sendNapMessage(...args),
   // Garmin announces a file once, so a download that fails is tried again after these waits.
   fileRetryMs: [60 * 1000, 15 * 60 * 1000],
 };
@@ -572,6 +573,7 @@ const BIOMETRIC_COLUMNS = new Set([
   "sleep_core_minutes",
   "sleep_awake_minutes",
   "sleep_end_at",
+  "nap_minutes",
   "steps",
   "active_calories",
   "vo2_max",
@@ -643,9 +645,18 @@ function sleepEndAt(s) {
   return start + asleep + (pos(s.awakeDurationInSeconds) || 0);
 }
 
-function importSleep(userId, s) {
+/**
+ * Naps come in the same summary as the night, and Garmin's sleep duration leaves them out.
+ * 0 without a nap, so one the athlete deletes in Garmin Connect goes away here too.
+ */
+function napMinutes(s) {
+  const listed = (Array.isArray(s.naps) ? s.naps : []).reduce((sum, n) => sum + (pos(n && n.napDurationInSeconds) || 0), 0);
+  return minutes(num(s.totalNapDurationInSeconds) ?? listed) ?? 0;
+}
+
+async function importSleep(userId, s) {
   const end = num(s.startTimeInSeconds) === null ? null : num(s.startTimeInSeconds) + (num(s.durationInSeconds) || 0);
-  return saveBiometrics(userId, s.calendarDate || localDate(end, s.startTimeOffsetInSeconds), {
+  const saved = await saveBiometrics(userId, s.calendarDate || localDate(end, s.startTimeOffsetInSeconds), {
     sleep_end_at: sleepEndAt(s),
     // Garmin's sleep duration leaves out the time awake, like Apple Health's asleep time.
     sleep_minutes: minutes(s.durationInSeconds),
@@ -653,7 +664,13 @@ function importSleep(userId, s) {
     sleep_rem_minutes: minutes(s.remSleepInSeconds),
     sleep_core_minutes: minutes(s.lightSleepDurationInSeconds),
     sleep_awake_minutes: minutes(s.awakeDurationInSeconds),
+    nap_minutes: napMinutes(s),
   });
+  // Not awaited: writing a message must not hold up the athlete's next Garmin data.
+  if (Array.isArray(s.naps) && s.naps.length) {
+    Promise.resolve(deps.sendNapMessage(userId, s.naps)).catch((e) => console.error(`[Nap] message for user ${userId} failed:`, e.message));
+  }
+  return saved;
 }
 
 function importHrv(userId, h) {
