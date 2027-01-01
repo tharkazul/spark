@@ -207,6 +207,7 @@ export const en = {
     availabilityDaysNeeded: "Pick at least 2 days.",
     availabilityNormalLabel: "Normal day",
     availabilityLongLabel: "Long day",
+    fixedSessionsLabel: "Fixed session every week?",
     availabilityNextBtn: "Next",
     availabilityUpdateBtn: "Update",
     availabilityUser: "{days} days · {minutes} · {day} {long}",
@@ -1698,6 +1699,8 @@ export const en = {
     easy: "easy",
   },
   recurringQuick: {
+    runClub: "Run Club",
+    gym: "Gym",
     fieldHockey: "Field Hockey",
     spinning: "Spinning Class",
     tennis: "Tennis Match",

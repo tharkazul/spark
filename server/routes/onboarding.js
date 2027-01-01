@@ -9,7 +9,7 @@ const { detectAthleteGoalDiscipline, getGoalDependentPromptContext } = require('
 const { sendSSEEvent } = require('../services/sse');
 const { hasAiConsent, ensureConsentPrompt } = require('../services/aiConsent');
 const athleteFacts = require('../services/athleteFacts');
-const { describeAvailability, benchmarkDate, fitWeekToAvailability, minutesOf, dayLimit } = require('../services/availabilityFit');
+const { describeAvailability, benchmarkDate, fitWeekToAvailability, minutesOf, dayLimit, withoutFixedDays, tiredDates } = require('../services/availabilityFit');
 const seasonPlan = require('../services/seasonPlan');
 const currentTraining = require('../services/currentTraining');
 const { targetCtlFor } = require("../services/goalTargets");
@@ -323,13 +323,16 @@ async function tailorOnboardingPlan(userId) {
       return d.toLocaleDateString('en-CA');
     });
     const availMap = require('../services/workoutPlanning').parseAvailability(trainingAvailability);
-    const availabilityText = describeAvailability(dates, availMap);
-    const benchmarkDay = benchmarkDate(dates, availMap) || todayStr;
+    // Their own weekly sessions (club hockey, run club) keep their day (ROO-70).
+    const fixedByDate = await require('../services/workoutPlanning').getRecurringByDate(userId, dates);
+    const availabilityText = describeAvailability(dates, availMap, fixedByDate);
+    const benchmarkDay = benchmarkDate(dates, withoutFixedDays(availMap, fixedByDate), 45, tiredDates(dates, fixedByDate)) || todayStr;
     const currentTrainingRule = answer
       ? `\n3c. ${currentTraining.firstWeekRule(
           answer,
           seasonPlan.EVENT_TYPES[milestone?.event_type] || seasonPlan.EVENT_TYPES.other,
           seasonPlan.parseAvailabilityMinutes(trainingAvailability).weekly,
+          Object.values(fixedByDate).flat(),
         )}`
       : '';
 
@@ -396,12 +399,10 @@ Example format:
     }
 
     // The prompt asks for the athlete's days; this makes sure of it before the week is saved.
-    planData = Array.isArray(planData)
-      ? fitWeekToAvailability(planData, availMap, dates, {
-          lang: selectedLang,
-          isBenchmark: (day) => day.is_benchmark === true || day.description === benchmarkInfo.desc,
-        })
-      : [];
+    const isBenchmark = (day) => day.is_benchmark === true || day.description === benchmarkInfo.desc;
+    // Asked to leave a day with a fixed session empty: what it wrote there anyway is dropped, not moved.
+    planData = (Array.isArray(planData) ? planData : []).filter((day) => day && (!fixedByDate[day.date] || isBenchmark(day)));
+    if (planData.length > 0) planData = fitWeekToAvailability(planData, availMap, dates, { lang: selectedLang, isBenchmark, fixedByDate });
 
     if (planData.length > 0) {
       const planDates = [...new Set(planData.map((d) => d.date).filter(Boolean))];
@@ -417,7 +418,7 @@ Example format:
 
       const bgStmt = db.prepare(`
         INSERT INTO micro_plan (user_id, date, sport, description, target_rooka, details, steps_json, source)
-        VALUES (?, ?, ?, ?, ?, ?, ?, 'coach')
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       `);
       planData.forEach((day) => {
         bgStmt.run(
@@ -427,7 +428,8 @@ Example format:
           day.description || 'Workout',
           require('../services/zones').planDayTargetRooka(require('../services/stepUnits').normalizePlanDay(day)) || (day.sport === 'Rest' ? 0 : 40),
           day.details || '',
-          Array.isArray(day.steps) ? JSON.stringify(day.steps) : typeof day.steps_json === 'object' ? JSON.stringify(day.steps_json) : (day.steps_json || '[]')
+          Array.isArray(day.steps) ? JSON.stringify(day.steps) : typeof day.steps_json === 'object' ? JSON.stringify(day.steps_json) : (day.steps_json || '[]'),
+          day.source === 'recurring' ? 'recurring' : 'coach'
         );
       });
       await new Promise((resolve) => bgStmt.finalize(() => resolve()));
@@ -820,17 +822,21 @@ router.post('/finalize', authenticateToken, async (req, res) => {
     // to a free training day, and none runs longer than that day allows. Without AI consent this
     // template is the plan, so it has to respect the days the athlete just picked.
     const availMap = require('../services/workoutPlanning').parseAvailability(resolvedAvailability);
+    // Their own weekly sessions keep their day, and nothing else is planned there (ROO-70).
+    const fixedByDate = await require('../services/workoutPlanning').getRecurringByDate(userId, dates);
+    const openDays = withoutFixedDays(availMap, fixedByDate);
     const startWeek = answer
       ? currentTraining.sizeTemplateWeek(baselinePlan, answer, {
           unit: (seasonPlan.EVENT_TYPES[goalEventType] || seasonPlan.EVENT_TYPES.other).unit,
           testMinutes: minutesOf(baselinePlan[0].steps, baselinePlan[0].sport),
           room: dates.map((date) => {
-            const limit = dayLimit(date, availMap);
+            const limit = dayLimit(date, openDays);
             return limit.available ? (limit.maxMinutes ?? Infinity) : 0;
           }),
+          sessions: Object.values(fixedByDate).flat(),
         })
       : baselinePlan;
-    const plannedWeek = fitWeekToAvailability(startWeek, availMap, dates, { lang: selectedLang });
+    const plannedWeek = fitWeekToAvailability(startWeek, availMap, dates, { lang: selectedLang, fixedByDate });
 
     // Clear existing rows for these dates and insert baseline plan
     const targetDates = [...new Set(plannedWeek.map((day) => day.date).filter(Boolean))];
@@ -846,7 +852,7 @@ router.post('/finalize', authenticateToken, async (req, res) => {
 
     const stmt = db.prepare(`
       INSERT INTO micro_plan (user_id, date, sport, description, target_rooka, details, steps_json, source)
-      VALUES (?, ?, ?, ?, ?, ?, ?, 'coach')
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `);
     plannedWeek.forEach((day) => {
       stmt.run(
@@ -856,7 +862,8 @@ router.post('/finalize', authenticateToken, async (req, res) => {
         day.description || 'Workout',
         require('../services/zones').planDayTargetRooka(require('../services/stepUnits').normalizePlanDay(day)) || (day.sport === 'Rest' ? 0 : 40),
         day.details || '',
-        Array.isArray(day.steps) ? JSON.stringify(day.steps) : typeof day.steps_json === 'object' ? JSON.stringify(day.steps_json) : (day.steps_json || '[]')
+        Array.isArray(day.steps) ? JSON.stringify(day.steps) : typeof day.steps_json === 'object' ? JSON.stringify(day.steps_json) : (day.steps_json || '[]'),
+        day.source === 'recurring' ? 'recurring' : 'coach'
       );
     });
     await new Promise((resolve) => stmt.finalize(() => resolve()));

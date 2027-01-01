@@ -56,8 +56,18 @@ const isBeginner = (answer) => answer.range === "0-5" || answer.range === "0-1";
 const hours = (minutes) => `${Math.floor(minutes / 60)}:${String(Math.round(minutes) % 60).padStart(2, "0")} h`;
 const describe = (answer) => (answer.unit === "km" ? `${answer.range} km of running` : `${answer.range} hours of training`);
 
+/**
+ * Minutes of the athlete's fixed weekly sessions that are already part of the answer: hours are asked
+ * for all sports together, km only for running.
+ */
+function minutesInAnswer(answer, sessions) {
+  return sessions
+    .filter((rt) => answer.unit === "h" || String(rt.sport || "").toLowerCase() === "run")
+    .reduce((sum, rt) => sum + (Number(rt.duration_minutes) || 60), 0);
+}
+
 /** Rule for the AI that writes the first week. `weekly` is what the athlete's days have room for. */
-function firstWeekRule(answer, cfg, weekly) {
+function firstWeekRule(answer, cfg, weekly, sessions = []) {
   const { volume, long } = seasonStart(answer, cfg);
   const isKm = cfg.unit === "km";
   const room = weekly ? (isKm ? weekly / EASY_PACE : weekly) : Infinity;
@@ -69,6 +79,10 @@ function firstWeekRule(answer, cfg, weekly) {
   const lines = [
     `CURRENT TRAINING: the athlete says they now do ${describe(answer)} a week. The seven days together add up to about ${isKm ? `${Math.round(target)} km of running` : hours(target)}, benchmark included; ${longest.join(", ")}. The schedule boundaries go first when they leave less room.`,
   ];
+  const own = minutesInAnswer(answer, sessions);
+  if (own > 0) {
+    lines.push(`Their own weekly sessions (${hours(own)}) are already part of that total, so what you plan adds up to that much less.`);
+  }
   if (isBeginner(answer)) {
     lines.push("They are just starting: two or three training days, everything short and easy apart from the benchmark, and walking breaks are fine.");
   }
@@ -98,12 +112,13 @@ function withMinutes(day, minutes) {
  * Sizes the ready-made first week (routes/onboarding.js): day 1 test, 3 easy, 4 strength, 6 long,
  * the others rest. It is one sport, so it stays modest for athletes who train a lot in several
  * sports; the AI week and the season take it from there. `room` is the most minutes the athlete
- * has per day: the long session goes to the roomiest one, but not right after the test.
+ * has per day: the long session goes to the roomiest one, but not right after the test. `sessions`
+ * are their own fixed ones, which take part of the total.
  */
-function sizeTemplateWeek(week, answer, { unit, testMinutes, room }) {
+function sizeTemplateWeek(week, answer, { unit, testMinutes, room, sessions = [] }) {
   const [, , easyDay, strengthDay, , longDay] = week;
   const restDay = week[4];
-  const total = weeklyVolume(answer, unit) * (unit === "km" ? EASY_PACE : 1);
+  const total = weeklyVolume(answer, unit) * (unit === "km" ? EASY_PACE : 1) - minutesInAnswer(answer, sessions);
   const strengthMinutes = unit === "km" ? 0 : 30;
   const keepStrength = unit === "km" || total >= 150;
   const left = total - testMinutes - (keepStrength ? strengthMinutes : 0);

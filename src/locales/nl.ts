@@ -209,6 +209,7 @@ export const nl: TranslationKeys = {
     availabilityDaysNeeded: "Kies minstens 2 dagen.",
     availabilityNormalLabel: "Gewone dag",
     availabilityLongLabel: "Lange dag",
+    fixedSessionsLabel: "Elke week een vaste training?",
     availabilityNextBtn: "Volgende",
     availabilityUpdateBtn: "Bijwerken",
     availabilityUser: "{days} dagen · {minutes} · {day} {long}",
@@ -1700,6 +1701,8 @@ export const nl: TranslationKeys = {
     easy: "rustig",
   },
   recurringQuick: {
+    runClub: "Loopgroep",
+    gym: "Sportschool",
     fieldHockey: "Hockey",
     spinning: "Spinningles",
     tennis: "Tenniswedstrijd",

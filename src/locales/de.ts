@@ -209,6 +209,7 @@ export const de: TranslationKeys = {
     availabilityDaysNeeded: "Wähle mindestens 2 Tage.",
     availabilityNormalLabel: "Normaler Tag",
     availabilityLongLabel: "Langer Tag",
+    fixedSessionsLabel: "Jede Woche ein festes Training?",
     availabilityNextBtn: "Weiter",
     availabilityUpdateBtn: "Aktualisieren",
     availabilityUser: "{days} Tage · {minutes} · {day} {long}",
@@ -1700,6 +1701,8 @@ export const de: TranslationKeys = {
     easy: "locker",
   },
   recurringQuick: {
+    runClub: "Lauftreff",
+    gym: "Fitnessstudio",
     fieldHockey: "Feldhockey",
     spinning: "Spinning-Kurs",
     tennis: "Tennismatch",

@@ -378,6 +378,34 @@ function plannedSportForRecurring(rt) {
   return 'Run';
 }
 
+/** The plan row for a recurring session on a date. */
+function recurringPlanRow(rt, date, lang = 'en') {
+  return {
+    date,
+    sport: plannedSportForRecurring(rt),
+    description: rt.title,
+    target_rooka: rt.intensity === 'hard' ? 65 : rt.intensity === 'easy' ? 30 : 45,
+    details: (RECURRING_DETAILS[lang] || RECURRING_DETAILS.en)(rt.title, rt.duration_minutes || 60, rt.start_time),
+    steps_json: '[]',
+    source: 'recurring',
+  };
+}
+
+/** The athlete's active recurring sessions on the given dates: { date: [recurring_trainings row] }. */
+async function getRecurringByDate(userId, dates) {
+  const rows = await new Promise((resolve) =>
+    db.all(`SELECT * FROM recurring_trainings WHERE user_id = ? AND is_active = 1`, [userId], (err, r) => resolve(err || !r ? [] : r))
+  );
+  const dayKeys = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+  const byDate = {};
+  dates.forEach((date) => {
+    const key = dayKeys[new Date(date + 'T12:00:00Z').getUTCDay()];
+    const matches = rows.filter((rt) => (rt.day_of_week || '').trim().slice(0, 3).toLowerCase() === key);
+    if (matches.length > 0) byDate[date] = matches;
+  });
+  return byDate;
+}
+
 function findAvailabilityViolations(plan, availMap, recurringByDate = {}) {
   if (!availMap || Object.keys(availMap).length === 0) return [];
   const violations = [];
@@ -592,15 +620,7 @@ function buildTemplatePlan(dates, opts = {}) {
 
     if (d.hasRecurring) {
       recurringByDate[d.date].forEach((rt) => {
-        plan.push({
-          date: d.date,
-          sport: plannedSportForRecurring(rt),
-          description: rt.title,
-          target_rooka: rt.intensity === 'hard' ? 65 : rt.intensity === 'easy' ? 30 : 45,
-          details: (RECURRING_DETAILS[lang] || RECURRING_DETAILS.en)(rt.title, rt.duration_minutes || 60, rt.start_time),
-          steps_json: '[]',
-          source: 'recurring',
-        });
+        plan.push(recurringPlanRow(rt, d.date, lang));
       });
       return;
     }
@@ -677,19 +697,7 @@ async function generateTemplatePlanForUser(userId, dates) {
   }
   const skipDates = [...new Set(existing.filter((r) => r.source === 'user').map((r) => r.date))];
 
-  const recurringTrainings = await all(
-    `SELECT * FROM recurring_trainings WHERE user_id = ? AND is_active = 1`,
-    [userId]
-  );
-  const dayKeyMap = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  const recurringByDate = {};
-  dates.forEach((dStr) => {
-    const dayKey = dayKeyMap[new Date(dStr + 'T12:00:00Z').getUTCDay()].toLowerCase();
-    const matches = recurringTrainings.filter(
-      (rt) => (rt.day_of_week || '').trim().slice(0, 3).toLowerCase() === dayKey
-    );
-    if (matches.length > 0) recurringByDate[dStr] = matches;
-  });
+  const recurringByDate = await getRecurringByDate(userId, dates);
 
   let ctl = 0;
   try {
@@ -1904,6 +1912,9 @@ module.exports = {
   calculateUserFitnessMetrics,
   calculateWorkoutDurationMinutes,
   parseAvailability,
+  getRecurringByDate,
+  recurringPlanRow,
+  getDedicatedRestContent,
   findAvailabilityViolations,
   repairAvailabilityViolations,
   repairAvailabilityInMicroPlan,

@@ -14,10 +14,34 @@ function dayLimit(date, availMap) {
   return availMap[DAY_KEYS[weekday(date)]] || { available: true, maxMinutes: null };
 }
 
+/**
+ * The athlete's days without those taken by a fixed weekly session (club hockey, run club): rooka
+ * plans nothing else there. `fixedByDate` comes from workoutPlanning.getRecurringByDate.
+ */
+function withoutFixedDays(availMap, fixedByDate) {
+  const out = { ...availMap };
+  for (const date of Object.keys(fixedByDate)) out[DAY_KEYS[weekday(date)]] = { available: false, maxMinutes: 0 };
+  return out;
+}
+
+/** Dates right after a hard fixed session: no day for a fitness test. The week repeats, so its first day can be one. */
+function tiredDates(dates, fixedByDate) {
+  const hardDays = Object.keys(fixedByDate)
+    .filter((date) => fixedByDate[date].some((rt) => rt.intensity === "hard"))
+    .map(weekday);
+  return dates.filter((date) => hardDays.includes((weekday(date) + 6) % 7));
+}
+
 /** One prompt line per date: "- Monday (2027-01-04): REST DAY ..." or "... available, at most 45 minutes". */
-function describeAvailability(dates, availMap) {
+function describeAvailability(dates, availMap, fixedByDate = {}) {
   return dates
     .map((date) => {
+      const fixed = fixedByDate[date];
+      if (fixed) {
+        const names = fixed.map((rt) => `"${rt.title}" (${rt.duration_minutes || 60} min, ${rt.intensity || "moderate"})`).join(" and ");
+        const around = fixed.some((rt) => rt.intensity === "hard") ? " It is hard, so no hard session the day before or after." : "";
+        return `- ${DAY_NAMES[weekday(date)]} (${date}): TAKEN by the athlete's own weekly session ${names}. rooka adds it to the plan: use "sport": "Rest" for this date.${around}`;
+      }
       const { available, maxMinutes } = dayLimit(date, availMap);
       const rule = !available
         ? `REST DAY, no training possible. Must be "sport": "Rest"`
@@ -30,10 +54,12 @@ function describeAvailability(dates, availMap) {
 }
 
 /** The first training day with room for the baseline test, otherwise the one with the most time. */
-function benchmarkDate(dates, availMap, neededMinutes = 45) {
+function benchmarkDate(dates, availMap, neededMinutes = 45, tired = []) {
   const room = (date) => dayLimit(date, availMap).maxMinutes ?? Infinity;
-  const open = dates.filter((date) => dayLimit(date, availMap).available);
-  if (open.length === 0) return null;
+  const training = dates.filter((date) => dayLimit(date, availMap).available);
+  if (training.length === 0) return null;
+  const rested = training.filter((date) => !tired.includes(date));
+  const open = rested.length ? rested : training;
   return open.find((date) => room(date) >= neededMinutes) || open.reduce((a, b) => (room(b) > room(a) ? b : a));
 }
 
@@ -119,18 +145,49 @@ function readSteps(day) {
   }
 }
 
+/** Swaps the baseline test to another day when a fixed session is on it or was hard the day before. */
+function moveTest(days, dates, open, fixedByDate, isBenchmark) {
+  const test = days.find(isBenchmark);
+  const tired = tiredDates(dates, fixedByDate);
+  if (!test || (dayLimit(test.date, open).available && !tired.includes(test.date))) return days;
+  const to = benchmarkDate(dates, open, 45, tired);
+  if (!to || to === test.date) return days;
+  return days.map((day) => (day === test ? { ...day, date: to } : day.date === to ? { ...day, date: test.date } : day));
+}
+
+/**
+ * Their own sessions can fill the last free day. Then the shortest session rooka planned makes room
+ * for a rest day, the one after a hard fixed session first. The baseline test stays.
+ */
+function keepRestDay(days, tired, lang, isBenchmark) {
+  const isRest = (day) => String(day.sport || "").toLowerCase() === "rest";
+  const options = days.filter((day) => !isBenchmark(day));
+  if (days.some(isRest) || options.length === 0) return days;
+  const cost = (day) => minutesOf(day.steps, day.sport) - (tired.includes(day.date) ? 0.5 : 0);
+  const out = options.reduce((a, b) => (cost(b) < cost(a) ? b : a));
+  const rest = planning.getDedicatedRestContent(lang);
+  return days.map((day) =>
+    day === out ? { date: day.date, sport: "Rest", description: rest.title, target_rooka: 0, details: rest.details, steps: [] } : day,
+  );
+}
+
 /**
  * The week as it may be saved: only the given dates, one session a day, nothing on a day off
  * (moved to a free training day, or dropped when there is none) and nothing over the day's limit.
  * Days come back with `steps` as an array.
+ * A day in `fixedByDate` holds the athlete's own sessions and nothing else (ROO-70); what was planned
+ * there moves like on a day off.
  */
-function fitWeekToAvailability(plan, availMap, dates, { lang = "en", isBenchmark = (day) => Boolean(day.is_benchmark) } = {}) {
+function fitWeekToAvailability(plan, availMap, dates, { lang = "en", isBenchmark = (day) => Boolean(day.is_benchmark), fixedByDate = {} } = {}) {
+  const fixedDates = dates.filter((date) => fixedByDate[date]);
+  const open = withoutFixedDays(availMap, fixedByDate);
   const byDate = new Map();
   plan.forEach((day) => {
     if (day && dates.includes(day.date) && !byDate.has(day.date)) byDate.set(day.date, day);
   });
-  const week = planning.repairAvailabilityViolations([...byDate.values()], availMap, dates, lang);
-  return week.map((original) => {
+  const placed = fixedDates.length ? moveTest([...byDate.values()], dates, open, fixedByDate, isBenchmark) : [...byDate.values()];
+  const week = planning.repairAvailabilityViolations(placed, open, dates, lang).filter((day) => !fixedDates.includes(day.date));
+  const fitted = week.map((original) => {
     const { steps_json: _stepsJson, ...rest } = original;
     const day = normalizePlanDay({ ...rest, steps: readSteps(original) });
     const limit = dayLimit(day.date, availMap).maxMinutes;
@@ -143,6 +200,15 @@ function fitWeekToAvailability(plan, availMap, dates, { lang = "en", isBenchmark
     day.details = capStatedMinutes(day.details, limit, minutes);
     return day;
   });
+  const own = fixedDates.flatMap((date) =>
+    fixedByDate[date].map((rt) => {
+      const { steps_json: _stepsJson, ...row } = planning.recurringPlanRow(rt, date, lang);
+      return { ...row, steps: [] };
+    }),
+  );
+  return own.length
+    ? [...keepRestDay(fitted, tiredDates(dates, fixedByDate), lang, isBenchmark), ...own].sort((a, b) => a.date.localeCompare(b.date))
+    : fitted;
 }
 
-module.exports = { dayLimit, describeAvailability, benchmarkDate, capSteps, minutesOf, fitWeekToAvailability };
+module.exports = { dayLimit, withoutFixedDays, tiredDates, describeAvailability, benchmarkDate, capSteps, minutesOf, fitWeekToAvailability };

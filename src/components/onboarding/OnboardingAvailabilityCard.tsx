@@ -1,11 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { accentAlpha } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useLanguage } from '../../context/LanguageContext';
+import { recurringTrainingsApi } from '../../services/apiServices';
+import { RecurringTraining } from '../../types/user';
+import { RecurringTrainingSheet } from '../profile/RecurringTrainingSheet';
 
 export type DayAvailability = { available: boolean; maxMinutes: number };
 export type WeekAvailability = { [day: string]: DayAvailability };
@@ -65,7 +68,8 @@ function initialChoice(saved: WeekAvailability | null | undefined): Choice {
 
 /**
  * Onboarding step: which days, how long on a normal day, and one longer day (ROO-49). The planner
- * never plans past these limits, so they're asked before the first plan is built.
+ * never plans past these limits, so they're asked before the first plan is built. Fixed weekly
+ * sessions (club hockey, run club) are saved as they're added and planned on their own day (ROO-70).
  */
 export function OnboardingAvailabilityCard({
   saved,
@@ -81,6 +85,33 @@ export function OnboardingAvailabilityCard({
   const theme = useTheme();
   const { t } = useLanguage();
   const [choice, setChoice] = useState<Choice>(() => initialChoice(saved));
+  const [sessions, setSessions] = useState<RecurringTraining[]>([]);
+  const [adding, setAdding] = useState(false);
+
+  const loadSessions = () =>
+    recurringTrainingsApi
+      .getRecurringTrainings()
+      .then((rows) => Array.isArray(rows) && setSessions(rows))
+      .catch((err) => console.warn('Fixed sessions not loaded:', err?.message));
+  useEffect(() => {
+    loadSessions();
+  }, []);
+
+  const handleAdded = (day: string) => {
+    loadSessions();
+    // The day they already train on is a training day.
+    setChoice((prev) => (prev.days.includes(day) ? prev : { ...prev, days: WEEK_DAYS.filter((d) => d === day || prev.days.includes(d)) }));
+  };
+
+  const removeSession = async (id: RecurringTraining['id']) => {
+    Haptics.selectionAsync();
+    try {
+      await recurringTrainingsApi.deleteRecurringTraining(id);
+      setSessions((prev) => prev.filter((s) => s.id !== id));
+    } catch (err: any) {
+      console.warn('Fixed session not removed:', err?.message);
+    }
+  };
 
   const dayShort = (d: string) => t(`days.${d.toLowerCase()}Short` as any) || d;
   const dayLong = (d: string) => t(`days.${d.toLowerCase()}` as any) || d;
@@ -200,6 +231,44 @@ export function OnboardingAvailabilityCard({
           ))}
         </View>
       </View>
+
+      <View className="gap-1">
+        <View className="flex-row items-center justify-between gap-2">
+          <Text className="flex-1 text-theme-text font-semibold text-xs">{t('onboarding.fixedSessionsLabel')}</Text>
+          <Pressable
+            disabled={disabled}
+            onPress={() => {
+              Haptics.selectionAsync();
+              setAdding(true);
+            }}
+            accessibilityRole="button"
+            hitSlop={6}
+            className="flex-row items-center gap-1 px-3 py-2 rounded-xl border border-theme-border bg-theme-bg"
+          >
+            <Ionicons name="add" size={14} color={theme.tint} />
+            <Text className="text-xs font-bold text-theme-accent">{t('recurring.add')}</Text>
+          </Pressable>
+        </View>
+        {sessions.map((s) => (
+          <View key={String(s.id)} className="flex-row items-center gap-2" style={{ minHeight: 40 }}>
+            <Text className="text-xs font-bold text-theme-accent">{dayShort(s.day_of_week).slice(0, 3)}</Text>
+            <Text className="flex-1 text-xs font-bold text-theme-text" numberOfLines={1}>
+              {s.title}
+            </Text>
+            <Text className="text-xs text-theme-muted">{formatSessionLength(s.duration_minutes)}</Text>
+            <Pressable
+              disabled={disabled}
+              onPress={() => removeSession(s.id)}
+              accessibilityRole="button"
+              accessibilityLabel={`${t('benchmarks.remove')}: ${s.title}`}
+              hitSlop={10}
+            >
+              <Ionicons name="close" size={16} color={theme.textSecondary} />
+            </Pressable>
+          </View>
+        ))}
+      </View>
+      <RecurringTrainingSheet visible={adding} onClose={() => setAdding(false)} onSaved={handleAdded} />
 
       <Pressable
         disabled={disabled || !enoughDays}
